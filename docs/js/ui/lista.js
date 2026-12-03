@@ -132,8 +132,8 @@ export class VistaLista {
     const carrefour = resumir(this.#precios.entrada(producto.carrefour));
     const dia = resumir(this.#precios.entrada(producto.dia));
     const barata = this.comparar ? masBarata(carrefour, dia) : null;
-    pintarPrecio($('.precio[data-tienda="carrefour"]', fila), producto.carrefour, carrefour, barata);
-    pintarPrecio($('.precio[data-tienda="dia"]', fila), producto.dia, dia, barata);
+    pintarPrecio($('.precio[data-tienda="carrefour"]', fila), producto.carrefour, carrefour, barata, producto.id);
+    pintarPrecio($('.precio[data-tienda="dia"]', fila), producto.dia, dia, barata, producto.id);
     return fila;
   }
 
@@ -248,6 +248,29 @@ export class VistaLista {
 
   #conectar() {
     this.#hoja.addEventListener("click", (evento) => this.#alHacerClic(evento));
+    // Un clic afuera o Escape cierran el detalle de precio abierto.
+    document.addEventListener("click", (evento) => {
+      if (!evento.target.closest?.(".precio")) this.#cerrarDetalles();
+    });
+    document.addEventListener("keydown", (evento) => {
+      if (evento.key !== "Escape") return;
+      // Escape esconde el detalle aunque el mouse o el foco sigan sobre el precio.
+      for (const celda of $$(".precio.abierto, .precio:hover, .precio:has(:focus-visible)", this.#hoja)) {
+        celda.dataset.oculto = "";
+      }
+      this.#cerrarDetalles();
+    });
+    // Vuelve a mostrarse al pasar de nuevo el mouse o al salir el foco del precio.
+    for (const tipo of ["mouseenter", "focusout"]) {
+      this.#hoja.addEventListener(
+        tipo,
+        (evento) => {
+          const celda = evento.target.closest?.(".precio");
+          if (celda && !celda.contains(evento.relatedTarget)) delete celda.dataset.oculto;
+        },
+        true,
+      );
+    }
 
     for (const boton of $$(".filtro[data-filtro]")) {
       boton.setAttribute("aria-pressed", String(boton.dataset.filtro === this.#filtro));
@@ -279,7 +302,28 @@ export class VistaLista {
     this.#hoja.addEventListener("drop", (evento) => this.#alSoltar(evento));
   }
 
+  /** Abre o cierra el detalle de un precio (para tocarlo sin mouse). */
+  #alternarDetalle(boton) {
+    const celda = boton.closest(".precio");
+    const abrir = !celda.classList.contains("abierto");
+    this.#cerrarDetalles();
+    celda.classList.toggle("abierto", abrir);
+    boton.setAttribute("aria-expanded", String(abrir));
+  }
+
+  #cerrarDetalles() {
+    for (const celda of $$(".precio.abierto", this.#hoja)) {
+      celda.classList.remove("abierto");
+      celda.querySelector(".ver-precio")?.setAttribute("aria-expanded", "false");
+    }
+  }
+
   #alHacerClic(evento) {
+    const ver = evento.target.closest(".ver-precio");
+    if (ver) {
+      this.#alternarDetalle(ver);
+      return;
+    }
     const agregar = evento.target.closest(".agregar-aca");
     if (agregar) {
       this.#al.agregar({ categoria: agregar.dataset.categoria });
@@ -354,67 +398,99 @@ function pintarEstado(fila, estado) {
   $(".urgente", fila).setAttribute("aria-pressed", String(estado === "urgente"));
 }
 
-/** Celda de precio: monto (con link a la tienda), rebaja y promociones. */
-export function pintarPrecio(celda, link, resumen, masBarataEn) {
+/**
+ * Celda de precio: solo el precio de una unidad (con link a la tienda). Las
+ * rebajas, promociones y avisos se ven al pasar el mouse por el precio o con
+ * el ícono que aparece al lado cuando hay alguno.
+ */
+export function pintarPrecio(celda, link, resumen, masBarataEn, idProducto) {
   const tienda = celda.dataset.tienda;
+  const otra = tienda === "carrefour" ? "dia" : "carrefour";
   celda.replaceChildren();
   celda.removeAttribute("title");
-  celda.classList.remove("mas-barato", "precio-viejo");
+  celda.classList.remove("mas-barato", "precio-viejo", "abierto");
   if (!link) return;
 
-  const lineas = [NOMBRE_TIENDA[tienda]];
   if (!resumen) {
     celda.append(crear("span", { clase: "sin-precio", texto: "sin precio" }));
     celda.title = `${NOMBRE_TIENDA[tienda]}: todavía no se consultó. Tocá «Actualizar precios».`;
     return;
   }
+  const disponible = resumen.disponible;
   const monto = crear("a", {
     clase: "monto",
-    texto: resumen.disponible ? formatearPrecio(resumen.precio) : "sin stock",
+    texto: disponible ? formatearPrecio(resumen.precio) : "sin stock",
     atributos: { href: link, target: "_blank", rel: "noopener noreferrer" },
   });
-  if (resumen.disponible && resumen.descuento) {
-    const antes = crear("span", { clase: "antes" });
-    antes.append(crear("s", { texto: formatearPrecio(resumen.precioLista) }), ` −${resumen.descuento}%`);
-    celda.append(antes);
-    lineas.push(`Rebaja del ${resumen.descuento}% (antes ${formatearPrecio(resumen.precioLista)})`);
-  }
-  celda.append(monto);
 
+  // Detalle: [texto, clase] por línea.
+  const lineas = [];
+  let hayAlgo = false;
+  if (disponible && resumen.descuento) {
+    hayAlgo = true;
+    lineas.push([`${resumen.descuento}% de rebaja: antes ${formatearPrecio(resumen.precioLista)}`, "dp-promo"]);
+  }
   for (const promo of resumen.promos) {
     if (promo.aplicada) {
-      lineas.push(`${promo.etiqueta}, ya incluida en el precio`);
+      if (!resumen.descuento) lineas.push([`${promo.etiqueta}, ya incluida en el precio`, "dp-promo"]);
       continue;
     }
+    if (!disponible) continue;
+    hayAlgo = true;
     if (promo.conTarjeta) {
-      const etiqueta = `${promo.etiqueta.replace(/ off$/, "")} con tarjeta`;
-      celda.append(crear("span", { clase: "promo promo-tarjeta", texto: etiqueta }));
-      lineas.push(`${etiqueta}: ${promo.detalle}`);
-    } else if (promo.porUnidad && resumen.disponible) {
+      const conTarjeta = formatearPrecioRedondo(resumen.precio * promo.factor);
+      lineas.push([`${promo.etiqueta.replace(/ off$/, "")} pagando con tarjeta: ${conTarjeta}`, "dp-tarjeta"]);
+      if (promo.detalle) lineas.push([promo.detalle, "dp-nota"]);
+    } else if (promo.porUnidad) {
       const porUnidad = formatearPrecioRedondo(promo.porUnidad);
-      const linea = crear("span", { clase: "promo" });
-      linea.append(
-        crear("span", { clase: "promo-etiqueta", texto: promo.etiqueta }),
-        crear("span", { texto: promo.minimo > 1 ? `${porUnidad} c/u` : porUnidad }),
-      );
-      celda.append(linea);
-      lineas.push(
+      lineas.push([
         promo.minimo > 1
-          ? `${promo.etiqueta}: llevando ${promo.minimo}, sale ${porUnidad} cada uno`
+          ? `${promo.etiqueta}: llevando ${promo.minimo}, sale ${porUnidad} c/u`
           : `${promo.etiqueta}: ${porUnidad}`,
-      );
+        "dp-promo",
+      ]);
     }
   }
   if (resumen.error) {
+    hayAlgo = true;
     celda.classList.add("precio-viejo");
-    const desde = resumen.ultimoOk ? ` Es el precio de ${formatearFecha(resumen.ultimoOk)}.` : "";
-    lineas.push(`No se pudo actualizar: ${resumen.error}${desde}`);
-  } else if (resumen.consultado) {
-    lineas.push(`Consultado ${formatearFecha(resumen.consultado)}`);
+    const desde = resumen.ultimoOk ? ` Precio conseguido ${formatearFecha(resumen.ultimoOk)}.` : "";
+    lineas.push([`No se pudo actualizar: ${resumen.error}${desde}`, "dp-error"]);
   }
   if (masBarataEn === tienda) {
     celda.classList.add("mas-barato");
-    lineas.push("Más barato que en la otra tienda");
+    lineas.push([`Más barato que en ${NOMBRE_TIENDA[otra]}`, ""]);
   }
-  celda.title = lineas.join("\n");
+  const fecha = resumen.consultado ? `, consultado ${formatearFecha(resumen.consultado)}` : "";
+  lineas.unshift([`${NOMBRE_TIENDA[tienda]}${fecha}`, "dp-titulo"]);
+
+  const detalle = crear("span", {
+    clase: "detalle-precio",
+    atributos: { role: "tooltip", id: `dp-${idProducto}-${tienda}` },
+  });
+  for (const [texto, clase] of lineas) detalle.append(crear("span", { clase, texto }));
+  monto.setAttribute("aria-describedby", detalle.id);
+
+  const fila = crear("span", { clase: "monto-fila" });
+  fila.append(monto);
+  if (hayAlgo) {
+    const ver = crear("button", {
+      clase: "ver-precio",
+      atributos: {
+        type: "button",
+        "aria-expanded": "false",
+        "aria-describedby": detalle.id,
+        "aria-label": resumen.error ? `Ver aviso del precio de ${NOMBRE_TIENDA[tienda]}` : `Ver descuentos de ${NOMBRE_TIENDA[tienda]}`,
+      },
+    });
+    const uso = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    uso.setAttribute("href", resumen.error ? "#i-aviso" : "#i-etiqueta");
+    const icono = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icono.setAttribute("class", "icono");
+    icono.setAttribute("aria-hidden", "true");
+    icono.append(uso);
+    ver.append(icono);
+    fila.append(ver);
+  }
+  celda.append(fila, detalle);
 }

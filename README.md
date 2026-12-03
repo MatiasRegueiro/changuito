@@ -151,12 +151,15 @@ y el tamaño en sus propios casilleros.
   alfabéticamente. Si te equivocás, tocá **Deshacer** en el aviso de abajo.
 - **Agregar un producto**: pegá el link de Carrefour y tocá **Traer datos**:
   completa nombre, marca, tamaño y precio (tarda alrededor de medio minuto).
-- **Precios**: al lado de cada producto con link. Si hay rebaja se ve el
-  precio anterior tachado; las promos por cantidad muestran cuánto sale cada
-  unidad (por ejemplo, «3x2 · $ 1.987 c/u»); las de tarjeta, en gris. El
-  precio es un link a la página del producto en la tienda.
+- **Precios**: al lado de cada producto con link se ve solo el precio (es un
+  link a la página del producto en la tienda). Si tiene rebaja o promociones
+  aparece un ícono de etiqueta: pasá el mouse por el precio (o tocá el ícono)
+  para ver el detalle, por ejemplo «3x2: llevando 3, sale $ 1.987 c/u» o
+  «15% pagando con tarjeta». Un precio gris con un ícono rojo es el último
+  que se consiguió: el detalle explica por qué no se pudo actualizar.
 - **Comparar con Día**: muestra la columna de Día y encierra en un círculo el
-  precio más barato (contando las promos sin tarjeta).
+  precio más barato por unidad (sin contar promos por cantidad ni de
+  tarjeta, que se ven en el detalle).
 - **Modo oscuro**: el botón de la luna (o el sol).
 - **Buscar**: tecla `/`.
 

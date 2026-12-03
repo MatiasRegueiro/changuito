@@ -44,7 +44,7 @@ test("resumen de Carrefour: 3x2 por unidad y promo con tarjeta aparte", () => {
   const [tarjeta, tresPorDos] = resumen.promos;
   assert.ok(tarjeta.conTarjeta);
   assert.equal(tresPorDos.porUnidad, 1986.67);
-  assert.equal(resumen.mejor, 1986.67, "la promo con tarjeta no cuenta para comparar");
+  assert.equal(resumen.mejor, 2980, "se compara el precio de una unidad, sin promos");
 });
 
 test("resumen de Día: la rebaja ya incluida no se descuenta dos veces", () => {
@@ -59,7 +59,8 @@ test("comparar tiendas", () => {
   const precios = validarPrecios(PRECIOS);
   const carrefour = resumir(precios.links.get(CARREFOUR));
   const dia = resumir(precios.links.get(DIA));
-  assert.equal(masBarata(carrefour, dia), "carrefour");
+  assert.equal(masBarata(carrefour, dia), "dia");
+  assert.equal(masBarata(dia, carrefour), "carrefour", "el orden de los argumentos importa");
   assert.equal(masBarata(carrefour, null), null);
   assert.equal(masBarata({ mejor: 100 }, { mejor: 100.5 }), null, "casi iguales");
   assert.equal(masBarata({ mejor: 120 }, { mejor: 100 }), "dia");

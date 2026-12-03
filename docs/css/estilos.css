@@ -51,7 +51,7 @@
   --mano: "Kalam", "Segoe Print", "Comic Sans MS", cursive;
   --paso: 24px;
   --radio: 6px;
-  --ancho-precio: 7.4rem;
+  --ancho-precio: 6.6rem;
 
   color-scheme: light;
 }
@@ -899,8 +899,17 @@ details:not([open]) .icono-flecha {
   background-size: 100% 78%;
 }
 
+/* Marca y tamaño, en un renglón aparte debajo del nombre. */
 .detalle {
+  display: block;
+  margin-top: 0.05rem;
   color: var(--grafito);
+  font-size: 0.86rem;
+  line-height: 1.3;
+}
+
+.detalle:empty {
+  display: none;
 }
 
 .producto:not([data-estado="no_falta"]) .detalle {
@@ -989,6 +998,7 @@ details:not([open]) .icono-flecha {
 /* --- Precio ---------------------------------------------------------------------------- */
 
 .precio {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1005,6 +1015,12 @@ details:not([open]) .icono-flecha {
   display: none;
 }
 
+.monto-fila {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
 .monto {
   color: var(--tinta);
   font-weight: 700;
@@ -1017,49 +1033,35 @@ a.monto:hover {
   text-decoration: underline;
 }
 
-.antes {
-  color: var(--grafito);
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
-.antes s {
-  text-decoration-thickness: 1px;
-}
-
-.promo {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.1rem 0.3rem;
-  margin-top: 0.2rem;
-  color: var(--birome);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.promo > span {
-  white-space: nowrap;
-}
-
-/* La promoción, como un sello de birome. */
-.promo-etiqueta {
-  padding: 0 0.25rem;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  line-height: 1.3;
-}
-
-.promo-tarjeta {
-  color: var(--grafito);
-  font-weight: 400;
-  white-space: nowrap;
-}
-
 .sin-precio {
   padding-top: 0.08rem;
   color: var(--grafito);
   font-size: 0.85rem;
+}
+
+/* Ícono que indica que hay rebaja, promo o aviso. */
+.ver-precio {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: -0.15rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--birome);
+  cursor: pointer;
+}
+
+.ver-precio:hover,
+.precio.abierto .ver-precio {
+  background: var(--pasar-mouse);
+}
+
+.ver-precio .icono {
+  width: 0.95rem;
+  height: 0.95rem;
 }
 
 .precio-viejo .monto {
@@ -1067,10 +1069,77 @@ a.monto:hover {
   font-weight: 400;
 }
 
-.precio-viejo .monto::after {
-  content: " ?";
+.precio-viejo .ver-precio {
   color: var(--lapicera);
+}
+
+/* Detalle del precio: aparece al pasar el mouse (con una pequeña demora,
+   para no molestar al recorrer la lista), al enfocar o al tocar el ícono. */
+.detalle-precio {
+  position: absolute;
+  top: calc(100% - 0.1rem);
+  right: 0;
+  z-index: 6;
+  display: grid;
+  gap: 0.2rem;
+  width: max-content;
+  max-width: 17rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra);
+  font-size: 0.86rem;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s, visibility 0s linear 0.1s;
+}
+
+.precio:hover .detalle-precio,
+.precio:has(:focus-visible) .detalle-precio,
+.precio.abierto .detalle-precio {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.12s 0.3s, visibility 0s linear 0.3s;
+}
+
+.precio:has(:focus-visible) .detalle-precio,
+.precio.abierto .detalle-precio {
+  transition-delay: 0s;
+}
+
+.precio[data-oculto] .detalle-precio {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+
+.dp-titulo {
   font-weight: 700;
+}
+
+.dp-promo {
+  color: var(--birome);
+  font-weight: 700;
+}
+
+.dp-tarjeta {
+  color: var(--tinta-suave);
+}
+
+.dp-nota {
+  margin-top: -0.15rem;
+  color: var(--grafito);
+  font-size: 0.8rem;
+}
+
+.dp-error {
+  color: var(--error-texto);
 }
 
 /* Al comparar, el más barato queda "encerrado con birome". */

@@ -74,7 +74,9 @@ function fecha(valor) {
  * - `descuento`: % de rebaja directa (el precio publicado ya la incluye).
  * - `promos`: promociones por cantidad o con tarjeta, con lo que se paga por
  *   unidad llevando la cantidad mínima (`porUnidad`).
- * - `mejor`: el menor precio por unidad sin tarjeta, para comparar tiendas.
+ * - `mejor`: el precio de una unidad (el que se muestra), para comparar
+ *   tiendas. Las promos por cantidad o con tarjeta no cuentan: dependen de
+ *   cuánto se lleve o de cómo se pague.
  */
 export function resumir(entrada) {
   if (!entrada) return null;
@@ -93,14 +95,13 @@ export function resumir(entrada) {
       porUnidad: yaIncluida || precio <= 0 ? null : redondear(precio * promo.factor),
     };
   });
-  const candidatos = [precio, ...promos.filter((p) => !p.conTarjeta && p.porUnidad).map((p) => p.porUnidad)];
   return {
     precio,
     precioLista,
     descuento,
     disponible: entrada.disponible,
     promos,
-    mejor: entrada.disponible ? Math.min(...candidatos) : null,
+    mejor: entrada.disponible ? precio : null,
     error: entrada.error,
     consultado: entrada.consultado,
     ultimoOk: entrada.ultimoOk,
