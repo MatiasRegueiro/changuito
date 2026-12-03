@@ -10,6 +10,9 @@ import { $, $$, clonar, crear } from "./dom.js";
 
 const FILTROS = ["todo", "faltan", "urgentes"];
 const TIPO_ARRASTRE = "application/x-changuito-producto";
+// Al arrastrar cerca del borde de la pantalla, la lista se desliza sola.
+const BORDE_DESLIZAR = 90; // px desde el borde (o desde el encabezado fijo)
+const VELOCIDAD_MAXIMA = 26; // px por cuadro
 
 export class VistaLista {
   #al;
@@ -22,6 +25,9 @@ export class VistaLista {
   #precios = null;
   #firma = "";
   #arrastrado = null;
+  #punteroY = null;
+  #ultimoMovimiento = 0;
+  #cuadro = 0;
   comparar;
 
   /**
@@ -347,6 +353,9 @@ export class VistaLista {
     const fila = evento.target.closest?.(".producto");
     if (!fila) return;
     this.#arrastrado = fila.dataset.id;
+    this.#punteroY = null;
+    document.addEventListener("dragover", this.#seguirPuntero);
+    this.#cuadro = requestAnimationFrame(this.#deslizar);
     evento.dataTransfer.effectAllowed = "move";
     evento.dataTransfer.setData(TIPO_ARRASTRE, fila.dataset.id);
     evento.dataTransfer.setData("text/plain", $(".principal", fila).textContent);
@@ -355,10 +364,37 @@ export class VistaLista {
 
   #alTerminarArrastre() {
     this.#arrastrado = null;
+    document.removeEventListener("dragover", this.#seguirPuntero);
+    cancelAnimationFrame(this.#cuadro);
     for (const elemento of $$(".arrastrando, .destino", this.#hoja)) {
       elemento.classList.remove("arrastrando", "destino");
     }
   }
+
+  // Se escucha en todo el documento: el puntero puede estar sobre el encabezado.
+  #seguirPuntero = (evento) => {
+    if (evento.clientY > 0) this.#punteroY = evento.clientY;
+    this.#ultimoMovimiento = performance.now();
+  };
+
+  /** Mientras se arrastra, desliza la página si el puntero está cerca de un borde. */
+  #deslizar = () => {
+    if (!this.#arrastrado) return;
+    const y = this.#punteroY;
+    // Sin noticias del puntero (salió de la ventana): no se desliza.
+    if (y !== null && performance.now() - this.#ultimoMovimiento < 400) {
+      const arriba = $(".encabezado").getBoundingClientRect().bottom;
+      const abajo = window.innerHeight;
+      let paso = 0;
+      if (y < arriba + BORDE_DESLIZAR) paso = -(arriba + BORDE_DESLIZAR - y);
+      else if (y > abajo - BORDE_DESLIZAR) paso = y - (abajo - BORDE_DESLIZAR);
+      if (paso) {
+        const fuerza = Math.min(Math.abs(paso) / BORDE_DESLIZAR, 1);
+        window.scrollBy(0, Math.sign(paso) * Math.max(3, fuerza * VELOCIDAD_MAXIMA));
+      }
+    }
+    this.#cuadro = requestAnimationFrame(this.#deslizar);
+  };
 
   #alArrastrarEncima(evento) {
     const seccion = evento.target.closest?.(".categoria");
