@@ -16,14 +16,14 @@ const PRECIOS = {
       marca: "Las Tres Niñas", cantidad: 1, unidad: "L", precio: 2980, precio_lista: 2980,
       disponible: true, consultado: "2026-12-02T10:00:00Z", ultimo_ok: "2026-12-02T10:00:00Z", error: null,
       promos: [
-        { etiqueta: "15% off", detalle: "Tarjeta Carrefour 15%", minimo: 1, factor: 0.85, con_tarjeta: true, maximo: null, aplicada: false },
-        { etiqueta: "3x2", detalle: "PROMO-3x2 Max 24 unidades", minimo: 3, factor: 2 / 3, con_tarjeta: false, maximo: 24, aplicada: false },
+        { etiqueta: "15% off", detalle: "Tarjeta Carrefour 15%", minimo: 1, factor: 0.85, condicion: "con Mi Carrefour", maximo: null, aplicada: false },
+        { etiqueta: "3x2", detalle: "PROMO-3x2 Max 24 unidades", minimo: 3, factor: 2 / 3, condicion: "", maximo: 24, aplicada: false },
       ],
     },
     [DIA]: {
       tienda: "dia", nombre: "Leche", marca: "", precio: 2235, precio_lista: 2979, disponible: true,
       consultado: "2026-12-02T10:00:00Z", error: null,
-      promos: [{ etiqueta: "25% off", detalle: "25% off", minimo: 1, factor: 0.75, con_tarjeta: false }],
+      promos: [{ etiqueta: "25% off", detalle: "25% off", minimo: 1, factor: 0.75, condicion: "" }],
     },
     "https://evil.example.com/x/p": { tienda: "carrefour", precio: 1 },
     [`${CARREFOUR}?x=1`]: { tienda: "carrefour", precio: 1 },
@@ -37,12 +37,15 @@ test("validarPrecios descarta links ajenos o no normalizados", () => {
   assert.deepEqual(validarPrecios("basura").links.size, 0);
 });
 
-test("resumen de Carrefour: 3x2 por unidad y promo con tarjeta aparte", () => {
+test("resumen de Carrefour: 3x2 por unidad y promo con condición aparte", () => {
   const resumen = resumir(validarPrecios(PRECIOS).links.get(CARREFOUR));
   assert.equal(resumen.precio, 2980);
   assert.equal(resumen.descuento, 0);
-  const [tarjeta, tresPorDos] = resumen.promos;
-  assert.ok(tarjeta.conTarjeta);
+  const [programa, tresPorDos] = resumen.promos;
+  assert.equal(programa.condicion, "con Mi Carrefour");
+  assert.equal(programa.porUnidad, 2533);
+  assert.equal(tresPorDos.condicion, "");
+  assert.equal(tresPorDos.maximo, 24);
   assert.equal(tresPorDos.porUnidad, 1986.67);
   assert.equal(resumen.mejor, 2980, "se compara el precio de una unidad, sin promos");
 });
@@ -60,7 +63,7 @@ test("comparar tiendas", () => {
   const carrefour = resumir(precios.links.get(CARREFOUR));
   const dia = resumir(precios.links.get(DIA));
   assert.equal(masBarata(carrefour, dia), "dia");
-  assert.equal(masBarata(dia, carrefour), "carrefour", "el orden de los argumentos importa");
+  assert.equal(masBarata(dia, carrefour), "principal", "el primero es la tienda de la pestaña");
   assert.equal(masBarata(carrefour, null), null);
   assert.equal(masBarata({ mejor: 100 }, { mejor: 100.5 }), null, "casi iguales");
   assert.equal(masBarata({ mejor: 120 }, { mejor: 100 }), "dia");
@@ -87,13 +90,27 @@ test("sin stock, error y datos raros", () => {
   assert.equal(resumir(null), null);
 });
 
+test("promo de Farmacity con su programa de beneficios", () => {
+  const link = "https://www.farmacity.com/ibupirac-400-mg-x-12-comp/p";
+  const precios = validarPrecios({
+    links: {
+      [link]: {
+        tienda: "farmacity", precio: 3953, precio_lista: 3953, disponible: true,
+        promos: [{ etiqueta: "40% off", minimo: 1, factor: 0.6, condicion: "con Tu Farmacity" }],
+      },
+    },
+  });
+  const resumen = resumir(precios.links.get(link));
+  assert.equal(resumen.mejor, 3953, "la promo con condición no cambia el precio a la vista");
+  assert.equal(resumen.promos[0].porUnidad, 2371.8);
+  assert.ok(!resumen.promos[0].aplicada);
+});
+
 test("estadoDePrecios cuenta links y errores", () => {
-  const datos = {
-    productos: [
-      { carrefour: CARREFOUR, dia: DIA },
-      { carrefour: "", dia: "" },
-    ],
-  };
+  const productos = [
+    { link: CARREFOUR, dia: DIA },
+    { link: "", dia: "" },
+  ];
   const precios = validarPrecios({ links: { [DIA]: { tienda: "dia", precio: 1, error: "falló" } } });
-  assert.deepEqual(estadoDePrecios(datos, precios), { conLink: 2, conError: 1 });
+  assert.deepEqual(estadoDePrecios(productos, precios), { conLink: 2, conError: 1 });
 });

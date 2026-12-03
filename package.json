@@ -1,8 +1,8 @@
 {
   "name": "changuito",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Lista de compras compartida, con precios de Carrefour y Día.",
+  "description": "Listas de compras por persona, con pestañas por comercio y precios de Carrefour, Día y Farmacity.",
   "type": "module",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",

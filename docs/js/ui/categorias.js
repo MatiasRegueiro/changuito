@@ -1,4 +1,5 @@
-// Diálogo de categorías: agregar, renombrar y eliminar (solo si están vacías).
+// Diálogo de categorías de la pestaña actual: agregar, renombrar y eliminar
+// (solo si están vacías).
 
 import { armarCategoria } from "../modelo.js";
 import { compararTextos, plural } from "../texto.js";
@@ -7,6 +8,7 @@ import { $, avisar, clonar, confirmar, mostrarError, prepararDialogo } from "./d
 export class DialogoCategorias {
   #dialogo = $("#dialogo-categorias");
   #lista;
+  #pestania = "";
 
   constructor({ lista }) {
     this.#lista = lista;
@@ -14,8 +16,9 @@ export class DialogoCategorias {
     $("#form-nueva-categoria").addEventListener("submit", (evento) => {
       evento.preventDefault();
       const campo = $("#nueva-categoria");
-      if (this.#hacer(() => ({ tipo: "categoria", categoria: armarCategoria(campo.value, this.#lista.datos) }))) {
-        avisar(`Se agregó la categoría «${campo.value.trim()}».`);
+      const nombre = campo.value.trim();
+      if (this.#hacer(() => ({ tipo: "categoria", categoria: armarCategoria(nombre, this.#lista.datos, this.#pestania) }))) {
+        avisar(`Se agregó la categoría «${nombre}».`);
         campo.value = "";
       }
     });
@@ -25,7 +28,7 @@ export class DialogoCategorias {
       const campo = $("input", fila);
       this.#hacer(() => ({
         tipo: "categoria",
-        categoria: armarCategoria(campo.value, this.#lista.datos, fila.dataset.id),
+        categoria: armarCategoria(campo.value, this.#lista.datos, this.#pestania, fila.dataset.id),
       }));
     });
     $("#lista-categorias").addEventListener("click", async (evento) => {
@@ -43,21 +46,35 @@ export class DialogoCategorias {
     return this.#dialogo.open;
   }
 
-  abrir() {
+  /** Cambia la lista con la que trabaja (al ver la lista de otra persona). */
+  ponerLista(lista) {
+    this.#lista = lista;
+  }
+
+  /** Abre el diálogo con las categorías de la pestaña indicada. */
+  abrir(idPestania) {
+    this.#pestania = idPestania;
     mostrarError(this.#dialogo, "");
     this.actualizar();
     this.#dialogo.showModal();
     $("#nueva-categoria").focus();
   }
 
-  /** Vuelve a dibujar la lista (por ejemplo, si cambió desde la otra compu). */
+  /** Vuelve a dibujar la lista (por ejemplo, si cambió desde otra compu). */
   actualizar() {
-    const { categorias, productos } = this.#lista.datos;
+    const { categorias, productos, pestanias } = this.#lista.datos;
+    const pestania = pestanias.find((p) => p.id === this.#pestania);
+    if (!pestania) {
+      this.#dialogo.close();
+      return;
+    }
+    $("#titulo-categorias").textContent = `Categorías de ${pestania.nombre}`;
     const cantidades = new Map();
     for (const producto of productos) {
       cantidades.set(producto.categoria, (cantidades.get(producto.categoria) ?? 0) + 1);
     }
-    const filas = [...categorias]
+    const filas = categorias
+      .filter((categoria) => categoria.pestania === this.#pestania)
       .sort((a, b) => compararTextos(a.nombre, b.nombre))
       .map((categoria) => {
         const fila = clonar("plantilla-fila-categoria");

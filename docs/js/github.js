@@ -1,10 +1,16 @@
-// Cliente mínimo de la API de GitHub: leer y guardar archivos JSON y
+// Cliente mínimo de la API de GitHub: leer, guardar y borrar archivos JSON y
 // disparar el lector de precios (GitHub Actions).
+//
+// Solo se aceptan repositorios con forma "dueño/nombre" y una lista cerrada
+// de archivos: las listas se identifican con un id generado por la app
+// ("l-k3j9x0a1qz"), nunca con texto escrito por una persona. Así no se puede
+// leer ni escribir otro archivo del repositorio.
 
 const API = "https://api.github.com";
 const VERSION_API = "2026-03-10";
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
-const RUTAS_PERMITIDAS = new Set(["datos.json", "precios.json", "docs/acceso.json"]);
+const RUTAS_FIJAS = new Set(["precios.json", "docs/acceso.json"]);
+const RUTA_DE_LISTA = /^listas\/l-[a-z0-9]{8,40}\.json$/;
 const FLUJO_PRECIOS = "precios.yml";
 
 export class ErrorDeGitHub extends Error {
@@ -40,8 +46,15 @@ export function validarRepo(repo) {
 }
 
 function validarRuta(ruta) {
-  if (!RUTAS_PERMITIDAS.has(ruta)) throw new ErrorDeGitHub(`Archivo no permitido: ${ruta}`);
+  if (!RUTAS_FIJAS.has(ruta) && !RUTA_DE_LISTA.test(ruta)) {
+    throw new ErrorDeGitHub(`Archivo no permitido: ${ruta}`);
+  }
   return ruta;
+}
+
+/** Ruta del archivo de una lista ("listas/l-....json"). */
+export function rutaDeLista(id) {
+  return validarRuta(`listas/${id}.json`);
 }
 
 const codificador = new TextEncoder();
@@ -148,6 +161,18 @@ export class GitHub {
       },
     );
     return datos?.content?.sha ?? null;
+  }
+
+  /** Borra un archivo. `sha` es el de la versión que se leyó. */
+  async borrar(repo, ruta, sha, mensaje) {
+    await this.#pedir("DELETE", `/repos/${validarRepo(repo)}/contents/${validarRuta(ruta)}`, {
+      cuerpo: { message: mensaje, sha },
+    });
+  }
+
+  /** Comprueba que el lector de precios está en el repositorio y el token puede usarlo. */
+  async comprobarLectorDePrecios(repo) {
+    await this.#pedir("GET", `/repos/${validarRepo(repo)}/actions/workflows/${FLUJO_PRECIOS}`);
   }
 
   /** Comprueba que el token puede leer el repositorio. */

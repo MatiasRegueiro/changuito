@@ -1,5 +1,6 @@
 // Sesión de esta compu y archivo de acceso (acceso.json).
 
+import { listaDe } from "./cifrado.js";
 import { validarRepo } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
@@ -27,6 +28,7 @@ export function guardarAcceso(github, repoSitio, acceso, sha, mensaje) {
   return github.guardar(repoSitio, RUTA_ACCESO, acceso, sha, mensaje);
 }
 
+/** La sesión guardada, o null si no hay, está dañada o es de una versión vieja (sin lista propia). */
 export function leerSesion() {
   const sesion = leerPreferencia("sesion", null);
   try {
@@ -34,13 +36,14 @@ export function leerSesion() {
       typeof sesion?.token === "string" &&
       typeof sesion?.nombre === "string" &&
       typeof sesion?.clave === "string" &&
+      listaDe(sesion) &&
       validarRepo(sesion.repoDatos) &&
       validarRepo(sesion.repoSitio)
     ) {
       return sesion;
     }
   } catch {
-    // Sesión de una versión vieja o dañada: se vuelve a entrar.
+    // Repositorio inválido: se vuelve a entrar.
   }
   return null;
 }

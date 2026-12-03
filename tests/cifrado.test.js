@@ -8,8 +8,10 @@ import {
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
-  fijarAdministrador,
   crearAcceso,
+  fijarAdministrador,
+  listaDe,
+  nuevoIdDeLista,
   quitarUsuario,
   usuariosDe,
   validarContrasenia,
@@ -43,7 +45,7 @@ test("acceso.json no contiene el token ni las contraseñas", () => {
 test("cada persona entra con su contraseña", async () => {
   const matias = await abrirAcceso(acceso, "  MATIAS ", "mate con tostadas");
   assert.equal(matias.token, TOKEN);
-  assert.deepEqual(matias.usuario, { clave: "matias", nombre: "Matías" });
+  assert.deepEqual(matias.usuario, { clave: "matias", nombre: "Matías", lista: listaDe(usuariosDe(acceso)[0]) });
   assert.equal((await abrirAcceso(acceso, "Sofi", "otra frase larga")).token, TOKEN);
 });
 
@@ -78,6 +80,22 @@ test("cambiar el token no obliga a cambiar contraseñas; sumar y quitar personas
 
   quitarUsuario(copia, "sofi");
   await assert.rejects(abrirAcceso(copia, "Sofi", "otra frase larga"), /incorrectos/);
+});
+
+test("cada persona tiene su propia lista", async () => {
+  const [matias, sofi] = usuariosDe(acceso);
+  assert.ok(listaDe(matias));
+  assert.ok(listaDe(sofi));
+  assert.notEqual(listaDe(matias), listaDe(sofi));
+  const copia = structuredClone(acceso);
+  const { claveDeDatos } = await abrirAcceso(copia, "Matías", "mate con tostadas");
+  await agregarUsuario(copia, claveDeDatos, "Abuela", "la contraseña de la abuela", { lista: "l-abuela1234" });
+  assert.equal(listaDe(usuariosDe(copia).at(-1)), "l-abuela1234");
+  await cambiarContrasenia(copia, claveDeDatos, "matias", "otra frase distinta");
+  assert.equal(listaDe(usuariosDe(copia)[0]), listaDe(matias), "cambiar la contraseña no cambia la lista");
+  assert.match(nuevoIdDeLista(), /^l-[a-z0-9]{10}$/);
+  assert.equal(listaDe({ lista: "../acceso" }), null);
+  assert.equal(listaDe({}), null);
 });
 
 test("validaciones de nombre, contraseña y token", () => {

@@ -192,10 +192,14 @@
         <div class="buscador" role="search">
           <svg class="icono icono-lupa" aria-hidden="true"><use href="#i-lupa"/></svg>
           <label class="oculto" for="buscar">Buscar producto</label>
-          <input id="buscar" type="search" placeholder="Buscar producto" autocomplete="off" spellcheck="false" maxlength="120">
+          <input id="buscar" type="search" placeholder="Buscar" autocomplete="off" spellcheck="false" maxlength="120">
           <kbd class="atajo" title="Atajo de teclado">/</kbd>
         </div>
         <nav class="herramientas" aria-label="Opciones">
+          <label class="ver-lista" id="ver-lista-caja" hidden>
+            <span>Lista de</span>
+            <select id="ver-lista"></select>
+          </label>
           <button type="button" class="enlace" id="abrir-categorias">Categorías</button>
           <button type="button" class="enlace" id="abrir-cuenta" title="Tu cuenta">Cuenta</button>
           <button type="button" class="boton-icono cambiar-tema" aria-pressed="false">
@@ -208,6 +212,16 @@
             <span>Actualizar precios</span>
           </button>
         </nav>
+      </div>
+      <div class="fila-pestanias">
+        <div class="pestanias" id="pestanias" role="tablist" aria-label="Comercios"></div>
+        <button type="button" class="agregar-pestania" id="agregar-pestania" title="Agregar una pestaña para otro comercio">
+          <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
+          <span class="agregar-pestania-texto">Pestaña</span>
+        </button>
+        <button type="button" class="boton-icono editar-pestania" id="editar-pestania">
+          <svg class="icono" aria-hidden="true"><use href="#i-lapiz"/></svg>
+        </button>
       </div>
       <div class="barra-lista">
         <div class="filtros" role="group" aria-label="Qué productos mostrar">
@@ -250,10 +264,10 @@
         </button>
       </div>
       <div class="vacio" id="sin-categorias" hidden>
-        <p>Todavía no hay categorías. Creá la primera para empezar a cargar productos.</p>
+        <p></p>
         <button type="button" class="boton boton-principal" data-accion="categorias">Crear una categoría</button>
       </div>
-      <div class="hoja" id="hoja" data-filtro="todo"></div>
+      <div class="hoja" id="hoja" role="tabpanel" data-filtro="todo"></div>
     </main>
   </div>
 
@@ -269,7 +283,7 @@
           </span>
         </summary>
         <div class="columnas" aria-hidden="true">
-          <span>Carrefour</span>
+          <span class="columna-principal"></span>
           <span>Día</span>
         </div>
         <ul class="productos"></ul>
@@ -283,15 +297,15 @@
 
   <template id="plantilla-producto">
     <li class="producto" draggable="true">
-      <span class="agarre" title="Arrastrar a otra categoría" aria-hidden="true">
+      <span class="agarre" title="Arrastrar a otra categoría o pestaña" aria-hidden="true">
         <svg class="icono" aria-hidden="true"><use href="#i-agarre"/></svg>
       </span>
       <button type="button" class="tilde" aria-pressed="false">
         <span class="casilla"><svg class="icono" aria-hidden="true"><use href="#i-tilde"/></svg></span>
         <span class="nombre"><span class="resaltado principal"></span><span class="detalle"></span></span>
       </button>
-      <span class="precio" data-tienda="carrefour"></span>
-      <span class="precio" data-tienda="dia"></span>
+      <span class="precio" data-columna="principal"></span>
+      <span class="precio" data-columna="dia"></span>
       <button type="button" class="urgente" aria-pressed="false" title="Urgente">!</button>
       <button type="button" class="editar" title="Editar">
         <svg class="icono" aria-hidden="true"><use href="#i-lapiz"/></svg>
@@ -311,19 +325,34 @@
       </div>
       <p class="error" role="alert" hidden></p>
 
-      <div class="tiendas">
+      <div class="fila-campos">
+        <div class="campo" id="campo-pestania">
+          <label for="producto-pestania">Pestaña</label>
+          <select id="producto-pestania" name="pestania"></select>
+        </div>
         <div class="campo">
-          <label for="producto-carrefour">Link de Carrefour</label>
+          <label for="producto-categoria">Categoría</label>
+          <select id="producto-categoria" name="categoria"></select>
+        </div>
+      </div>
+      <div class="campo" id="campo-categoria-nueva" hidden>
+        <label for="producto-categoria-nueva">Nombre de la categoría nueva</label>
+        <input id="producto-categoria-nueva" name="categoriaNueva" autocomplete="off" maxlength="60">
+      </div>
+
+      <div class="tiendas" id="tiendas">
+        <div class="campo">
+          <label for="producto-link" id="etiqueta-link">Link del producto</label>
           <div class="fila-boton">
-            <input id="producto-carrefour" name="carrefour" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" placeholder="https://www.carrefour.com.ar/…/p">
+            <input id="producto-link" name="link" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500">
             <button type="button" class="boton" id="traer-datos">Traer datos</button>
           </div>
         </div>
-        <div class="campo">
+        <div class="campo" id="campo-dia">
           <label for="producto-dia">Link de Día <span class="opcional">(opcional, para comparar)</span></label>
           <input id="producto-dia" name="dia" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" placeholder="https://diaonline.supermercadosdia.com.ar/…/p">
         </div>
-        <p class="ayuda" id="ayuda-tiendas" role="status">Pegá el link del producto y tocá «Traer datos»: completa la marca, el tamaño y el precio.</p>
+        <p class="ayuda" id="ayuda-tiendas" role="status"></p>
       </div>
 
       <div class="campo">
@@ -349,10 +378,6 @@
             </select>
           </div>
         </div>
-      </div>
-      <div class="campo">
-        <label for="producto-categoria">Categoría</label>
-        <select id="producto-categoria" name="categoria"></select>
       </div>
       <fieldset class="campo">
         <legend>Estado</legend>
@@ -445,7 +470,7 @@
         <summary>Personas</summary>
         <ul class="lista-personas" id="lista-personas"></ul>
         <form id="form-persona" class="formulario" novalidate>
-          <p class="ayuda">Para sumar a alguien, elegí su nombre y una contraseña y confirmá con la tuya. Solo vos podés sumar o borrar personas.</p>
+          <p class="ayuda">Cada persona tiene su propia lista. Para sumar a alguien, elegí su nombre y una contraseña y confirmá con la tuya. Solo vos podés sumar o borrar personas, y ver la lista de cada una con «Lista de», arriba.</p>
           <div class="fila-campos">
             <div class="campo">
               <label for="persona-nombre">Nombre</label>
@@ -456,11 +481,33 @@
               <input id="persona-clave" type="password" autocomplete="new-password" maxlength="200">
             </div>
           </div>
+          <label class="casilla-opcion">
+            <input type="checkbox" id="persona-copia">
+            Empezar con una copia de mi lista (con todo desmarcado)
+          </label>
           <div class="campo">
             <label for="persona-mia">Tu contraseña</label>
             <input id="persona-mia" type="password" autocomplete="current-password" maxlength="200">
           </div>
           <div class="acciones"><button class="boton" type="submit">Agregar persona</button></div>
+        </form>
+        <form id="form-clave-ajena" class="formulario" novalidate>
+          <p class="ayuda">Si alguien se olvidó su contraseña, ponele una nueva (su lista no cambia).</p>
+          <div class="fila-campos">
+            <div class="campo">
+              <label for="ajena-persona">Persona</label>
+              <select id="ajena-persona"></select>
+            </div>
+            <div class="campo">
+              <label for="ajena-clave">Contraseña nueva</label>
+              <input id="ajena-clave" type="password" autocomplete="new-password" maxlength="200">
+            </div>
+          </div>
+          <div class="campo">
+            <label for="ajena-mia">Tu contraseña</label>
+            <input id="ajena-mia" type="password" autocomplete="current-password" maxlength="200">
+          </div>
+          <div class="acciones"><button class="boton" type="submit">Cambiar su contraseña</button></div>
         </form>
       </details>
 
@@ -480,6 +527,40 @@
         </form>
       </details>
     </div>
+  </dialog>
+
+  <!-- Agregar / editar una pestaña (un comercio) -->
+  <dialog id="dialogo-pestania" class="dialogo dialogo-chico" aria-labelledby="titulo-pestania">
+    <form class="formulario" novalidate>
+      <div class="dialogo-encabezado">
+        <h2 id="titulo-pestania">Agregar pestaña</h2>
+        <button type="button" class="boton-icono" data-cerrar>
+          <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
+          <span class="oculto">Cerrar</span>
+        </button>
+      </div>
+      <p class="error" role="alert" hidden></p>
+      <div class="campo">
+        <label for="pestania-nombre">Nombre</label>
+        <input id="pestania-nombre" name="nombre" autocomplete="off" maxlength="30" placeholder="Por ejemplo: Verdulería" required>
+      </div>
+      <div class="campo" id="campo-pestania-tienda">
+        <label for="pestania-tienda">Precios de</label>
+        <select id="pestania-tienda" name="tienda" aria-describedby="pestania-tienda-ayuda">
+          <option value="">Ninguna tienda (sin precios)</option>
+          <option value="carrefour">Carrefour</option>
+          <option value="dia">Día</option>
+          <option value="farmacity">Farmacity</option>
+        </select>
+        <p class="ayuda" id="pestania-tienda-ayuda">La tienda online de la que se leen los precios. Después no se puede cambiar.</p>
+      </div>
+      <p class="ayuda" id="pestania-tienda-fija" hidden></p>
+      <div class="acciones">
+        <button type="submit" class="boton boton-principal">Agregar pestaña</button>
+        <button type="button" class="boton" data-cerrar>Cancelar</button>
+        <button type="button" class="enlace enlace-peligro" id="eliminar-pestania">Eliminar pestaña</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Confirmación -->

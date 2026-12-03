@@ -29,31 +29,52 @@ class GitHubFalso {
       this.fallarProximo = null;
       throw error;
     }
-    if (this.archivos.get(ruta)?.sha !== sha) throw new ErrorDeConflicto("Conflicto");
+    if ((this.archivos.get(ruta)?.sha ?? null) !== sha) throw new ErrorDeConflicto("Conflicto");
     this.guardados += 1;
     return this.poner(ruta, contenido);
   }
 }
 
+const RUTA = "listas/l-abcdefgh12.json";
 const DATOS = {
-  version: 2,
-  categorias: [{ id: "c1", nombre: "Almacén" }, { id: "c2", nombre: "Lácteos" }],
+  version: 3,
+  pestanias: [{ id: "t-carrefour", nombre: "Carrefour", tienda: "carrefour" }],
+  categorias: [
+    { id: "c1", nombre: "Almacén", pestania: "t-carrefour" },
+    { id: "c2", nombre: "Lácteos", pestania: "t-carrefour" },
+  ],
   productos: [
-    { id: "p1", nombre: "Arroz", marca: "", cantidad: null, unidad: null, categoria: "c1", estado: "no_falta", carrefour: "", dia: "" },
-    { id: "p2", nombre: "Leche", marca: "", cantidad: null, unidad: null, categoria: "c2", estado: "no_falta", carrefour: "", dia: "" },
+    { id: "p1", nombre: "Arroz", marca: "", cantidad: null, unidad: null, categoria: "c1", estado: "no_falta", link: "", dia: "" },
+    { id: "p2", nombre: "Leche", marca: "", cantidad: null, unidad: null, categoria: "c2", estado: "no_falta", link: "", dia: "" },
   ],
 };
 
+function nuevaLista(github) {
+  return new Lista({ github, repo: "yo/changuito-datos", ruta: RUTA, usuario: "Matías" });
+}
+
 async function preparar() {
   const github = new GitHubFalso();
-  github.poner("datos.json", DATOS);
-  const lista = new Lista({ github, repo: "yo/changuito-datos", usuario: "Matías" });
+  github.poner(RUTA, DATOS);
+  const lista = nuevaLista(github);
   await lista.cargar();
   return { github, lista };
 }
 
 const estadoEnGitHub = (github, id) =>
-  github.archivos.get("datos.json").contenido.productos.find((p) => p.id === id)?.estado;
+  github.archivos.get(RUTA).contenido.productos.find((p) => p.id === id)?.estado;
+
+test("una lista que todavía no existe empieza vacía y se crea al guardar", async () => {
+  const github = new GitHubFalso();
+  const lista = nuevaLista(github);
+  assert.deepEqual(await lista.cargar(), { descartados: 0 });
+  assert.deepEqual(lista.datos.pestanias.map((p) => p.nombre), ["Carrefour", "Farmacity"]);
+  assert.equal(await lista.refrescar(), false);
+  lista.hacer({ tipo: "categoria", categoria: { id: "c1", nombre: "Remedios", pestania: "t-farmacity" } });
+  await lista.guardarAhora();
+  assert.equal(github.guardados, 1);
+  assert.equal(github.archivos.get(RUTA).contenido.categorias[0].nombre, "Remedios");
+});
 
 test("los cambios se ven al instante y se guardan juntos", async () => {
   const { github, lista } = await preparar();
@@ -73,7 +94,7 @@ test("si la otra compu guardó antes, se combinan los cambios", async () => {
   // La otra compu marca la leche y elimina... nada más.
   const otra = structuredClone(DATOS);
   otra.productos[1].estado = "falta";
-  github.poner("datos.json", otra);
+  github.poner(RUTA, otra);
 
   lista.hacer({ tipo: "estado", id: "p1", estado: "urgente" });
   await lista.guardarAhora();
@@ -86,7 +107,7 @@ test("un cambio sobre un producto eliminado en la otra compu se descarta y se av
   const { github, lista } = await preparar();
   const otra = structuredClone(DATOS);
   otra.productos.shift();
-  github.poner("datos.json", otra);
+  github.poner(RUTA, otra);
   const avisos = [];
   lista.addEventListener("rechazadas", (evento) => avisos.push(...evento.detail.rechazadas));
 
@@ -119,7 +140,7 @@ test("refrescar trae los cambios de la otra compu", async () => {
   assert.equal(await lista.refrescar(), false);
   const otra = structuredClone(DATOS);
   otra.productos[0].nombre = "Arroz integral";
-  github.poner("datos.json", otra);
+  github.poner(RUTA, otra);
   const cambios = [];
   lista.addEventListener("cambio", (evento) => cambios.push(evento.detail.origen));
   assert.equal(await lista.refrescar(), true);
@@ -129,10 +150,10 @@ test("refrescar trae los cambios de la otra compu", async () => {
 
 test("una lectura atrasada de GitHub no deshace lo recién guardado", async () => {
   const { github, lista } = await preparar();
-  const vieja = { ...github.archivos.get("datos.json") };
+  const vieja = { ...github.archivos.get(RUTA) };
   lista.hacer({ tipo: "estado", id: "p1", estado: "falta" });
   await lista.guardarAhora();
-  github.archivos.set("datos.json", vieja); // GitHub devuelve la versión anterior un momento.
+  github.archivos.set(RUTA, vieja); // GitHub devuelve la versión anterior un momento.
   assert.equal(await lista.refrescar(), false);
   assert.equal(lista.datos.productos[0].estado, "falta");
 });

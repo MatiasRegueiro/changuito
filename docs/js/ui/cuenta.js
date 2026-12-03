@@ -1,6 +1,7 @@
 // Diálogo "Cuenta": cambiar la contraseña y salir. La persona administradora
-// además ve a todas las personas, puede sumar o borrar perfiles y reemplazar
-// el token de GitHub.
+// además ve a todas las personas, puede sumar perfiles (con una lista vacía o
+// una copia de la suya), ponerles una contraseña nueva, borrarlos (con su
+// lista) y reemplazar el token de GitHub.
 
 import {
   abrirAcceso,
@@ -10,13 +11,16 @@ import {
   cambiarToken,
   esAdministrador,
   fijarAdministrador,
+  listaDe,
   nombreVisible,
+  nuevoIdDeLista,
   quitarUsuario,
   usuariosDe,
   validarContrasenia,
   validarToken,
 } from "../cifrado.js";
-import { GitHub } from "../github.js";
+import { GitHub, NoEncontrado, rutaDeLista } from "../github.js";
+import { copiaDesmarcada, datosVacios, validarDatos } from "../modelo.js";
 import { cerrarSesion, guardarAcceso, leerAcceso } from "../sesion.js";
 import { $, $$, confirmar, crear, mostrarError, prepararDialogo } from "./dom.js";
 
@@ -27,8 +31,9 @@ export class DialogoCuenta {
   #al;
 
   /**
-   * `al.tokenNuevo(token)` se llama al reemplazar el token y
-   * `al.rol(admin, adminNombre)` cuando se sabe quién administra.
+   * `al.tokenNuevo(token)` se llama al reemplazar el token,
+   * `al.rol(admin, adminNombre)` cuando se sabe quién administra y
+   * `al.personas(acceso)` cuando se lee o cambia la lista de personas.
    */
   constructor({ sesion, github, al }) {
     this.#sesion = sesion;
@@ -41,6 +46,7 @@ export class DialogoCuenta {
     });
     this.#alEnviar("#form-contrasenia", () => this.#cambiarContrasenia());
     this.#alEnviar("#form-persona", () => this.#agregarPersona());
+    this.#alEnviar("#form-clave-ajena", () => this.#cambiarContraseniaAjena());
     this.#alEnviar("#form-token", () => this.#reemplazarToken());
     $("#lista-personas").addEventListener("click", (evento) => {
       const boton = evento.target.closest("button");
@@ -110,7 +116,13 @@ export class DialogoCuenta {
     const admin = esAdministrador(acceso, this.#sesion.clave);
     this.#mostrarOpcionesDeAdmin(admin);
     this.#al.rol(admin, nombreVisible(administrador(acceso)));
+    this.#al.personas(acceso);
     const claveAdmin = administrador(acceso)?.clave;
+    const otras = usuariosDe(acceso).filter((usuario) => usuario.clave !== this.#sesion.clave);
+    $("#form-clave-ajena").hidden = otras.length === 0;
+    $("#ajena-persona").replaceChildren(
+      ...otras.map((usuario) => crear("option", { texto: nombreVisible(usuario), atributos: { value: usuario.clave } })),
+    );
     lista.replaceChildren(
       ...usuariosDe(acceso).map((usuario) => {
         const fila = crear("li");
@@ -163,20 +175,66 @@ export class DialogoCuenta {
   async #agregarPersona() {
     const nombre = $("#persona-nombre").value;
     const clave = $("#persona-clave").value;
-    await this.#modificarAcceso({
-      contrasenia: $("#persona-mia").value,
-      cambio: (acceso, claveDeDatos) => agregarUsuario(acceso, claveDeDatos, nombre, clave),
-      mensaje: `${this.#sesion.nombre} sumó a una persona`,
-      soloAdmin: true,
-    });
+    const copiar = $("#persona-copia").checked;
+    const lista = nuevoIdDeLista();
+    let creada = false;
+    try {
+      await this.#modificarAcceso({
+        contrasenia: $("#persona-mia").value,
+        cambio: async (acceso, claveDeDatos) => {
+          // Primero se valida la persona; la lista se crea antes de darle acceso.
+          await agregarUsuario(acceso, claveDeDatos, nombre, clave, { lista });
+          await this.#crearLista(lista, copiar, nombre);
+          creada = true;
+        },
+        mensaje: `${this.#sesion.nombre} sumó a una persona`,
+        soloAdmin: true,
+      });
+    } catch (error) {
+      // Si no se pudo dar el acceso, la lista nueva no le sirve a nadie.
+      if (creada) await this.#borrarLista(lista, nombre).catch(() => {});
+      throw error;
+    }
     await this.#cargarPersonas();
     return "Listo: ya puede entrar (puede tardar un par de minutos en funcionar).";
   }
 
+  /** Quien administra le pone una contraseña nueva a otra persona (si se la olvidó). */
+  async #cambiarContraseniaAjena() {
+    const select = $("#ajena-persona");
+    const clave = select.value;
+    const nombre = select.selectedOptions[0]?.textContent ?? "";
+    if (!clave) throw new Error("Elegí a la persona.");
+    const nueva = validarContrasenia($("#ajena-clave").value);
+    await this.#modificarAcceso({
+      contrasenia: $("#ajena-mia").value,
+      cambio: (acceso, claveDeDatos) => cambiarContrasenia(acceso, claveDeDatos, clave, nueva),
+      mensaje: `${this.#sesion.nombre} le cambió la contraseña a ${nombre}`,
+      soloAdmin: true,
+    });
+    return `Listo: ${nombre} ya puede entrar con la contraseña nueva (puede tardar un par de minutos).`;
+  }
+
+  /** Crea el archivo de la lista de una persona nueva: vacía o copia de la propia. */
+  async #crearLista(id, copiar, nombre) {
+    const github = this.#github;
+    const { repoDatos } = this.#sesion;
+    let datos = datosVacios();
+    if (copiar) {
+      try {
+        const propia = await github.leer(repoDatos, rutaDeLista(this.#sesion.lista));
+        datos = copiaDesmarcada(validarDatos(propia.contenido).datos);
+      } catch (error) {
+        if (!(error instanceof NoEncontrado)) throw error;
+      }
+    }
+    await github.guardar(repoDatos, rutaDeLista(id), datos, null, `Lista nueva de ${nombre}`);
+  }
+
   async #borrarPersona(clave, nombre) {
     const seguro = await confirmar(
-      `¿Borrar a ${nombre}? No va a poder volver a entrar, y si tiene Changuito abierto, ` +
-        "se le cierra la próxima vez que lo abra.",
+      `¿Borrar a ${nombre}? Se borra también su lista. No va a poder volver a entrar, y si ` +
+        "tiene Changuito abierto, se le cierra la próxima vez que lo abra.",
       "Borrar",
     );
     if (!seguro) return "";
@@ -184,11 +242,23 @@ export class DialogoCuenta {
     if (!esAdministrador(acceso, this.#sesion.clave)) {
       throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede borrar personas.`);
     }
+    const lista = listaDe(usuariosDe(acceso).find((u) => u.clave === clave));
     fijarAdministrador(acceso);
     quitarUsuario(acceso, clave);
     await guardarAcceso(this.#github, this.#sesion.repoSitio, acceso, sha, `${this.#sesion.nombre} borró a ${nombre}`);
+    if (lista) await this.#borrarLista(lista, nombre);
     await this.#cargarPersonas();
     return `Listo: se borró a ${nombre}.`;
+  }
+
+  async #borrarLista(id, nombre) {
+    const ruta = rutaDeLista(id);
+    try {
+      const { sha } = await this.#github.leer(this.#sesion.repoDatos, ruta);
+      await this.#github.borrar(this.#sesion.repoDatos, ruta, sha, `Lista de ${nombre} borrada`);
+    } catch (error) {
+      if (!(error instanceof NoEncontrado)) throw error; // Nunca se creó: nada que borrar.
+    }
   }
 
   async #reemplazarToken() {

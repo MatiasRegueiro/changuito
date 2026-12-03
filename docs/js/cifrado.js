@@ -11,6 +11,8 @@
 // clave de datos. Así, cambiar el token o sumar una persona no obliga a las
 // demás a cambiar su contraseña.
 //
+// Cada persona tiene su lista (listas/<id>.json); el id se guarda acá.
+//
 // Una persona es la administradora (la que hizo la configuración inicial):
 // solo ella ve las opciones para sumar o borrar personas y cambiar el token.
 // Sin un servidor propio esto ordena la app pero no es una barrera: todas las
@@ -18,34 +20,35 @@
 
 import { ErrorDeValidacion, LARGO, limpiar, sinTildes, validarTexto } from "./texto.js";
 
-export const ITERACIONES = 600_000;
+const ITERACIONES = 600_000;
 const ITERACIONES_MINIMAS = 100_000;
 const ITERACIONES_MAXIMAS = 5_000_000;
-export const LARGO_MINIMO_CONTRASENIA = 10;
+const LARGO_MINIMO_CONTRASENIA = 10;
 const LARGO_MAXIMO_CONTRASENIA = 200;
 // Los tokens de GitHub son letras, números y guiones bajos ("github_pat_...").
 const TOKEN = /^[A-Za-z0-9_]{30,255}$/;
 const NOMBRE_USUARIO = /^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u;
+const ID_DE_LISTA = /^l-[a-z0-9]{8,40}$/;
 
-export class ErrorDeAcceso extends Error {
+class ErrorDeAcceso extends Error {
   name = "ErrorDeAcceso";
 }
 
 const codificador = new TextEncoder();
 const decodificador = new TextDecoder();
 
-export function aBase64(bytes) {
+function aBase64(bytes) {
   let binario = "";
   for (const byte of bytes) binario += String.fromCharCode(byte);
   return btoa(binario);
 }
 
-export function deBase64(texto) {
+function deBase64(texto) {
   return Uint8Array.from(atob(String(texto)), (caracter) => caracter.charCodeAt(0));
 }
 
 /** Clave con la que se identifica a una persona: "Matías" → "matias". */
-export function claveUsuario(nombre) {
+function claveUsuario(nombre) {
   return sinTildes(nombre);
 }
 
@@ -137,13 +140,30 @@ export async function crearAcceso({ token, repoDatos, repoSitio, usuarios }) {
     ),
     usuarios: [],
   };
-  for (const [indice, { nombre, contrasenia }] of usuarios.entries()) {
-    await agregarUsuario(acceso, claveDeDatos, nombre, contrasenia, { admin: indice === 0 });
+  for (const [indice, { nombre, contrasenia, lista }] of usuarios.entries()) {
+    await agregarUsuario(acceso, claveDeDatos, nombre, contrasenia, { admin: indice === 0, lista: lista ?? undefined });
   }
   return acceso;
 }
 
-export async function agregarUsuario(acceso, claveDeDatos, nombre, contrasenia, { admin = false } = {}) {
+/** Id nuevo para el archivo de una lista, por ejemplo "l-k3j9x0a1qz". */
+export function nuevoIdDeLista() {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return `l-${Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")}`;
+}
+
+/** Id de la lista de una persona, o null si falta o no es válido. */
+export function listaDe(usuario) {
+  return ID_DE_LISTA.test(String(usuario?.lista)) ? usuario.lista : null;
+}
+
+export async function agregarUsuario(
+  acceso,
+  claveDeDatos,
+  nombre,
+  contrasenia,
+  { admin = false, lista = nuevoIdDeLista() } = {},
+) {
   const limpio = validarNombreUsuario(nombre);
   const clave = claveUsuario(limpio);
   if (acceso.usuarios.some((usuario) => usuario.clave === clave)) {
@@ -152,6 +172,7 @@ export async function agregarUsuario(acceso, claveDeDatos, nombre, contrasenia, 
   acceso.usuarios.push({
     clave,
     nombre: limpio,
+    lista,
     ...(admin ? { admin: true } : {}),
     ...(await entradaDeContrasenia(clave, claveDeDatos, contrasenia)),
   });
@@ -198,7 +219,7 @@ export function quitarUsuario(acceso, clave) {
 }
 
 /**
- * Comprueba usuario y contraseña. Devuelve { usuario, token, claveDeDatos }.
+ * Comprueba usuario y contraseña. Devuelve { usuario: {clave, nombre, lista}, token, claveDeDatos }.
  * Lanza ErrorDeAcceso si no coinciden.
  */
 export async function abrirAcceso(acceso, nombre, contrasenia) {
@@ -219,7 +240,7 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
   try {
     const bytes = await descifrar(await importarClaveDeDatos(claveDeDatos), acceso.token, CONTEXTO_TOKEN);
     return {
-      usuario: { clave, nombre: usuario.nombre },
+      usuario: { clave, nombre: usuario.nombre, lista: listaDe(usuario) },
       token: validarToken(decodificador.decode(bytes)),
       claveDeDatos,
     };

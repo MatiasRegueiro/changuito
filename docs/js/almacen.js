@@ -1,13 +1,15 @@
 // Sincronización con GitHub.
 //
-// `Lista` mantiene datos.json: los cambios se ven al instante y se guardan
-// agrupados (cada ESPERA ms). Si la otra compu guardó antes, se relee el
-// archivo y se vuelven a aplicar los cambios pendientes encima.
+// `Lista` mantiene la lista de una persona (listas/<id>.json): los cambios se
+// ven al instante y se guardan agrupados (cada ESPERA ms). Si otra compu
+// guardó antes, se relee el archivo y se vuelven a aplicar los cambios
+// pendientes encima. Si la lista todavía no existe, empieza vacía y el
+// archivo se crea al guardar el primer cambio.
 //
 // `Precios` lee precios.json, que solo escribe el lector de precios.
 
-import { ErrorDeConflicto } from "./github.js";
-import { aplicarOperacion, aplicarOperaciones, validarDatos } from "./modelo.js";
+import { ErrorDeConflicto, NoEncontrado } from "./github.js";
+import { aplicarOperacion, aplicarOperaciones, datosVacios, validarDatos } from "./modelo.js";
 import { validarPrecios } from "./precios.js";
 import { ErrorDeValidacion } from "./texto.js";
 
@@ -17,8 +19,9 @@ const INTENTOS_POR_CONFLICTO = 5;
 export class Lista extends EventTarget {
   #github;
   #repo;
+  #ruta;
   #usuario;
-  #servidor = null; // { datos, sha, etag }
+  #servidor = null; // { datos, sha, etag }; sha null = el archivo todavía no existe
   #pendientes = [];
   #shasVistos = new Set(); // Versiones ya conocidas: una lectura con una de estas está atrasada.
   #guardando = null;
@@ -26,11 +29,21 @@ export class Lista extends EventTarget {
   error = null;
   datos = null;
 
-  constructor({ github, repo, usuario }) {
+  constructor({ github, repo, ruta, usuario }) {
     super();
     this.#github = github;
     this.#repo = repo;
+    this.#ruta = ruta;
     this.#usuario = usuario;
+  }
+
+  async #leer(etag = null) {
+    try {
+      return await this.#github.leer(this.#repo, this.#ruta, etag);
+    } catch (error) {
+      if (!(error instanceof NoEncontrado)) throw error;
+      return { sinCambios: false, contenido: datosVacios(), sha: null, etag: null };
+    }
   }
 
   get hayCambiosSinGuardar() {
@@ -38,14 +51,17 @@ export class Lista extends EventTarget {
   }
 
   async cargar() {
-    const leido = await this.#github.leer(this.#repo, "datos.json");
+    const leido = await this.#leer();
     const { datos, descartados } = validarDatos(leido.contenido);
     this.#ponerServidor(datos, leido.sha, leido.etag);
     this.#recalcular();
     return { descartados };
   }
 
-  /** Aplica una operación (se ve enseguida) y programa el guardado. */
+  /**
+   * Aplica una operación (se ve enseguida) y programa el guardado. Devuelve
+   * los avisos de la operación (por ejemplo, que se quitó un link).
+   */
   hacer(operacion) {
     const resultado = aplicarOperacion(this.datos, operacion);
     if (!resultado.aplicada) throw new ErrorDeValidacion(resultado.motivo);
@@ -53,6 +69,7 @@ export class Lista extends EventTarget {
     this.datos = resultado.datos;
     this.#avisar("cambio", { origen: "local" });
     this.#programar();
+    return resultado.avisos;
   }
 
   /** Guarda ya lo pendiente (al cerrar la pestaña o cambiar de ventana). */
@@ -92,7 +109,7 @@ export class Lista extends EventTarget {
         try {
           const sha = await this.#github.guardar(
             this.#repo,
-            "datos.json",
+            this.#ruta,
             datos,
             this.#servidor.sha,
             `Cambios de ${this.#usuario} desde Changuito`,
@@ -117,7 +134,7 @@ export class Lista extends EventTarget {
   }
 
   async #releer() {
-    const leido = await this.#github.leer(this.#repo, "datos.json");
+    const leido = await this.#leer();
     this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha, leido.etag);
   }
 
@@ -129,7 +146,7 @@ export class Lista extends EventTarget {
   /** Trae los cambios hechos desde la otra compu. Devuelve true si hubo cambios. */
   async refrescar() {
     if (this.#guardando || this.#pendientes.length) return false;
-    const leido = await this.#github.leer(this.#repo, "datos.json", this.#servidor.etag);
+    const leido = await this.#leer(this.#servidor.etag);
     if (leido.sinCambios || leido.sha === this.#servidor.sha) {
       if (!leido.sinCambios) this.#servidor.etag = leido.etag;
       return false;

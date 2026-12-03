@@ -4,6 +4,7 @@ export const LARGO = Object.freeze({
   producto: 120,
   marca: 60,
   categoria: 60,
+  pestania: 30,
   usuario: 30,
 });
 
@@ -41,7 +42,7 @@ export function validarTexto(valor, { campo, largo, obligatorio = true }) {
   return texto;
 }
 
-export function mayuscula(texto) {
+function mayuscula(texto) {
   return texto ? texto[0].toLocaleUpperCase("es") + texto.slice(1) : texto;
 }
 

@@ -91,16 +91,3 @@ export function confirmar(texto, etiqueta = "Eliminar") {
     dialogo.showModal();
   });
 }
-
-/** Deshabilita un botón mientras dura una tarea y cambia su texto. */
-export async function mientras(boton, texto, tarea) {
-  const original = boton.textContent;
-  boton.disabled = true;
-  boton.textContent = texto;
-  try {
-    return await tarea();
-  } finally {
-    boton.disabled = false;
-    boton.textContent = original;
-  }
-}

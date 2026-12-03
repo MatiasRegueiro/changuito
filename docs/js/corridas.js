@@ -2,7 +2,7 @@
 // Los pedidos en curso se recuerdan, así que recargar la página no los pierde.
 
 import { ErrorDeGitHub, esperar } from "./github.js";
-import { leerPreferencia, guardarPreferencia } from "./preferencias.js";
+import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
 const INTERVALO = 4000;
 const LIMITE = 12 * 60_000;
@@ -24,10 +24,6 @@ export class LectorDePrecios extends EventTarget {
 
   get actualizandoTodo() {
     return this.#enCurso.has("");
-  }
-
-  buscando(link) {
-    return this.#enCurso.has(link);
   }
 
   /** Actualiza los precios de todos los productos. */

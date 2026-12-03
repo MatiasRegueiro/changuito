@@ -1,11 +1,17 @@
-// La lista: validación de datos.json, cambios (operaciones) y orden.
+// Una lista de compras: validación del archivo, cambios (operaciones) y orden.
 //
-// Cada acción de la persona se guarda como una operación ({tipo, ...}). Las
-// operaciones se aplican sobre la última versión guardada en GitHub; si otra
-// persona guardó antes, se vuelven a aplicar sobre su versión. Así nunca se
-// pisan los cambios hechos desde dos compus.
+// Cada persona tiene su lista (listas/<id>.json en el repositorio de datos).
+// La lista se organiza en pestañas, una por comercio ("Carrefour",
+// "Farmacity", "Verdulería"...); cada pestaña tiene sus categorías y cada
+// categoría, sus productos. Una pestaña puede estar asociada a una tienda
+// online (Carrefour, Día o Farmacity) para ver precios.
+//
+// Cada acción se guarda como una operación ({tipo, ...}). Las operaciones se
+// aplican sobre la última versión guardada en GitHub; si alguien guardó antes,
+// se vuelven a aplicar sobre su versión. Así nunca se pisan los cambios
+// hechos desde dos compus.
 
-import { esEnlaceNormalizado, normalizarEnlace } from "./enlaces.js";
+import { esEnlaceNormalizado, normalizarEnlace, TIENDAS } from "./enlaces.js";
 import {
   compararTextos,
   ErrorDeValidacion,
@@ -18,96 +24,161 @@ import {
   validarTexto,
 } from "./texto.js";
 
-export const VERSION_DATOS = 2;
-export const ESTADOS = Object.freeze(["no_falta", "falta", "urgente"]);
-export const ETIQUETA_ESTADO = Object.freeze({
-  no_falta: "No falta",
-  falta: "Falta",
-  urgente: "Urgente",
-});
+const VERSION_DATOS = 3;
+const ESTADOS = Object.freeze(["no_falta", "falta", "urgente"]);
+const TIENDA_CON_COMPARACION = "carrefour"; // Se compara con Día.
 
+const PESTANIAS_INICIALES = Object.freeze([
+  Object.freeze({ id: "t-carrefour", nombre: "Carrefour", tienda: "carrefour" }),
+  Object.freeze({ id: "t-farmacity", nombre: "Farmacity", tienda: "farmacity" }),
+]);
+
+// Límites para que un archivo dañado o malicioso no trabe la página.
+const MAXIMO = Object.freeze({ pestanias: 20, categorias: 300, productos: 3000 });
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const CANTIDAD_MAXIMA = 999_999;
-const SIN_CATEGORIA = Object.freeze({ id: "sin-categoria", nombre: "Sin categoría" });
+const SIN_CATEGORIA = "Sin categoría";
 
-/** Identificador nuevo, por ejemplo "p-k3j9x0a1qz". */
+/** Identificador nuevo, por ejemplo "p-k3j9x0a1". */
 export function nuevoId(prefijo) {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
-  const texto = Array.from(bytes, (byte) => (byte % 36).toString(36)).join("");
-  return `${prefijo}-${texto}`;
+  return `${prefijo}-${Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")}`;
 }
 
 export function datosVacios() {
-  return { version: VERSION_DATOS, categorias: [], productos: [] };
+  return {
+    version: VERSION_DATOS,
+    pestanias: PESTANIAS_INICIALES.map((pestania) => ({ ...pestania })),
+    categorias: [],
+    productos: [],
+  };
+}
+
+/** Copia de una lista para otra persona: mismos productos, todos desmarcados. */
+export function copiaDesmarcada(datos) {
+  return {
+    version: VERSION_DATOS,
+    pestanias: datos.pestanias.map((pestania) => ({ ...pestania })),
+    categorias: datos.categorias.map((categoria) => ({ ...categoria })),
+    productos: datos.productos.map((producto) => ({ ...producto, estado: "no_falta" })),
+  };
+}
+
+// --- Consultas sobre la estructura -------------------------------------------------
+
+function pestaniaDeCategoria(datos, idCategoria) {
+  const categoria = datos.categorias.find((c) => c.id === idCategoria);
+  return datos.pestanias.find((p) => p.id === categoria?.pestania) ?? null;
+}
+
+export function pestaniaDeProducto(datos, producto) {
+  return pestaniaDeCategoria(datos, producto.categoria);
+}
+
+/** true si en esta pestaña se compara con Día (solo en la de Carrefour). */
+export function comparaConDia(pestania) {
+  return pestania?.tienda === TIENDA_CON_COMPARACION;
+}
+
+export function productosDePestania(datos, idPestania) {
+  const categorias = new Set(
+    datos.categorias.filter((c) => c.pestania === idPestania).map((c) => c.id),
+  );
+  return datos.productos.filter((producto) => categorias.has(producto.categoria));
 }
 
 // --- Validación de lo que viene de GitHub ------------------------------------------
 
 /**
- * Revisa datos.json y devuelve una copia limpia. Lo que no se puede arreglar
- * se descarta y se cuenta en `descartados`.
+ * Revisa una lista y devuelve una copia limpia: solo los campos conocidos y
+ * con valores válidos. Lo que no se puede arreglar se descarta y se cuenta en
+ * `descartados`; un producto nunca se pierde por tener una categoría que no
+ * existe (va a "Sin categoría").
  */
 export function validarDatos(crudo) {
-  const datos = datosVacios();
-  let descartados = 0;
   const fuente = crudo && typeof crudo === "object" ? crudo : {};
-
-  const categorias = new Set();
-  for (const categoria of Array.isArray(fuente.categorias) ? fuente.categorias : []) {
-    const limpia = categoriaValida(categoria);
-    if (!limpia || categorias.has(limpia.id)) {
+  const datos = { version: VERSION_DATOS, pestanias: [], categorias: [], productos: [] };
+  let descartados = 0;
+  const vistos = new Set();
+  const agregar = (destino, elemento) => {
+    if (!elemento || vistos.has(`${destino}:${elemento.id}`)) {
       descartados += 1;
-      continue;
+      return false;
     }
-    categorias.add(limpia.id);
-    datos.categorias.push(limpia);
+    vistos.add(`${destino}:${elemento.id}`);
+    datos[destino].push(elemento);
+    return true;
+  };
+
+  for (const pestania of lista(fuente.pestanias, MAXIMO.pestanias)) {
+    agregar("pestanias", pestaniaValida(pestania));
+  }
+  if (!datos.pestanias.length) datos.pestanias = datosVacios().pestanias;
+  const pestanias = new Set(datos.pestanias.map((p) => p.id));
+
+  for (const categoria of lista(fuente.categorias, MAXIMO.categorias)) {
+    const limpia = categoriaValida(categoria);
+    if (limpia && !pestanias.has(limpia.pestania)) limpia.pestania = datos.pestanias[0].id;
+    agregar("categorias", limpia);
   }
 
-  const productos = new Set();
-  for (const producto of Array.isArray(fuente.productos) ? fuente.productos : []) {
+  const categorias = new Map(datos.categorias.map((c) => [c.id, c]));
+  const pestaniaPorId = new Map(datos.pestanias.map((p) => [p.id, p]));
+  for (const producto of lista(fuente.productos, MAXIMO.productos)) {
     const limpio = productoValido(producto);
-    if (!limpio || productos.has(limpio.id)) {
-      descartados += 1;
-      continue;
+    if (limpio && !categorias.has(limpio.categoria)) {
+      const rescate = categoriaDeRescate(datos);
+      categorias.set(rescate.id, rescate);
+      limpio.categoria = rescate.id;
     }
-    if (!categorias.has(limpio.categoria)) {
-      // Nunca se pierde un producto: si su categoría no existe, va a "Sin categoría".
-      if (!categorias.has(SIN_CATEGORIA.id)) {
-        categorias.add(SIN_CATEGORIA.id);
-        datos.categorias.push({ ...SIN_CATEGORIA });
-      }
-      limpio.categoria = SIN_CATEGORIA.id;
-    }
-    productos.add(limpio.id);
-    datos.productos.push(limpio);
+    if (limpio) ajustarEnlaces(limpio, pestaniaPorId.get(categorias.get(limpio.categoria).pestania));
+    agregar("productos", limpio);
+  }
+  for (const [clave, maximo] of Object.entries(MAXIMO)) {
+    if (Array.isArray(fuente[clave])) descartados += Math.max(0, fuente[clave].length - maximo);
   }
   return { datos, descartados };
 }
 
+function lista(valor, maximo) {
+  return Array.isArray(valor) ? valor.slice(0, maximo) : [];
+}
+
+function categoriaDeRescate(datos) {
+  let rescate = datos.categorias.find((c) => c.nombre === SIN_CATEGORIA);
+  if (!rescate) {
+    rescate = { id: "sin-categoria", nombre: SIN_CATEGORIA, pestania: datos.pestanias[0].id };
+    datos.categorias.push(rescate);
+  }
+  return rescate;
+}
+
+function textoValido(valor, largo, obligatorio = true) {
+  try {
+    return validarTexto(valor, { campo: "el texto", largo, obligatorio });
+  } catch {
+    return obligatorio ? null : "";
+  }
+}
+
+function pestaniaValida(pestania) {
+  if (!pestania || typeof pestania !== "object" || !ID.test(String(pestania.id))) return null;
+  const nombre = textoValido(pestania.nombre, LARGO.pestania);
+  if (!nombre) return null;
+  const tienda = Object.values(TIENDAS).includes(pestania.tienda) ? pestania.tienda : "";
+  return { id: pestania.id, nombre, tienda };
+}
+
 function categoriaValida(categoria) {
   if (!categoria || typeof categoria !== "object" || !ID.test(String(categoria.id))) return null;
-  try {
-    const nombre = validarTexto(categoria.nombre, { campo: "el nombre", largo: LARGO.categoria });
-    return { id: categoria.id, nombre };
-  } catch {
-    return null;
-  }
+  const nombre = textoValido(categoria.nombre, LARGO.categoria);
+  return nombre ? { id: categoria.id, nombre, pestania: String(categoria.pestania ?? "") } : null;
 }
 
 function productoValido(producto) {
   if (!producto || typeof producto !== "object" || !ID.test(String(producto.id))) return null;
-  let nombre;
-  try {
-    nombre = validarTexto(producto.nombre, { campo: "el nombre", largo: LARGO.producto });
-  } catch {
-    return null;
-  }
-  let marca;
-  try {
-    marca = validarTexto(producto.marca, { campo: "la marca", largo: LARGO.marca, obligatorio: false });
-  } catch {
-    marca = "";
-  }
+  const nombre = textoValido(producto.nombre, LARGO.producto);
+  if (!nombre) return null;
   const cantidad = Number(producto.cantidad);
   const tieneTamanio =
     Number.isFinite(cantidad) &&
@@ -117,17 +188,28 @@ function productoValido(producto) {
   return {
     id: producto.id,
     nombre,
-    marca,
+    marca: textoValido(producto.marca, LARGO.marca, false),
     cantidad: tieneTamanio ? cantidad : null,
     unidad: tieneTamanio ? producto.unidad : null,
     categoria: String(producto.categoria ?? ""),
     estado: ESTADOS.includes(producto.estado) ? producto.estado : "no_falta",
-    carrefour: esEnlaceNormalizado(producto.carrefour, "carrefour") ? producto.carrefour : "",
-    dia: esEnlaceNormalizado(producto.dia, "dia") ? producto.dia : "",
+    link: typeof producto.link === "string" ? producto.link : "",
+    dia: typeof producto.dia === "string" ? producto.dia : "",
   };
 }
 
-// --- Armado de productos y categorías desde los formularios ---------------------------
+/**
+ * Deja solo los links que corresponden a la pestaña: el de su tienda y, en la
+ * de Carrefour, el de Día. Devuelve true si tuvo que quitar alguno.
+ */
+function ajustarEnlaces(producto, pestania) {
+  const antes = `${producto.link}|${producto.dia}`;
+  if (!pestania?.tienda || !esEnlaceNormalizado(producto.link, pestania.tienda)) producto.link = "";
+  if (!comparaConDia(pestania) || !esEnlaceNormalizado(producto.dia, "dia")) producto.dia = "";
+  return antes !== `${producto.link}|${producto.dia}`;
+}
+
+// --- Armado desde los formularios ------------------------------------------------
 
 /**
  * Valida lo escrito en el formulario y devuelve el producto listo para guardar.
@@ -135,11 +217,7 @@ function productoValido(producto) {
  */
 export function armarProducto(campos, datos, id = nuevoId("p")) {
   const nombre = validarTexto(campos.nombre, { campo: "el nombre", largo: LARGO.producto });
-  const marca = validarTexto(campos.marca, {
-    campo: "la marca",
-    largo: LARGO.marca,
-    obligatorio: false,
-  });
+  const marca = validarTexto(campos.marca, { campo: "la marca", largo: LARGO.marca, obligatorio: false });
   const cantidad = leerCantidad(campos.cantidad);
   if (cantidad !== null && cantidad > CANTIDAD_MAXIMA) {
     throw new ErrorDeValidacion("El tamaño es demasiado grande.");
@@ -147,9 +225,8 @@ export function armarProducto(campos, datos, id = nuevoId("p")) {
   if (cantidad !== null && !UNIDADES.includes(campos.unidad)) {
     throw new ErrorDeValidacion("Elegí la unidad del tamaño (g, kg, mL, L o u).");
   }
-  if (!datos.categorias.some((categoria) => categoria.id === campos.categoria)) {
-    throw new ErrorDeValidacion("Elegí una categoría.");
-  }
+  const pestania = pestaniaDeCategoria(datos, campos.categoria);
+  if (!pestania) throw new ErrorDeValidacion("Elegí una categoría.");
   const producto = {
     id,
     nombre,
@@ -158,15 +235,13 @@ export function armarProducto(campos, datos, id = nuevoId("p")) {
     unidad: cantidad === null ? null : campos.unidad,
     categoria: campos.categoria,
     estado: ESTADOS.includes(campos.estado) ? campos.estado : "no_falta",
-    carrefour: normalizarEnlace(campos.carrefour, "carrefour"),
-    dia: normalizarEnlace(campos.dia, "dia"),
+    link: pestania.tienda ? normalizarEnlace(campos.link, pestania.tienda) : "",
+    dia: comparaConDia(pestania) ? normalizarEnlace(campos.dia, "dia") : "",
   };
   const repetido = buscarRepetido(datos, producto);
   if (repetido) {
     const categoria = datos.categorias.find((c) => c.id === repetido.categoria);
-    throw new ErrorDeValidacion(
-      `Ya está en la lista: «${descripcion(repetido)}»${categoria ? ` (en ${categoria.nombre})` : ""}.`,
-    );
+    throw new ErrorDeValidacion(`Ya está en la lista: «${descripcion(repetido)}» (en ${categoria.nombre}).`);
   }
   return producto;
 }
@@ -176,46 +251,86 @@ function claveProducto(producto) {
     .join("|");
 }
 
+/** Otro producto igual en la misma pestaña (en otra pestaña sí se puede repetir). */
 function buscarRepetido(datos, producto) {
+  const pestania = pestaniaDeCategoria(datos, producto.categoria)?.id;
   const clave = claveProducto(producto);
-  return datos.productos.find((otro) => otro.id !== producto.id && claveProducto(otro) === clave);
+  return productosDePestania(datos, pestania).find(
+    (otro) => otro.id !== producto.id && claveProducto(otro) === clave,
+  );
 }
 
-export function armarCategoria(nombreEscrito, datos, id = nuevoId("c")) {
-  const nombre = validarTexto(nombreEscrito, {
-    campo: "el nombre de la categoría",
-    largo: LARGO.categoria,
-  });
-  const clave = sinTildes(nombre);
-  if (datos.categorias.some((otra) => otra.id !== id && sinTildes(otra.nombre) === clave)) {
-    throw new ErrorDeValidacion(`Ya existe la categoría «${nombre}».`);
+export function armarCategoria(nombreEscrito, datos, idPestania, id = nuevoId("c")) {
+  const nombre = validarTexto(nombreEscrito, { campo: "el nombre de la categoría", largo: LARGO.categoria });
+  const repetida = buscarCategoria(datos, idPestania, nombre);
+  if (repetida && repetida.id !== id) throw new ErrorDeValidacion(`Ya existe la categoría «${repetida.nombre}».`);
+  if (!repetida && datos.categorias.length >= MAXIMO.categorias) {
+    throw new ErrorDeValidacion("Hay demasiadas categorías.");
   }
-  return { id, nombre };
+  return { id, nombre, pestania: idPestania };
+}
+
+function buscarCategoria(datos, idPestania, nombre) {
+  const clave = sinTildes(nombre);
+  return datos.categorias.find((c) => c.pestania === idPestania && sinTildes(c.nombre) === clave);
+}
+
+/** Pestaña nueva o renombrada. La tienda solo se elige al crearla. */
+export function armarPestania({ nombre: nombreEscrito, tienda }, datos, id = nuevoId("t")) {
+  const nombre = validarTexto(nombreEscrito, { campo: "el nombre de la pestaña", largo: LARGO.pestania });
+  const clave = sinTildes(nombre);
+  const repetida = datos.pestanias.find((p) => p.id !== id && sinTildes(p.nombre) === clave);
+  if (repetida) throw new ErrorDeValidacion(`Ya hay una pestaña «${repetida.nombre}».`);
+  const existente = datos.pestanias.find((p) => p.id === id);
+  if (!existente && datos.pestanias.length >= MAXIMO.pestanias) {
+    throw new ErrorDeValidacion("Hay demasiadas pestañas.");
+  }
+  const tiendaValida = Object.values(TIENDAS).includes(tienda) ? tienda : "";
+  return { id, nombre, tienda: existente ? existente.tienda : tiendaValida };
 }
 
 // --- Operaciones ---------------------------------------------------------------
 
 /**
  * Aplica una operación sobre una copia de `datos`.
- * Devuelve { datos, aplicada, motivo }: si no se puede aplicar (por ejemplo,
- * porque el producto se eliminó desde la otra compu), `aplicada` es false.
+ * Devuelve { datos, aplicada, motivo, avisos }: si no se puede aplicar (por
+ * ejemplo, porque el producto se eliminó desde otra compu), `aplicada` es
+ * false. `avisos` explica efectos secundarios (como quitar un link).
  */
 export function aplicarOperacion(datos, operacion) {
   const copia = {
     version: VERSION_DATOS,
+    pestanias: datos.pestanias.map((pestania) => ({ ...pestania })),
     categorias: datos.categorias.map((categoria) => ({ ...categoria })),
     productos: datos.productos.map((producto) => ({ ...producto })),
   };
-  const motivo = APLICAR[operacion?.tipo]?.(copia, operacion) ?? "Operación desconocida.";
+  const avisos = [];
+  const motivo = APLICAR[operacion?.tipo]?.(copia, operacion, avisos) ?? "Operación desconocida.";
   return motivo === true
-    ? { datos: copia, aplicada: true, motivo: "" }
-    : { datos, aplicada: false, motivo };
+    ? { datos: copia, aplicada: true, motivo: "", avisos }
+    : { datos, aplicada: false, motivo, avisos: [] };
+}
+
+const YA_NO_EXISTE = "El producto ya no existe (lo eliminaron desde otra compu).";
+const CATEGORIA_NO_EXISTE = "La categoría ya no existe (la eliminaron desde otra compu).";
+
+function moverACategoria(datos, producto, idCategoria, avisos) {
+  const destino = pestaniaDeCategoria(datos, idCategoria);
+  if (!destino) return CATEGORIA_NO_EXISTE;
+  const movido = { ...producto, categoria: idCategoria };
+  const repetido = buscarRepetido(datos, movido);
+  if (repetido) return `«${descripcion(repetido)}» ya está en ${destino.nombre}.`;
+  if (ajustarEnlaces(movido, destino)) {
+    avisos.push(`Se quitó el link que no corresponde a ${destino.nombre}.`);
+  }
+  Object.assign(producto, movido);
+  return true;
 }
 
 const APLICAR = {
   estado(datos, { id, estado }) {
     const producto = datos.productos.find((p) => p.id === id);
-    if (!producto) return "El producto ya no existe (lo eliminaron desde la otra compu).";
+    if (!producto) return YA_NO_EXISTE;
     if (!ESTADOS.includes(estado)) return "Estado desconocido.";
     producto.estado = estado;
     return true;
@@ -235,49 +350,102 @@ const APLICAR = {
   },
 
   producto(datos, { producto }) {
-    if (!datos.categorias.some((categoria) => categoria.id === producto.categoria)) {
-      return "La categoría ya no existe (la eliminaron desde la otra compu).";
-    }
-    const repetido = buscarRepetido(datos, producto);
+    // Solo los campos conocidos y válidos, como al leer el archivo.
+    const nuevo = productoValido(producto);
+    if (!nuevo) return "El producto no es válido.";
+    const pestania = pestaniaDeCategoria(datos, nuevo.categoria);
+    if (!pestania) return CATEGORIA_NO_EXISTE;
+    const repetido = buscarRepetido(datos, nuevo);
     if (repetido) return `«${descripcion(repetido)}» ya está en la lista.`;
-    const indice = datos.productos.findIndex((p) => p.id === producto.id);
-    if (indice === -1) datos.productos.push({ ...producto });
-    else datos.productos[indice] = { ...producto };
+    ajustarEnlaces(nuevo, pestania);
+    const indice = datos.productos.findIndex((p) => p.id === nuevo.id);
+    if (indice === -1) {
+      if (datos.productos.length >= MAXIMO.productos) return "La lista tiene demasiados productos.";
+      datos.productos.push(nuevo);
+    } else {
+      datos.productos[indice] = nuevo;
+    }
     return true;
   },
 
-  mover(datos, { id, categoria }) {
+  /** A otra categoría (de la misma pestaña o de otra). */
+  mover(datos, { id, categoria }, avisos) {
     const producto = datos.productos.find((p) => p.id === id);
-    if (!producto) return "El producto ya no existe (lo eliminaron desde la otra compu).";
-    if (!datos.categorias.some((c) => c.id === categoria)) {
-      return "La categoría ya no existe (la eliminaron desde la otra compu).";
+    return producto ? moverACategoria(datos, producto, categoria, avisos) : YA_NO_EXISTE;
+  },
+
+  /**
+   * A otra pestaña, a la categoría del mismo nombre; si no existe, se crea con
+   * `categoriaNueva` (su id viene en la operación, así el resultado es el
+   * mismo al volver a aplicarla).
+   */
+  moverAPestania(datos, { id, pestania, categoriaNueva }, avisos) {
+    const producto = datos.productos.find((p) => p.id === id);
+    if (!producto) return YA_NO_EXISTE;
+    if (!datos.pestanias.some((p) => p.id === pestania)) return "La pestaña ya no existe.";
+    const actual = datos.categorias.find((c) => c.id === producto.categoria);
+    let destino = buscarCategoria(datos, pestania, actual?.nombre ?? SIN_CATEGORIA);
+    if (!destino) {
+      if (!ID.test(String(categoriaNueva?.id))) return "Operación inválida.";
+      destino = { id: categoriaNueva.id, nombre: actual?.nombre ?? SIN_CATEGORIA, pestania };
+      datos.categorias.push(destino);
     }
-    producto.categoria = categoria;
-    return true;
+    return moverACategoria(datos, producto, destino.id, avisos);
   },
 
   borrarProducto(datos, { id }) {
-    // Si ya lo había eliminado la otra persona, el resultado es el mismo.
+    // Si ya lo había eliminado otra persona, el resultado es el mismo.
     datos.productos = datos.productos.filter((producto) => producto.id !== id);
     return true;
   },
 
-  categoria(datos, { categoria }) {
-    const clave = sinTildes(categoria.nombre);
-    const repetida = datos.categorias.find(
-      (otra) => otra.id !== categoria.id && sinTildes(otra.nombre) === clave,
-    );
-    if (repetida) return `Ya existe la categoría «${repetida.nombre}».`;
+  categoria(datos, { categoria: cruda }) {
+    const categoria = categoriaValida(cruda);
+    if (!categoria) return "La categoría no es válida.";
+    if (!datos.pestanias.some((p) => p.id === categoria.pestania)) return "La pestaña ya no existe.";
+    const repetida = buscarCategoria(datos, categoria.pestania, categoria.nombre);
+    if (repetida && repetida.id !== categoria.id) return `Ya existe la categoría «${repetida.nombre}».`;
     const indice = datos.categorias.findIndex((c) => c.id === categoria.id);
-    if (indice === -1) datos.categorias.push({ ...categoria });
-    else datos.categorias[indice] = { ...categoria };
+    if (indice === -1) {
+      if (datos.categorias.length >= MAXIMO.categorias) return "Hay demasiadas categorías.";
+      datos.categorias.push(categoria);
+    } else {
+      datos.categorias[indice].nombre = categoria.nombre; // Renombrar no la cambia de pestaña.
+    }
     return true;
   },
 
   borrarCategoria(datos, { id }) {
-    const cantidad = datos.productos.filter((producto) => producto.categoria === id).length;
-    if (cantidad) return "La categoría tiene productos: movelos a otra antes de eliminarla.";
+    if (datos.productos.some((producto) => producto.categoria === id)) {
+      return "La categoría tiene productos: movelos a otra antes de eliminarla.";
+    }
     datos.categorias = datos.categorias.filter((categoria) => categoria.id !== id);
+    return true;
+  },
+
+  pestania(datos, { pestania: cruda }) {
+    const pestania = pestaniaValida(cruda);
+    if (!pestania) return "La pestaña no es válida.";
+    const clave = sinTildes(pestania.nombre);
+    const repetida = datos.pestanias.find((p) => p.id !== pestania.id && sinTildes(p.nombre) === clave);
+    if (repetida) return `Ya hay una pestaña «${repetida.nombre}».`;
+    const existente = datos.pestanias.find((p) => p.id === pestania.id);
+    if (existente) {
+      existente.nombre = pestania.nombre; // La tienda no cambia.
+    } else {
+      if (datos.pestanias.length >= MAXIMO.pestanias) return "Hay demasiadas pestañas.";
+      datos.pestanias.push(pestania);
+    }
+    return true;
+  },
+
+  borrarPestania(datos, { id }) {
+    if (datos.pestanias.length <= 1) return "Tiene que quedar al menos una pestaña.";
+    if (productosDePestania(datos, id).length) {
+      return "La pestaña tiene productos: movelos a otra o eliminalos antes.";
+    }
+    datos.categorias = datos.categorias.filter((categoria) => categoria.pestania !== id);
+    datos.pestanias = datos.pestanias.filter((pestania) => pestania.id !== id);
     return true;
   },
 };
@@ -296,7 +464,7 @@ export function aplicarOperaciones(datos, operaciones) {
 
 // --- Lectura para la pantalla -----------------------------------------------------
 
-export function compararProductos(a, b) {
+function compararProductos(a, b) {
   return (
     compararTextos(a.nombre, b.nombre) ||
     compararTextos(a.marca, b.marca) ||
@@ -305,10 +473,11 @@ export function compararProductos(a, b) {
   );
 }
 
-/** Categorías en orden alfabético, cada una con sus productos también ordenados. */
-export function agrupar(datos) {
+/** Categorías de una pestaña en orden alfabético, cada una con sus productos ordenados. */
+export function agrupar(datos, idPestania) {
   const grupos = new Map(
-    [...datos.categorias]
+    datos.categorias
+      .filter((categoria) => categoria.pestania === idPestania)
       .sort((a, b) => compararTextos(a.nombre, b.nombre))
       .map((categoria) => [categoria.id, { categoria, productos: [] }]),
   );
@@ -317,14 +486,15 @@ export function agrupar(datos) {
   return [...grupos.values()];
 }
 
-export function contar(datos) {
+/** Cuántos productos hay, cuántos faltan y cuántos son urgentes. */
+export function contar(productos) {
   let faltan = 0;
   let urgentes = 0;
-  for (const producto of datos.productos) {
+  for (const producto of productos) {
     if (producto.estado !== "no_falta") faltan += 1;
     if (producto.estado === "urgente") urgentes += 1;
   }
-  return { todo: datos.productos.length, faltan, urgentes };
+  return { todo: productos.length, faltan, urgentes };
 }
 
 /** "Gallo Oro · 1 kg" */
@@ -340,12 +510,13 @@ export function descripcion(producto) {
 }
 
 export function textoDeBusqueda(producto) {
-  return sinTildes(`${producto.nombre} ${producto.marca} ${formatearTamanio(producto.cantidad, producto.unidad)}`);
+  return sinTildes(descripcion(producto));
 }
 
 // --- Datos traídos de la tienda ---------------------------------------------------
 
-const UNIDAD_SUELTA = /^(?:g|gr|grs|gramos?|kg|kgs|kilos?|ml|cc|cm3|l|lt|lts|litros?|u|un|uni|unid|unidad(?:es)?)\.?$/i;
+const UNIDAD_SUELTA =
+  /^(?:g|gr|grs|gramos?|kg|kgs|kilos?|ml|cc|cm3|l|lt|lts|litros?|u|un|uds?|uni|unid|unidad(?:es)?|comp|comprimidos?|c[aá]ps|c[aá]psulas?|sobres?)\.?$/iu;
 const NUMERO_CON_UNIDAD = /^\d+(?:[.,]\d+)?(?:g|gr|grs|kg|ml|cc|l|lt|lts|u|un)\.?$/i;
 const NUMERO = /^\d+(?:[.,]\d+)?$/;
 

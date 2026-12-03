@@ -1,18 +1,22 @@
-// Links de producto de Carrefour y Día.
+// Links de producto de las tiendas con precios: Carrefour, Día y Farmacity.
 // Tiene que coincidir con changuito_precios/vtex.py (repositorio de datos):
 // el link normalizado es la clave con la que se guardan los precios.
 
 export const TIENDAS = Object.freeze({
   "www.carrefour.com.ar": "carrefour",
   "diaonline.supermercadosdia.com.ar": "dia",
+  "www.farmacity.com": "farmacity",
 });
 
-export const NOMBRE_TIENDA = Object.freeze({ carrefour: "Carrefour", dia: "Día" });
+export const NOMBRE_TIENDA = Object.freeze({ carrefour: "Carrefour", dia: "Día", farmacity: "Farmacity" });
 
-const ALIAS = Object.freeze({ "carrefour.com.ar": "www.carrefour.com.ar" });
+const ALIAS = Object.freeze({
+  "carrefour.com.ar": "www.carrefour.com.ar",
+  "farmacity.com": "www.farmacity.com",
+});
 const SLUG = /^[a-z0-9][a-z0-9-]{0,250}$/;
 
-export class ErrorDeEnlace extends Error {
+class ErrorDeEnlace extends Error {
   name = "ErrorDeEnlace";
 }
 
@@ -33,13 +37,11 @@ export function analizarEnlace(texto, tiendaEsperada = null) {
   }
   const host = Object.hasOwn(ALIAS, url.hostname) ? ALIAS[url.hostname] : url.hostname;
   if (!Object.hasOwn(TIENDAS, host)) {
-    throw new ErrorDeEnlace("Solo se aceptan links de Carrefour o de Día.");
+    throw new ErrorDeEnlace("Solo se aceptan links de Carrefour, Día o Farmacity.");
   }
   const tienda = TIENDAS[host];
   if (tiendaEsperada && tienda !== tiendaEsperada) {
-    throw new ErrorDeEnlace(
-      `Ese link es de ${NOMBRE_TIENDA[tienda]}: pegalo en el campo de ${NOMBRE_TIENDA[tienda]}.`,
-    );
+    throw new ErrorDeEnlace(`Ese link es de ${NOMBRE_TIENDA[tienda]}, no de ${NOMBRE_TIENDA[tiendaEsperada]}.`);
   }
   // URL() resuelve "." y ".." solo: se revisa la ruta tal como se escribió.
   const ruta = crudo.replace(/^[a-z]+:\/\/[^/?#]*/i, "").split(/[?#]/)[0];

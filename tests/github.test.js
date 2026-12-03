@@ -8,8 +8,11 @@ import {
   ErrorDeToken,
   GitHub,
   NoEncontrado,
+  rutaDeLista,
   textoABase64,
 } from "../docs/js/github.js";
+
+const LISTA = "listas/l-abcdefgh12.json";
 
 /** fetch falso: responde según `rutas` y anota los pedidos. */
 function fetchFalso(rutas) {
@@ -35,16 +38,16 @@ test("base64 con tildes y eñes", () => {
 });
 
 test("leer y guardar un archivo", async () => {
-  const contenido = { version: 2, categorias: [{ id: "c1", nombre: "Almacén" }] };
+  const contenido = { version: 3, categorias: [{ id: "c1", nombre: "Almacén", pestania: "t-carrefour" }] };
   const { fetch, pedidos } = fetchFalso({
-    "GET /repos/yo/changuito-datos/contents/datos.json": {
+    [`GET /repos/yo/changuito-datos/contents/${LISTA}`]: {
       cuerpo: { encoding: "base64", content: textoABase64(JSON.stringify(contenido)), sha: "abc" },
       encabezados: { ETag: '"e1"' },
     },
-    "PUT /repos/yo/changuito-datos/contents/datos.json": { cuerpo: { content: { sha: "def" } } },
+    [`PUT /repos/yo/changuito-datos/contents/${LISTA}`]: { cuerpo: { content: { sha: "def" } } },
   });
   const github = new GitHub("token-de-prueba", { fetch });
-  const leido = await github.leer("yo/changuito-datos", "datos.json");
+  const leido = await github.leer("yo/changuito-datos", LISTA);
   assert.deepEqual(leido.contenido, contenido);
   assert.equal(leido.sha, "abc");
   assert.equal(leido.etag, '"e1"');
@@ -52,7 +55,7 @@ test("leer y guardar un archivo", async () => {
   assert.equal(pedidos[0].cache, "no-store");
   assert.equal(pedidos[0].credentials, "omit");
 
-  const sha = await github.guardar("yo/changuito-datos", "datos.json", contenido, "abc", "Cambios");
+  const sha = await github.guardar("yo/changuito-datos", LISTA, contenido, "abc", "Cambios");
   assert.equal(sha, "def");
   assert.equal(pedidos[1].body.sha, "abc");
   assert.deepEqual(JSON.parse(base64ATexto(pedidos[1].body.content)), contenido);
@@ -76,27 +79,39 @@ test("errores traducidos", async () => {
   ];
   for (const [estado, clase, mensaje] of casos) {
     const { fetch } = fetchFalso({
-      "PUT /repos/yo/changuito-datos/contents/datos.json": { estado, cuerpo: { message: "x" } },
+      [`PUT /repos/yo/changuito-datos/contents/${LISTA}`]: { estado, cuerpo: { message: "x" } },
     });
-    await assert.rejects(new GitHub("t", { fetch }).guardar("yo/changuito-datos", "datos.json", {}, "a", "m"), (error) => {
+    await assert.rejects(new GitHub("t", { fetch }).guardar("yo/changuito-datos", LISTA, {}, "a", "m"), (error) => {
       assert.ok(error instanceof clase, `${estado} → ${error.name}`);
       assert.match(error.message, mensaje);
       return true;
     });
   }
   const sinRed = new GitHub("t", { fetch: async () => { throw new TypeError("Failed to fetch"); } });
-  await assert.rejects(sinRed.leer("yo/changuito-datos", "datos.json"), ErrorDeRed);
+  await assert.rejects(sinRed.leer("yo/changuito-datos", LISTA), ErrorDeRed);
   const limitado = fetchFalso({
-    "GET /repos/yo/changuito-datos/contents/datos.json": { estado: 403, encabezados: { "x-ratelimit-remaining": "0" } },
+    [`GET /repos/yo/changuito-datos/contents/${LISTA}`]: { estado: 403, encabezados: { "x-ratelimit-remaining": "0" } },
   });
-  await assert.rejects(new GitHub("t", limitado).leer("yo/changuito-datos", "datos.json"), /esperar un rato/);
+  await assert.rejects(new GitHub("t", limitado).leer("yo/changuito-datos", LISTA), /esperar un rato/);
 });
 
 test("solo se aceptan repositorios y archivos conocidos", async () => {
   const github = new GitHub("t", { fetch: async () => assert.fail("no debería pedir nada") });
-  await assert.rejects(github.leer("yo/../../user", "datos.json"), /Repositorio inválido/);
+  await assert.rejects(github.leer("yo/../../user", LISTA), /Repositorio inválido/);
   await assert.rejects(github.leer("yo/changuito-datos", "../secreto"), /no permitido/);
   await assert.rejects(github.leer("yo/changuito-datos", ".github/workflows/precios.yml"), /no permitido/);
+  await assert.rejects(github.leer("yo/changuito-datos", "listas/../datos.json"), /no permitido/);
+  await assert.rejects(github.leer("yo/changuito-datos", "listas/l-ABC.json"), /no permitido/);
+  assert.equal(rutaDeLista("l-abcdefgh12"), LISTA);
+  assert.throws(() => rutaDeLista("../acceso"), /no permitido/);
+});
+
+test("borrar un archivo pide su sha", async () => {
+  const { fetch, pedidos } = fetchFalso({
+    [`DELETE /repos/yo/changuito-datos/contents/${LISTA}`]: { cuerpo: { commit: {} } },
+  });
+  await new GitHub("t", { fetch }).borrar("yo/changuito-datos", LISTA, "abc", "Lista borrada");
+  assert.deepEqual(pedidos[0].body, { message: "Lista borrada", sha: "abc" });
 });
 
 test("pedir precios y seguir la corrida", async () => {

@@ -1,5 +1,7 @@
 // Precios: lectura de precios.json (lo escribe el lector de precios en
-// GitHub Actions) y cálculo de lo que se paga con cada promoción.
+// GitHub Actions con datos de las tiendas) y cálculo de lo que se paga con
+// cada promoción. Todo lo que viene de las tiendas se valida acá antes de
+// mostrarlo, y en la pantalla se muestra siempre como texto.
 
 import { esEnlaceNormalizado } from "./enlaces.js";
 import { limpiar, UNIDADES } from "./texto.js";
@@ -51,7 +53,8 @@ function promoValida(promo) {
     detalle: texto(promo.detalle),
     minimo,
     factor,
-    conTarjeta: promo.con_tarjeta === true,
+    condicion: texto(promo.condicion).slice(0, 40),
+    maximo: Number.isInteger(promo.maximo) && promo.maximo >= minimo && promo.maximo <= 999 ? promo.maximo : null,
     aplicada: promo.aplicada === true,
   };
 }
@@ -72,10 +75,11 @@ function fecha(valor) {
 /**
  * Resume una entrada para mostrarla:
  * - `descuento`: % de rebaja directa (el precio publicado ya la incluye).
- * - `promos`: promociones por cantidad o con tarjeta, con lo que se paga por
- *   unidad llevando la cantidad mínima (`porUnidad`).
+ * - `promos`: promociones por cantidad o con condición (tarjeta, programa de
+ *   la tienda), con lo que se paga por unidad llevando la cantidad mínima
+ *   (`porUnidad`).
  * - `mejor`: el precio de una unidad (el que se muestra), para comparar
- *   tiendas. Las promos por cantidad o con tarjeta no cuentan: dependen de
+ *   tiendas. Las promos por cantidad o con condición no cuentan: dependen de
  *   cuánto se lleve o de cómo se pague.
  */
 export function resumir(entrada) {
@@ -87,7 +91,7 @@ export function resumir(entrada) {
   const promos = entrada.promos.map((promo) => {
     const yaIncluida =
       promo.aplicada ||
-      (!promo.conTarjeta && promo.minimo === 1 && descuento > 0 &&
+      (!promo.condicion && promo.minimo === 1 && descuento > 0 &&
         Math.abs((1 - promo.factor) * 100 - descuento) <= 1);
     return {
       ...promo,
@@ -112,20 +116,20 @@ function redondear(valor) {
   return Math.round(valor * 100) / 100;
 }
 
-/** "carrefour", "dia" o null si no se puede comparar o salen casi lo mismo. */
-export function masBarata(carrefour, dia) {
-  if (!carrefour?.mejor || !dia?.mejor) return null;
-  const diferencia = (carrefour.mejor - dia.mejor) / Math.max(carrefour.mejor, dia.mejor);
+/** "principal", "dia" o null si no se puede comparar o salen casi lo mismo. */
+export function masBarata(principal, dia) {
+  if (!principal?.mejor || !dia?.mejor) return null;
+  const diferencia = (principal.mejor - dia.mejor) / Math.max(principal.mejor, dia.mejor);
   if (Math.abs(diferencia) < DIFERENCIA_MINIMA) return null;
-  return diferencia < 0 ? "carrefour" : "dia";
+  return diferencia < 0 ? "principal" : "dia";
 }
 
-/** Cuántos productos tienen link y cuántos no se pudieron actualizar. */
-export function estadoDePrecios(datos, precios) {
+/** Cuántos links tienen los productos y cuántos no se pudieron actualizar. */
+export function estadoDePrecios(productos, precios) {
   let conLink = 0;
   let conError = 0;
-  for (const producto of datos.productos) {
-    for (const link of [producto.carrefour, producto.dia]) {
+  for (const producto of productos) {
+    for (const link of [producto.link, producto.dia]) {
       if (!link) continue;
       conLink += 1;
       if (precios.links.get(link)?.error) conError += 1;

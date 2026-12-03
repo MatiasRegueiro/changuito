@@ -5,6 +5,7 @@ import {
   administrador,
   crearAcceso,
   esAdministrador,
+  listaDe,
   nombreVisible,
   validarContrasenia,
   validarNombreUsuario,
@@ -33,10 +34,17 @@ export function mostrarAcceso(acceso, alEntrar, mensaje = "") {
     boton.textContent = "Entrando…";
     try {
       const { usuario, token } = await abrirAcceso(acceso, nombre.value, contrasenia.value);
+      const { lista } = usuario;
+      if (!lista) {
+        throw new ErrorDeValidacion(
+          `Tu usuario no tiene una lista asignada: pedile a ${nombreVisible(administrador(acceso))} que te vuelva a sumar.`,
+        );
+      }
       pantalla.hidden = true;
       alEntrar({
         nombre: usuario.nombre,
         clave: usuario.clave,
+        lista,
         token,
         repoDatos: validarRepo(acceso.repo_datos),
         repoSitio: validarRepo(acceso.repo_sitio),
@@ -126,12 +134,16 @@ async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
     throw traducir(error, `No encontré el repositorio ${repoDatos}, o el token no tiene acceso a él (paso 3 de la guía).`);
   }
   if (!datos.privado) {
-    throw new ErrorDeValidacion(`El repositorio ${repoDatos} tiene que ser privado: ahí está la lista.`);
+    throw new ErrorDeValidacion(`El repositorio ${repoDatos} tiene que ser privado: ahí están las listas.`);
   }
   try {
-    await github.leer(repoDatos, "datos.json");
+    await github.comprobarLectorDePrecios(repoDatos);
   } catch (error) {
-    throw traducir(error, `Falta datos.json en ${repoDatos}: subí los archivos de la carpeta changuito-datos (paso 2).`);
+    throw traducir(
+      error,
+      `Falta el lector de precios en ${repoDatos} (subí los archivos de la carpeta changuito-datos, paso 2) ` +
+        "o el token no tiene el permiso «Actions: Read and write».",
+    );
   }
   try {
     await github.comprobarRepo(repoSitio);
@@ -139,14 +151,25 @@ async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
     throw traducir(error, `No encontré el repositorio ${repoSitio}, o el token no tiene acceso a él.`);
   }
   let shaAcceso = null;
+  let listaAnterior = null;
   try {
-    shaAcceso = (await github.leer(repoSitio, "docs/acceso.json")).sha;
+    const anterior = await github.leer(repoSitio, "docs/acceso.json");
+    shaAcceso = anterior.sha;
+    // Al volver a configurar (por ejemplo, si quien administra se olvidó la
+    // contraseña), su lista anterior se puede conservar: ver el README.
+    listaAnterior = listaDe(anterior.contenido);
   } catch (error) {
     if (!(error instanceof NoEncontrado)) throw error; // Si no existe, se crea.
   }
 
   avisar("Cifrando el token con las contraseñas…");
-  const acceso = await crearAcceso({ token, repoDatos, repoSitio, usuarios });
+  const [primera, ...resto] = usuarios;
+  const acceso = await crearAcceso({
+    token,
+    repoDatos,
+    repoSitio,
+    usuarios: [{ ...primera, lista: listaAnterior }, ...resto],
+  });
 
   avisar("Guardando…");
   try {
@@ -157,15 +180,16 @@ async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
       `El token no puede guardar en ${repoSitio}: necesita el permiso «Contents: Read and write» en los dos repositorios.`,
     );
   }
-  const [primera] = acceso.usuarios;
+  const [admin] = acceso.usuarios;
   return {
-    nombre: primera.nombre,
-    clave: primera.clave,
+    nombre: admin.nombre,
+    clave: admin.clave,
+    lista: admin.lista,
     token,
     repoDatos,
     repoSitio,
     admin: true,
-    adminNombre: primera.nombre,
+    adminNombre: admin.nombre,
   };
 }
 
