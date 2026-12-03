@@ -221,6 +221,19 @@ const APLICAR = {
     return true;
   },
 
+  /** Varios estados a la vez. Los productos que ya no existen se saltean. */
+  estados(datos, { cambios }) {
+    if (!Array.isArray(cambios) || !cambios.every((c) => ESTADOS.includes(c?.estado))) {
+      return "Estado desconocido.";
+    }
+    const porId = new Map(datos.productos.map((p) => [p.id, p]));
+    for (const { id, estado } of cambios) {
+      const producto = porId.get(id);
+      if (producto) producto.estado = estado;
+    }
+    return true;
+  },
+
   producto(datos, { producto }) {
     if (!datos.categorias.some((categoria) => categoria.id === producto.categoria)) {
       return "La categoría ya no existe (la eliminaron desde la otra compu).";

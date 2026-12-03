@@ -10,6 +10,7 @@
   {
    "clave": "matias",
    "nombre": "Matias",
+   "admin": true,
    "sal": "ubrWm7OyZExhTDE/mORj2A==",
    "iteraciones": 600000,
    "iv": "CLRUVTd7mEdvIyc6",

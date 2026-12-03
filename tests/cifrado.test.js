@@ -3,8 +3,12 @@ import { test } from "node:test";
 
 import {
   abrirAcceso,
+  administrador,
   agregarUsuario,
+  cambiarContrasenia,
   cambiarToken,
+  esAdministrador,
+  fijarAdministrador,
   crearAcceso,
   quitarUsuario,
   usuariosDe,
@@ -84,4 +88,28 @@ test("validaciones de nombre, contraseña y token", () => {
   assert.equal(validarToken(` ${TOKEN} `), TOKEN);
   assert.throws(() => validarToken("hola"), /token/);
   assert.throws(() => validarToken(`${TOKEN}<`), /token/);
+});
+
+test("la primera persona administra; cambiar la contraseña no le quita el rol", async () => {
+  assert.ok(esAdministrador(acceso, "matias"));
+  assert.ok(!esAdministrador(acceso, "sofi"));
+  const copia = structuredClone(acceso);
+  const { claveDeDatos } = await abrirAcceso(copia, "Matías", "mate con tostadas");
+  await cambiarContrasenia(copia, claveDeDatos, "matias", "otra frase distinta");
+  assert.ok(esAdministrador(copia, "matias"));
+  assert.deepEqual(copia.usuarios.map((u) => u.clave), ["matias", "sofi"], "no cambia el orden");
+  await assert.rejects(abrirAcceso(copia, "Matías", "mate con tostadas"), /incorrectos/);
+  assert.equal((await abrirAcceso(copia, "Matías", "otra frase distinta")).token, TOKEN);
+  await assert.rejects(cambiarContrasenia(copia, claveDeDatos, "nadie", "otra frase distinta"), /ya no está/);
+});
+
+test("archivos de antes de los roles: administra la primera persona", () => {
+  const viejo = structuredClone(acceso);
+  for (const usuario of viejo.usuarios) delete usuario.admin;
+  assert.equal(administrador(viejo).clave, "matias");
+  fijarAdministrador(viejo);
+  assert.equal(viejo.usuarios[0].admin, true);
+  assert.equal(viejo.usuarios[1].admin, undefined);
+  assert.equal(administrador({ usuarios: [] }), null);
+  assert.ok(!esAdministrador(null, "matias"));
 });

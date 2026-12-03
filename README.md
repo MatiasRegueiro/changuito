@@ -116,6 +116,10 @@ Abrí https://changuito.dev.ar. Como todavía no hay personas cargadas, aparece
 - **Tu nombre** y **contraseña**; y si querés, los de tu hermana (también se
   puede sumar después desde **Cuenta → Personas**).
 
+La primera persona queda como **administradora**: es la única que ve, en
+**Cuenta**, la lista de personas (para sumar o borrar perfiles) y el cambio de
+token. Las demás solo pueden cambiar su contraseña.
+
 Las contraseñas tienen que tener al menos 10 caracteres: lo más fácil es una
 frase de tres o cuatro palabras que solo esa persona conozca. Tocá **Guardar y
 entrar** y listo.
@@ -146,6 +150,8 @@ y el tamaño en sus propios casilleros.
 
 - **Marcar lo que falta**: tocá el producto (queda resaltado). El **!** lo
   marca como urgente.
+- **Desmarcar todo**: al lado de los filtros (aparece cuando hay algo
+  marcado). Pide confirmación y, si te arrepentís, tocá **Deshacer**.
 - **Mover de categoría**: arrastrá el producto (de la agarradera ⋮⋮ que
   aparece a la izquierda) hasta otra categoría. Todo se ordena solo,
   alfabéticamente. Si te equivocás, tocá **Deshacer** en el aviso de abajo.
@@ -169,22 +175,23 @@ no se pisa nada.
 
 ## Si algo falla
 
-- **«GitHub rechazó el token»**: venció o lo borraron. Creá otro (paso 3) y
-  cargalo en **Cuenta → Token de GitHub** con tu contraseña. Las contraseñas
-  de todos siguen igual.
-- **Un precio aparece en gris con un «?»**: la última consulta falló (pasá el
-  mouse para ver el motivo) y se muestra el último precio conocido. Si sigue
+- **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
+  otro (paso 3) y lo carga en **Cuenta → Token de GitHub** con su contraseña.
+  Las contraseñas de todos siguen igual.
+- **Un precio aparece en gris con un ícono rojo**: la última consulta falló
+  (pasá el mouse para ver el motivo) y se muestra el último precio conocido. Si sigue
   así, revisá que el link del producto siga funcionando.
 - **«El lector de precios terminó con un error»**: en `changuito-datos` →
   **Actions** se ve el detalle de cada consulta.
-- **Alguien se olvidó la contraseña**: otra persona entra a **Cuenta →
-  Personas**, lo quita y lo vuelve a agregar con una contraseña nueva. Si se la
-  olvidaron todos: en GitHub editá `docs/acceso.json` del repositorio
-  `changuito` para que quede `{"version": 1, "usuarios": []}` y repetí el
-  paso 6 (con un token nuevo).
-- **Sacar a alguien**: **Cuenta → Personas → Quitar**. Si esa persona tenía la
-  sesión abierta en su compu, reemplazá también el token para cortarle el
-  acceso del todo.
+- **Alguien se olvidó la contraseña**: quien administra entra a **Cuenta →
+  Personas**, borra ese perfil y lo vuelve a sumar con una contraseña nueva.
+  Si la olvidó quien administra: en GitHub editá `docs/acceso.json` del
+  repositorio `changuito` para que quede `{"version": 1, "usuarios": []}` y
+  repetí el paso 6 (con un token nuevo).
+- **Borrar a alguien**: **Cuenta → Personas → Borrar** (solo quien
+  administra). Si esa persona tenía Changuito abierto, se le cierra la sesión
+  la próxima vez que lo abra. Como todos usan el mismo token, para cortarle el
+  acceso del todo reemplazá también el token.
 
 ## Seguridad
 

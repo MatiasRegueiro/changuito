@@ -1,18 +1,18 @@
 // Changuito: arranque de la app y coordinación entre pantalla y datos.
 
 import { Lista, Precios } from "./almacen.js";
-import { usuariosDe } from "./cifrado.js";
+import { administrador, esAdministrador, nombreVisible, usuariosDe } from "./cifrado.js";
 import { LectorDePrecios } from "./corridas.js";
 import { ErrorDeRed, ErrorDeToken, GitHub } from "./github.js";
 import { descripcion } from "./modelo.js";
 import { estadoDePrecios } from "./precios.js";
 import { guardarPreferencia } from "./preferencias.js";
-import { guardarSesion, leerAccesoPublicado, leerSesion } from "./sesion.js";
+import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
 import { formatearFecha, plural } from "./texto.js";
 import { mostrarAcceso, mostrarConfiguracion } from "./ui/acceso.js";
 import { DialogoCategorias } from "./ui/categorias.js";
 import { DialogoCuenta } from "./ui/cuenta.js";
-import { $, $$, avisar } from "./ui/dom.js";
+import { $, $$, avisar, confirmar } from "./ui/dom.js";
 import { VistaLista } from "./ui/lista.js";
 import { DialogoProducto } from "./ui/producto.js";
 
@@ -36,7 +36,7 @@ async function iniciar() {
     mostrarAcceso({}, entrar, "No se pudo cargar la página completa. Revisá Internet y recargá.");
     return;
   }
-  if (usuariosDe(acceso).length) mostrarAcceso(acceso, entrar);
+  if (usuariosDe(acceso).length) mostrarAcceso(acceso, entrar, leerAviso());
   else mostrarConfiguracion(entrar);
 }
 
@@ -82,6 +82,16 @@ async function abrirLista(sesionInicial) {
     editar: (id) => producto.abrir({ id }),
     agregar: (opciones) => producto.abrir(opciones),
     categorias: () => categorias.abrir(),
+    async desmarcarTodo() {
+      const marcados = lista.datos.productos.filter((p) => p.estado !== "no_falta");
+      if (!marcados.length) return;
+      const texto = `¿Desmarcar ${plural(marcados.length, "producto marcado", "productos marcados")}?`;
+      if (!(await confirmar(texto, "Desmarcar todo"))) return;
+      if (!hacer({ tipo: "estados", cambios: marcados.map(({ id }) => ({ id, estado: "no_falta" })) })) return;
+      avisar(`Se ${marcados.length === 1 ? "desmarcó" : "desmarcaron"} ${plural(marcados.length, "producto")}.`, {
+        accion: () => hacer({ tipo: "estados", cambios: marcados.map(({ id, estado }) => ({ id, estado })) }),
+      });
+    },
     mover(id, categoria) {
       const antes = lista.datos.productos.find((p) => p.id === id);
       if (!hacer({ tipo: "mover", id, categoria })) return;
@@ -122,6 +132,7 @@ async function abrirLista(sesionInicial) {
         guardarSesion(sesion);
         location.reload();
       },
+      rol: (admin, adminNombre) => actualizarRol(admin, adminNombre),
     },
   });
 
@@ -190,6 +201,13 @@ async function abrirLista(sesionInicial) {
     const banda = $("#banda");
     const boton = $("button", banda);
     bandaActual = origen;
+    if (error instanceof ErrorDeToken && !sesion.admin) {
+      const quien = sesion.adminNombre || "quien administra Changuito";
+      $("p", banda).textContent = `${error.message} Avisale a ${quien} para que cargue uno nuevo.`;
+      boton.hidden = true;
+      banda.hidden = false;
+      return;
+    }
     if (error instanceof ErrorDeToken) {
       $("p", banda).textContent =
         `${error.message} Creá uno nuevo (paso 3 de la guía) y cargalo en Cuenta → Token de GitHub.`;
@@ -225,6 +243,29 @@ async function abrirLista(sesionInicial) {
       vista.enfocarBuscador();
     }
   });
+
+  function actualizarRol(admin, adminNombre) {
+    if (admin === sesion.admin && adminNombre === sesion.adminNombre) return;
+    sesion = { ...sesion, admin, adminNombre };
+    guardarSesion(sesion);
+    cuenta.ponerSesion(sesion);
+  }
+
+  // Si a esta persona la borraron, se le cierra la sesión; y se repasa su rol.
+  leerAccesoPublicado()
+    .then((acceso) => {
+      const usuarios = usuariosDe(acceso);
+      if (!usuarios.length) return;
+      if (!usuarios.some((usuario) => usuario.clave === sesion.clave)) {
+        cerrarSesion(`${sesion.nombre} ya no está en Changuito: pedile a ${nombreVisible(administrador(acceso))} que te vuelva a sumar.`);
+        location.reload();
+        return;
+      }
+      actualizarRol(esAdministrador(acceso, sesion.clave), nombreVisible(administrador(acceso)));
+    })
+    .catch(() => {
+      // Sin conexión: se revisa la próxima vez.
+    });
 
   // Carga inicial.
   $("#estado-precios").textContent = "Cargando la lista…";

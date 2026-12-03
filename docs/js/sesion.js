@@ -49,7 +49,15 @@ export function guardarSesion(sesion) {
   guardarPreferencia("sesion", sesion);
 }
 
-export function cerrarSesion() {
+export function cerrarSesion(aviso = "") {
   guardarPreferencia("sesion", undefined);
   guardarPreferencia("corridas", undefined);
+  guardarPreferencia("aviso", aviso || undefined);
+}
+
+/** Mensaje para mostrar al entrar (por ejemplo, "tu usuario fue borrado"); se lee una vez. */
+export function leerAviso() {
+  const aviso = leerPreferencia("aviso", "");
+  guardarPreferencia("aviso", undefined);
+  return typeof aviso === "string" ? aviso : "";
 }

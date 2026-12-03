@@ -2,7 +2,10 @@
 
 import {
   abrirAcceso,
+  administrador,
   crearAcceso,
+  esAdministrador,
+  nombreVisible,
   validarContrasenia,
   validarNombreUsuario,
   validarToken,
@@ -37,6 +40,8 @@ export function mostrarAcceso(acceso, alEntrar, mensaje = "") {
         token,
         repoDatos: validarRepo(acceso.repo_datos),
         repoSitio: validarRepo(acceso.repo_sitio),
+        admin: esAdministrador(acceso, usuario.clave),
+        adminNombre: nombreVisible(administrador(acceso)),
       });
     } catch (error) {
       mostrarError(formulario, error.message);
@@ -153,7 +158,15 @@ async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
     );
   }
   const [primera] = acceso.usuarios;
-  return { nombre: primera.nombre, clave: primera.clave, token, repoDatos, repoSitio };
+  return {
+    nombre: primera.nombre,
+    clave: primera.clave,
+    token,
+    repoDatos,
+    repoSitio,
+    admin: true,
+    adminNombre: primera.nombre,
+  };
 }
 
 function traducir(error, mensaje) {

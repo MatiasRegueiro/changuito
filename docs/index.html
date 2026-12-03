@@ -220,6 +220,7 @@
           <button type="button" class="filtro" data-filtro="urgentes" aria-pressed="false">
             <span class="filtro-texto">Urgentes</span> <span class="cuenta" data-cuenta="urgentes">0</span>
           </button>
+          <button type="button" class="enlace desmarcar" id="desmarcar-todo" hidden>Desmarcar todo</button>
         </div>
         <p class="estado-precios" id="estado-precios" role="status"></p>
         <div class="acciones-lista">
@@ -440,11 +441,11 @@
         </form>
       </details>
 
-      <details class="seccion-cuenta">
+      <details class="seccion-cuenta" data-solo-admin hidden>
         <summary>Personas</summary>
         <ul class="lista-personas" id="lista-personas"></ul>
         <form id="form-persona" class="formulario" novalidate>
-          <p class="ayuda">Para sumar a alguien, elegí su nombre y una contraseña y confirmá con la tuya.</p>
+          <p class="ayuda">Para sumar a alguien, elegí su nombre y una contraseña y confirmá con la tuya. Solo vos podés sumar o borrar personas.</p>
           <div class="fila-campos">
             <div class="campo">
               <label for="persona-nombre">Nombre</label>
@@ -463,7 +464,7 @@
         </form>
       </details>
 
-      <details class="seccion-cuenta">
+      <details class="seccion-cuenta" data-solo-admin hidden>
         <summary>Token de GitHub</summary>
         <form id="form-token" class="formulario" novalidate>
           <p class="ayuda">Si GitHub avisa que el token venció, creá uno nuevo (paso 3 de la guía) y pegalo acá.</p>

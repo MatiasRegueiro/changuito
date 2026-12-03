@@ -118,6 +118,22 @@ test("operaciones sobre la lista", () => {
   assert.ok(!aplicarOperacion(datos, { tipo: "estado", id: "p2", estado: "regalado" }).aplicada);
 });
 
+test("varios estados a la vez (desmarcar todo y deshacer)", () => {
+  const datos = datosDePrueba();
+  const marcados = datos.productos.filter((p) => p.estado !== "no_falta");
+  const desmarcar = { tipo: "estados", cambios: marcados.map(({ id }) => ({ id, estado: "no_falta" })) };
+  const paso = aplicarOperacion(datos, desmarcar);
+  assert.ok(paso.aplicada);
+  assert.deepEqual(contar(paso.datos), { todo: 3, faltan: 0, urgentes: 0 });
+  const deshacer = { tipo: "estados", cambios: marcados.map(({ id, estado }) => ({ id, estado })) };
+  assert.deepEqual(aplicarOperacion(paso.datos, deshacer).datos, datos);
+  // Si la otra compu eliminó uno, el resto se aplica igual.
+  const sinLeche = aplicarOperacion(datos, { tipo: "borrarProducto", id: "p1" }).datos;
+  assert.equal(contar(aplicarOperacion(sinLeche, desmarcar).datos).faltan, 0);
+  assert.ok(!aplicarOperacion(datos, { tipo: "estados", cambios: [{ id: "p1", estado: "x" }] }).aplicada);
+  assert.ok(!aplicarOperacion(datos, { tipo: "estados", cambios: "todo" }).aplicada);
+});
+
 test("los cambios de dos compus se combinan", () => {
   const original = datosDePrueba();
   // Compu A marca el arroz; compu B, mientras tanto, eliminó el azúcar y movió la leche.

@@ -10,6 +10,11 @@
 // (600.000 iteraciones, lo que recomienda OWASP) que solo sirve para abrir la
 // clave de datos. Así, cambiar el token o sumar una persona no obliga a las
 // demás a cambiar su contraseña.
+//
+// Una persona es la administradora (la que hizo la configuración inicial):
+// solo ella ve las opciones para sumar o borrar personas y cambiar el token.
+// Sin un servidor propio esto ordena la app pero no es una barrera: todas las
+// personas usan el mismo token.
 
 import { ErrorDeValidacion, LARGO, limpiar, sinTildes, validarTexto } from "./texto.js";
 
@@ -132,27 +137,60 @@ export async function crearAcceso({ token, repoDatos, repoSitio, usuarios }) {
     ),
     usuarios: [],
   };
-  for (const { nombre, contrasenia } of usuarios) {
-    await agregarUsuario(acceso, claveDeDatos, nombre, contrasenia);
+  for (const [indice, { nombre, contrasenia }] of usuarios.entries()) {
+    await agregarUsuario(acceso, claveDeDatos, nombre, contrasenia, { admin: indice === 0 });
   }
   return acceso;
 }
 
-export async function agregarUsuario(acceso, claveDeDatos, nombre, contrasenia) {
+export async function agregarUsuario(acceso, claveDeDatos, nombre, contrasenia, { admin = false } = {}) {
   const limpio = validarNombreUsuario(nombre);
   const clave = claveUsuario(limpio);
   if (acceso.usuarios.some((usuario) => usuario.clave === clave)) {
     throw new ErrorDeValidacion(`Ya hay una persona que se llama «${limpio}».`);
   }
-  const sal = crypto.getRandomValues(new Uint8Array(16));
-  const claveDeContrasenia = await derivarClave(validarContrasenia(contrasenia), sal, ITERACIONES);
   acceso.usuarios.push({
     clave,
     nombre: limpio,
+    ...(admin ? { admin: true } : {}),
+    ...(await entradaDeContrasenia(clave, claveDeDatos, contrasenia)),
+  });
+}
+
+async function entradaDeContrasenia(clave, claveDeDatos, contrasenia) {
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  const claveDeContrasenia = await derivarClave(validarContrasenia(contrasenia), sal, ITERACIONES);
+  return {
     sal: aBase64(sal),
     iteraciones: ITERACIONES,
     ...(await cifrar(claveDeContrasenia, claveDeDatos, contextoDeUsuario(clave))),
-  });
+  };
+}
+
+/** Cambia la contraseña de una persona sin tocar su nombre ni su rol. */
+export async function cambiarContrasenia(acceso, claveDeDatos, clave, contrasenia) {
+  const usuario = usuariosDe(acceso).find((u) => u.clave === clave);
+  if (!usuario) throw new ErrorDeAcceso("Esa persona ya no está en Changuito.");
+  Object.assign(usuario, await entradaDeContrasenia(clave, claveDeDatos, contrasenia));
+}
+
+/**
+ * La persona administradora. En archivos de antes de que existieran los roles,
+ * es la primera (la que hizo la configuración inicial).
+ */
+export function administrador(acceso) {
+  const usuarios = usuariosDe(acceso);
+  return usuarios.find((u) => u.admin === true) ?? usuarios[0] ?? null;
+}
+
+export function esAdministrador(acceso, clave) {
+  return administrador(acceso)?.clave === clave;
+}
+
+/** Deja el rol anotado en el archivo (para los archivos de antes de los roles). */
+export function fijarAdministrador(acceso) {
+  const admin = administrador(acceso);
+  if (admin && admin.admin !== true) admin.admin = true;
 }
 
 export function quitarUsuario(acceso, clave) {

@@ -538,6 +538,22 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* Una acción, no un filtro: separada por una raya y subrayada. */
+.desmarcar {
+  margin-left: 0.5rem;
+  padding: 0.15rem 0 0.15rem 1rem;
+  border-left: 1px solid var(--linea);
+  color: var(--grafito);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--linea);
+}
+
+.desmarcar:hover {
+  color: var(--birome);
+  text-decoration: underline;
+}
+
 .interruptor {
   display: inline-flex;
   align-items: center;
@@ -1378,7 +1394,7 @@ input[aria-invalid="true"] {
   min-width: 6.5rem;
 }
 
-.lista-personas li > span {
+.lista-personas li > span:first-child {
   flex: 1;
 }
 

@@ -32,7 +32,8 @@ export class VistaLista {
 
   /**
    * `al` tiene las acciones: cambiarEstado(id, estado), editar(id),
-   * agregar({ categoria, nombre }), mover(id, categoria), categorias().
+   * agregar({ categoria, nombre }), mover(id, categoria), categorias() y
+   * desmarcarTodo().
    */
   constructor(al) {
     this.#al = al;
@@ -158,6 +159,7 @@ export class VistaLista {
     for (const [clave, valor] of Object.entries(cuentas)) {
       $(`[data-cuenta="${clave}"]`).textContent = String(valor);
     }
+    $("#desmarcar-todo").hidden = cuentas.faltan === 0;
     for (const seccion of $$(".categoria", this.#hoja)) {
       const faltan = $$('.producto:not([data-estado="no_falta"])', seccion).length;
       $(".resumen-faltan", seccion).textContent = faltan ? plural(faltan, "falta", "faltan") : "";
@@ -296,6 +298,7 @@ export class VistaLista {
       this.#al.agregar({ nombre: this.#buscador.value.trim() });
     });
     $('[data-accion="categorias"]').addEventListener("click", () => this.#al.categorias());
+    $("#desmarcar-todo").addEventListener("click", () => this.#al.desmarcarTodo());
 
     // Arrastrar productos entre categorías.
     this.#hoja.addEventListener("dragstart", (evento) => this.#alEmpezarArrastre(evento));
