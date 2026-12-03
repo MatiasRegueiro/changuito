@@ -1,4 +1,19 @@
 {
  "version": 1,
- "usuarios": []
+ "repo_datos": "MatiasRegueiro/changuito-datos",
+ "repo_sitio": "MatiasRegueiro/changuito",
+ "token": {
+  "iv": "gi+b2KZ8JDTCKRJ2",
+  "datos": "WNxVd1Q9R4rmjWMimS1jNbYQ/nfqt0wdUgxHMILymyA8UOx7psDr/xI9ENyMMet9AIGZueFnjJfqhi3xZaLS98v1++aKMF8j4cWp07DR+dEMhvv2UG/l0SYl4g2nAW+UfxEtJ/fjZzvFpsFTmQ=="
+ },
+ "usuarios": [
+  {
+   "clave": "matias",
+   "nombre": "Matias",
+   "sal": "ubrWm7OyZExhTDE/mORj2A==",
+   "iteraciones": 600000,
+   "iv": "CLRUVTd7mEdvIyc6",
+   "datos": "DCAW4YGyv2zb2sw9v9j+h9efzcrPJDypEpcyRsy4J/Kcww/LJMRvxBuLUv1jI2K6"
+  }
+ ]
 }
