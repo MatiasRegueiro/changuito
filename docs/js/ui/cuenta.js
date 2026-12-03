@@ -1,4 +1,5 @@
-// Diálogo "Cuenta": cambiar la contraseña y salir. La persona administradora
+// Diálogo "Ajustes": orden de la lista (alfabético o libre), cambiar la
+// contraseña y salir. La persona administradora
 // además ve a todas las personas, puede sumar perfiles (con una lista vacía o
 // una copia de la suya), ponerles una contraseña nueva, borrarlos (con su
 // lista) y reemplazar el token de GitHub.
@@ -32,14 +33,20 @@ export class DialogoCuenta {
 
   /**
    * `al.tokenNuevo(token)` se llama al reemplazar el token,
-   * `al.rol(admin, adminNombre)` cuando se sabe quién administra y
-   * `al.personas(acceso)` cuando se lee o cambia la lista de personas.
+   * `al.rol(admin, adminNombre)` cuando se sabe quién administra,
+   * `al.personas(acceso)` cuando se lee o cambia la lista de personas,
+   * `al.orden()` devuelve { alfabetico, de } de la lista que se ve (o null si
+   * no cargó) y `al.ponerOrden(alfabetico)` lo cambia.
    */
   constructor({ sesion, github, al }) {
     this.#sesion = sesion;
     this.#github = github;
     this.#al = al;
     prepararDialogo(this.#dialogo);
+    $("#orden-alfabetico").addEventListener("change", (evento) => {
+      this.#al.ponerOrden(evento.target.checked);
+      this.#mostrarOrden();
+    });
     $("#salir").addEventListener("click", () => {
       cerrarSesion();
       location.reload();
@@ -62,8 +69,21 @@ export class DialogoCuenta {
       detalles.open = detalles.querySelector(`#form-${seccion}`) !== null;
     }
     this.#mostrarOpcionesDeAdmin(this.#sesion.admin === true);
+    this.#mostrarOrden();
     this.#dialogo.showModal();
     this.#cargarPersonas();
+  }
+
+  #mostrarOrden() {
+    const orden = this.#al.orden();
+    const casilla = $("#orden-alfabetico");
+    casilla.disabled = !orden;
+    casilla.checked = orden?.alfabetico ?? true;
+    const deQuien = orden?.de ? ` Se aplica a la lista de ${orden.de}.` : "";
+    $("#orden-ayuda").textContent = (casilla.checked
+      ? "Todo se ordena solo. Si lo desactivás, acomodás categorías y productos arrastrándolos."
+      : "Acomodá categorías (de su título) y productos (de la agarradera) arrastrándolos.") +
+      " Se ve igual en todas las compus." + deQuien;
   }
 
   ponerSesion(sesion) {

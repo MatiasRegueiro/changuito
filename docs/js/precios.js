@@ -78,9 +78,11 @@ function fecha(valor) {
  * - `promos`: promociones por cantidad o con condición (tarjeta, programa de
  *   la tienda), con lo que se paga por unidad llevando la cantidad mínima
  *   (`porUnidad`).
- * - `mejor`: el precio de una unidad (el que se muestra), para comparar
- *   tiendas. Las promos por cantidad o con condición no cuentan: dependen de
- *   cuánto se lleve o de cómo se pague.
+ * - `mejor`: el precio de una unidad, para comparar tiendas. Las promos por
+ *   cantidad o con condición no cuentan: dependen de cuánto se lleve o de
+ *   cómo se pague.
+ * - `conDescuento`: { precio, promo } con la promo que deja el menor precio
+ *   por unidad (promo null si ninguna baja el precio); null sin stock.
  */
 export function resumir(entrada) {
   if (!entrada) return null;
@@ -99,6 +101,9 @@ export function resumir(entrada) {
       porUnidad: yaIncluida || precio <= 0 ? null : redondear(precio * promo.factor),
     };
   });
+  const promo = promos
+    .filter((p) => p.porUnidad !== null && p.porUnidad < precio)
+    .reduce((menor, p) => (menor && menor.porUnidad <= p.porUnidad ? menor : p), null);
   return {
     precio,
     precioLista,
@@ -106,6 +111,7 @@ export function resumir(entrada) {
     disponible: entrada.disponible,
     promos,
     mejor: entrada.disponible ? precio : null,
+    conDescuento: entrada.disponible ? { precio: promo?.porUnidad ?? precio, promo } : null,
     error: entrada.error,
     consultado: entrada.consultado,
     ultimoOk: entrada.ultimoOk,
@@ -116,24 +122,33 @@ function redondear(valor) {
   return Math.round(valor * 100) / 100;
 }
 
-/** "principal", "dia" o null si no se puede comparar o salen casi lo mismo. */
-export function masBarata(principal, dia) {
-  if (!principal?.mejor || !dia?.mejor) return null;
-  const diferencia = (principal.mejor - dia.mejor) / Math.max(principal.mejor, dia.mejor);
+/**
+ * "principal", "dia" o null si no se puede comparar o salen casi lo mismo.
+ * Con `conDescuento`, compara los precios con la mejor promo de cada tienda.
+ */
+export function masBarata(principal, dia, { conDescuento = false } = {}) {
+  const valor = (resumen) => (conDescuento ? resumen?.conDescuento?.precio : resumen?.mejor);
+  const [a, b] = [valor(principal), valor(dia)];
+  if (!a || !b) return null;
+  const diferencia = (a - b) / Math.max(a, b);
   if (Math.abs(diferencia) < DIFERENCIA_MINIMA) return null;
   return diferencia < 0 ? "principal" : "dia";
 }
 
-/** Cuántos links tienen los productos y cuántos no se pudieron actualizar. */
+/**
+ * Cuántos links tienen los productos y cuáles no se pudieron actualizar:
+ * { conLink, conError, fallidos: [{ producto, tienda, error }] }.
+ */
 export function estadoDePrecios(productos, precios) {
   let conLink = 0;
-  let conError = 0;
+  const fallidos = [];
   for (const producto of productos) {
     for (const link of [producto.link, producto.dia]) {
       if (!link) continue;
       conLink += 1;
-      if (precios.links.get(link)?.error) conError += 1;
+      const entrada = precios.links.get(link);
+      if (entrada?.error) fallidos.push({ producto, tienda: entrada.tienda, error: entrada.error });
     }
   }
-  return { conLink, conError };
+  return { conLink, conError: fallidos.length, fallidos };
 }

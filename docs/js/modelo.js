@@ -27,6 +27,9 @@ import {
 const VERSION_DATOS = 3;
 const ESTADOS = Object.freeze(["no_falta", "falta", "urgente"]);
 const TIENDA_CON_COMPARACION = "carrefour"; // Se compara con Día.
+// "alfabetico": categorías y productos siempre en orden alfabético.
+// "libre": en el orden en que la persona los acomodó (arrastrándolos).
+const ORDENES = Object.freeze(["alfabetico", "libre"]);
 
 const PESTANIAS_INICIALES = Object.freeze([
   Object.freeze({ id: "t-carrefour", nombre: "Carrefour", tienda: "carrefour" }),
@@ -48,6 +51,7 @@ export function nuevoId(prefijo) {
 export function datosVacios() {
   return {
     version: VERSION_DATOS,
+    ajustes: { orden: "alfabetico" },
     pestanias: PESTANIAS_INICIALES.map((pestania) => ({ ...pestania })),
     categorias: [],
     productos: [],
@@ -58,6 +62,7 @@ export function datosVacios() {
 export function copiaDesmarcada(datos) {
   return {
     version: VERSION_DATOS,
+    ajustes: { ...datos.ajustes },
     pestanias: datos.pestanias.map((pestania) => ({ ...pestania })),
     categorias: datos.categorias.map((categoria) => ({ ...categoria })),
     productos: datos.productos.map((producto) => ({ ...producto, estado: "no_falta" })),
@@ -80,6 +85,32 @@ export function comparaConDia(pestania) {
   return pestania?.tienda === TIENDA_CON_COMPARACION;
 }
 
+/** Categorías de una pestaña, en el orden de la lista (alfabético o el elegido). */
+export function categoriasDePestania(datos, idPestania) {
+  const categorias = datos.categorias.filter((categoria) => categoria.pestania === idPestania);
+  return ordenAlfabetico(datos)
+    ? categorias.sort((a, b) => compararTextos(a.nombre, b.nombre))
+    : categorias;
+}
+
+export function ordenAlfabetico(datos) {
+  return datos.ajustes?.orden !== "libre";
+}
+
+/** Id del producto que sigue a `id` en su categoría (o null): para deshacer un movimiento. */
+export function siguienteProducto(datos, id) {
+  const producto = datos.productos.find((p) => p.id === id);
+  const hermanos = datos.productos.filter((p) => p.categoria === producto?.categoria);
+  return hermanos[hermanos.indexOf(producto) + 1]?.id ?? null;
+}
+
+/** Id de la categoría que sigue a `id` en su pestaña (o null). */
+export function siguienteCategoria(datos, id) {
+  const categoria = datos.categorias.find((c) => c.id === id);
+  const hermanas = datos.categorias.filter((c) => c.pestania === categoria?.pestania);
+  return hermanas[hermanas.indexOf(categoria) + 1]?.id ?? null;
+}
+
 export function productosDePestania(datos, idPestania) {
   const categorias = new Set(
     datos.categorias.filter((c) => c.pestania === idPestania).map((c) => c.id),
@@ -97,7 +128,8 @@ export function productosDePestania(datos, idPestania) {
  */
 export function validarDatos(crudo) {
   const fuente = crudo && typeof crudo === "object" ? crudo : {};
-  const datos = { version: VERSION_DATOS, pestanias: [], categorias: [], productos: [] };
+  const orden = ORDENES.includes(fuente.ajustes?.orden) ? fuente.ajustes.orden : "alfabetico";
+  const datos = { version: VERSION_DATOS, ajustes: { orden }, pestanias: [], categorias: [], productos: [] };
   let descartados = 0;
   const vistos = new Set();
   const agregar = (destino, elemento) => {
@@ -300,6 +332,7 @@ export function armarPestania({ nombre: nombreEscrito, tienda }, datos, id = nue
 export function aplicarOperacion(datos, operacion) {
   const copia = {
     version: VERSION_DATOS,
+    ajustes: { ...datos.ajustes },
     pestanias: datos.pestanias.map((pestania) => ({ ...pestania })),
     categorias: datos.categorias.map((categoria) => ({ ...categoria })),
     productos: datos.productos.map((producto) => ({ ...producto })),
@@ -314,7 +347,7 @@ export function aplicarOperacion(datos, operacion) {
 const YA_NO_EXISTE = "El producto ya no existe (lo eliminaron desde otra compu).";
 const CATEGORIA_NO_EXISTE = "La categoría ya no existe (la eliminaron desde otra compu).";
 
-function moverACategoria(datos, producto, idCategoria, avisos) {
+function moverACategoria(datos, producto, idCategoria, avisos, antesDe = null) {
   const destino = pestaniaDeCategoria(datos, idCategoria);
   if (!destino) return CATEGORIA_NO_EXISTE;
   const movido = { ...producto, categoria: idCategoria };
@@ -324,7 +357,23 @@ function moverACategoria(datos, producto, idCategoria, avisos) {
     avisos.push(`Se quitó el link que no corresponde a ${destino.nombre}.`);
   }
   Object.assign(producto, movido);
+  ubicar(datos.productos, producto, (p) => p.categoria === idCategoria, antesDe);
   return true;
+}
+
+/**
+ * Pone `elemento` justo antes del de id `antesDe` (si es del mismo grupo) o
+ * al final de su grupo. Así se guarda el orden libre: es el orden del archivo.
+ */
+function ubicar(lista, elemento, delGrupo, antesDe) {
+  lista.splice(lista.indexOf(elemento), 1);
+  const siguiente = antesDe ? lista.findIndex((otro) => otro.id === antesDe && delGrupo(otro)) : -1;
+  if (siguiente !== -1) {
+    lista.splice(siguiente, 0, elemento);
+    return;
+  }
+  const ultimo = lista.findLastIndex(delGrupo);
+  lista.splice(ultimo === -1 ? lista.length : ultimo + 1, 0, elemento);
 }
 
 const APLICAR = {
@@ -359,19 +408,79 @@ const APLICAR = {
     if (repetido) return `«${descripcion(repetido)}» ya está en la lista.`;
     ajustarEnlaces(nuevo, pestania);
     const indice = datos.productos.findIndex((p) => p.id === nuevo.id);
+    const delGrupo = (p) => p.categoria === nuevo.categoria;
     if (indice === -1) {
       if (datos.productos.length >= MAXIMO.productos) return "La lista tiene demasiados productos.";
       datos.productos.push(nuevo);
+      ubicar(datos.productos, nuevo, delGrupo, null);
     } else {
+      const cambioDeCategoria = datos.productos[indice].categoria !== nuevo.categoria;
       datos.productos[indice] = nuevo;
+      // En otra categoría va al final (en el orden libre); si no, queda donde estaba.
+      if (cambioDeCategoria) ubicar(datos.productos, nuevo, delGrupo, null);
     }
     return true;
   },
 
-  /** A otra categoría (de la misma pestaña o de otra). */
-  mover(datos, { id, categoria }, avisos) {
+  /** A otra categoría (de la misma pestaña o de otra), o a otro lugar de la misma. */
+  mover(datos, { id, categoria, antesDe = null }, avisos) {
     const producto = datos.productos.find((p) => p.id === id);
-    return producto ? moverACategoria(datos, producto, categoria, avisos) : YA_NO_EXISTE;
+    return producto ? moverACategoria(datos, producto, categoria, avisos, antesDe) : YA_NO_EXISTE;
+  },
+
+  /**
+   * Una categoría entera a otro lugar de su pestaña o a otra pestaña, con sus
+   * productos. Si la otra pestaña ya tiene una categoría con ese nombre, se
+   * juntan. A los productos se les quitan los links de otra tienda.
+   */
+  moverCategoria(datos, { id, pestania: idPestania, antesDe = null }, avisos) {
+    const categoria = datos.categorias.find((c) => c.id === id);
+    if (!categoria) return CATEGORIA_NO_EXISTE;
+    const pestania = datos.pestanias.find((p) => p.id === idPestania);
+    if (!pestania) return "La pestaña ya no existe.";
+    const delGrupo = (c) => c.pestania === idPestania;
+    if (categoria.pestania === idPestania) {
+      ubicar(datos.categorias, categoria, delGrupo, antesDe);
+      return true;
+    }
+    const productos = datos.productos.filter((p) => p.categoria === id);
+    const enDestino = productosDePestania(datos, idPestania);
+    for (const producto of productos) {
+      const clave = claveProducto(producto);
+      const repetido = enDestino.find((otro) => claveProducto(otro) === clave);
+      if (repetido) return `«${descripcion(repetido)}» ya está en ${pestania.nombre}.`;
+    }
+    const conLinkQuitado = productos.filter((producto) => ajustarEnlaces(producto, pestania)).length;
+    if (conLinkQuitado) {
+      avisos.push(
+        conLinkQuitado === 1
+          ? `Se quitó un link que no corresponde a ${pestania.nombre}.`
+          : `Se quitaron ${conLinkQuitado} links que no corresponden a ${pestania.nombre}.`,
+      );
+    }
+    const igual = buscarCategoria(datos, idPestania, categoria.nombre);
+    if (igual) {
+      // Se juntan: los productos pasan al final de la categoría que ya estaba.
+      for (const producto of productos) {
+        producto.categoria = igual.id;
+        ubicar(datos.productos, producto, (p) => p.categoria === igual.id, null);
+      }
+      datos.categorias = datos.categorias.filter((c) => c.id !== id);
+    } else {
+      categoria.pestania = idPestania;
+      ubicar(datos.categorias, categoria, delGrupo, antesDe);
+    }
+    return true;
+  },
+
+  /** Alfabético o libre. Al cambiar, el orden guardado pasa a ser el alfabético (lo que se veía). */
+  orden(datos, { orden }) {
+    if (!ORDENES.includes(orden)) return "Orden desconocido.";
+    if (datos.ajustes.orden === orden) return true;
+    datos.ajustes.orden = orden;
+    datos.categorias.sort((a, b) => compararTextos(a.nombre, b.nombre));
+    datos.productos.sort(compararProductos);
+    return true;
   },
 
   /**
@@ -473,16 +582,18 @@ function compararProductos(a, b) {
   );
 }
 
-/** Categorías de una pestaña en orden alfabético, cada una con sus productos ordenados. */
+/**
+ * Categorías de una pestaña, cada una con sus productos: en orden alfabético
+ * o en el orden de la lista, según el ajuste.
+ */
 export function agrupar(datos, idPestania) {
   const grupos = new Map(
-    datos.categorias
-      .filter((categoria) => categoria.pestania === idPestania)
-      .sort((a, b) => compararTextos(a.nombre, b.nombre))
-      .map((categoria) => [categoria.id, { categoria, productos: [] }]),
+    categoriasDePestania(datos, idPestania).map((categoria) => [categoria.id, { categoria, productos: [] }]),
   );
   for (const producto of datos.productos) grupos.get(producto.categoria)?.productos.push(producto);
-  for (const grupo of grupos.values()) grupo.productos.sort(compararProductos);
+  if (ordenAlfabetico(datos)) {
+    for (const grupo of grupos.values()) grupo.productos.sort(compararProductos);
+  }
   return [...grupos.values()];
 }
 

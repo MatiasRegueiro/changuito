@@ -67,6 +67,20 @@ test("comparar tiendas", () => {
   assert.equal(masBarata(carrefour, null), null);
   assert.equal(masBarata({ mejor: 100 }, { mejor: 100.5 }), null, "casi iguales");
   assert.equal(masBarata({ mejor: 120 }, { mejor: 100 }), "dia");
+  // Con descuento: el 3x2 de Carrefour (1.986,67 c/u) le gana al precio de Día (2.235).
+  assert.equal(masBarata(carrefour, dia, { conDescuento: true }), "principal");
+});
+
+test("precio con descuento: la promo que deja el menor precio por unidad", () => {
+  const precios = validarPrecios(PRECIOS);
+  const carrefour = resumir(precios.links.get(CARREFOUR));
+  assert.equal(carrefour.conDescuento.precio, 1986.67);
+  assert.equal(carrefour.conDescuento.promo.etiqueta, "3x2");
+  // En Día la rebaja ya está en el precio: no hay otra promo que lo baje.
+  const dia = resumir(precios.links.get(DIA));
+  assert.deepEqual(dia.conDescuento, { precio: 2235, promo: null });
+  const sinStock = resumir(validarPrecios({ links: { [CARREFOUR]: { tienda: "carrefour", precio: 0 } } }).links.get(CARREFOUR));
+  assert.equal(sinStock.conDescuento, null);
 });
 
 test("sin stock, error y datos raros", () => {
@@ -112,5 +126,8 @@ test("estadoDePrecios cuenta links y errores", () => {
     { link: "", dia: "" },
   ];
   const precios = validarPrecios({ links: { [DIA]: { tienda: "dia", precio: 1, error: "falló" } } });
-  assert.deepEqual(estadoDePrecios(productos, precios), { conLink: 2, conError: 1 });
+  const estado = estadoDePrecios(productos, precios);
+  assert.equal(estado.conLink, 2);
+  assert.equal(estado.conError, 1);
+  assert.deepEqual(estado.fallidos, [{ producto: productos[0], tienda: "dia", error: "falló" }]);
 });

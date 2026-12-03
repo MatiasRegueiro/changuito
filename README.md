@@ -116,13 +116,14 @@ Abrí https://changuito.dev.ar. Como todavía no hay personas cargadas, aparece
 - **Tu usuario de GitHub**: `TU-USUARIO`
 - **Token**: el del paso 3
 - **Tu nombre** y **contraseña**; y si querés, los de tu hermana (también se
-  puede sumar después desde **Cuenta → Personas**).
+  puede sumar después desde **Ajustes → Personas**).
 
 Cada persona tiene su propia lista, que empieza con dos pestañas: Carrefour y
 Farmacity. La primera persona queda como **administradora**: es la única que
-ve, en **Cuenta**, la lista de personas (para sumar o borrar perfiles y
+ve, en **Ajustes**, la lista de personas (para sumar o borrar perfiles y
 ponerles una contraseña nueva) y el cambio de token, y la única que puede ver
-y editar las listas de las demás. Las demás solo pueden cambiar su contraseña.
+y editar las listas de las demás. Las demás pueden cambiar su contraseña y el
+orden de su lista.
 
 Las contraseñas tienen que tener al menos 10 caracteres: lo más fácil es una
 frase de tres o cuatro palabras que solo esa persona conozca. Tocá **Guardar y
@@ -159,15 +160,25 @@ Tu lista no se pierde: ya está en la versión web.
   después). El lápiz de la derecha la renombra o la elimina (tiene que estar
   vacía).
 - **Marcar lo que falta**: tocá el producto (queda resaltado). El **!** lo
-  marca como urgente.
+  marca como urgente. Debajo del nombre de cada categoría se lee cuánto falta,
+  por ejemplo «Faltan 3, de los cuales 1 es urgente».
 - **Desmarcar todo**: al lado de los filtros (aparece cuando hay algo
   marcado). Desmarca los productos de la pestaña que estás viendo; pide
   confirmación y, si te arrepentís, tocá **Deshacer**.
+- **Colapsar todo / Expandir todo**: al lado de los filtros; cierra o abre
+  todas las categorías de la pestaña.
 - **Mover de categoría o de pestaña**: arrastrá el producto (de la
   agarradera ⋮⋮ que aparece a la izquierda) hasta otra categoría, o hasta otra
   pestaña: ahí va a la categoría del mismo nombre (si no existe, se crea) y se
-  le quita el link de la otra tienda. Todo se ordena solo, alfabéticamente. Si
-  te equivocás, tocá **Deshacer** en el aviso de abajo.
+  le quita el link de la otra tienda. Si te equivocás, tocá **Deshacer** en el
+  aviso de abajo.
+- **Pasar una categoría entera a otra pestaña**: arrastrala de su título
+  (también aparece la agarradera ⋮⋮) hasta la pestaña. Se lleva todos sus
+  productos; si allá ya hay una categoría con ese nombre, se juntan.
+- **Orden**: en **Ajustes** (el botón con tu nombre, arriba) elegís si
+  categorías y productos se mantienen en orden alfabético (se ordenan solos) o
+  en orden libre: los acomodás arrastrándolos, y una raya azul muestra dónde
+  van a quedar. Se guarda en la lista, así que se ve igual en todas las compus.
 - **Agregar un producto**: pegá el link de la tienda de la pestaña y tocá
   **Traer datos**: completa nombre, marca, tamaño y precio (tarda alrededor de
   medio minuto). En **Categoría** también podés crear una nueva.
@@ -177,12 +188,17 @@ Tu lista no se pierde: ya está en la versión web.
   para ver el detalle, por ejemplo «3x2: llevando 3, sale $ 1.987 c/u»,
   «15% pagando con tarjeta» o «40% con Tu Farmacity». Un precio gris con un
   ícono rojo es el último que se consiguió: el detalle explica por qué no se
-  pudo actualizar. **Actualizar precios** consulta los productos de todas las
-  listas.
+  pudo actualizar; si hay alguno así, al lado de la fecha de los precios
+  aparece un ícono rojo: pasá el mouse (o tocalo) para ver cuáles son y tocá
+  uno para ir hasta él. **Actualizar precios** consulta los productos de
+  todas las listas.
+- **Precios con descuento**: muestra el precio por unidad con la promo más
+  conveniente (por cantidad, con tarjeta o con el programa de la tienda) y,
+  debajo, cuál es, por ejemplo «3x2» o «15% con tarjeta».
 - **Comparar con Día** (solo en la pestaña de Carrefour): muestra la columna
-  de Día y encierra en un círculo el precio más barato por unidad (sin contar
-  promos por cantidad, de tarjeta o de programas de la tienda, que se ven en
-  el detalle).
+  de Día y encierra en un círculo el precio más barato por unidad. Con
+  **Precios con descuento** activado, compara los precios con descuento; si
+  no, el de una unidad sin promos.
 - **La lista de otra persona** (solo quien administra): arriba aparece
   **Lista de**; elegí a la persona para ver y editar su lista. Mientras no
   sea la tuya, el selector queda resaltado en amarillo.
@@ -197,14 +213,14 @@ pisa nada.
 ## Si algo falla
 
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
-  otro (paso 3) y lo carga en **Cuenta → Token de GitHub** con su contraseña.
+  otro (paso 3) y lo carga en **Ajustes → Token de GitHub** con su contraseña.
   Las contraseñas de todos siguen igual.
 - **Un precio aparece en gris con un ícono rojo**: la última consulta falló
   (pasá el mouse para ver el motivo) y se muestra el último precio conocido.
   Si sigue así, revisá que el link del producto siga funcionando.
 - **«El lector de precios terminó con un error»**: en `changuito-datos` →
   **Actions** se ve el detalle de cada consulta.
-- **Alguien se olvidó la contraseña**: quien administra entra a **Cuenta →
+- **Alguien se olvidó la contraseña**: quien administra entra a **Ajustes →
   Personas** y le pone una nueva en «Si alguien se olvidó su contraseña». Su
   lista no cambia.
 - **Se la olvidó quien administra**:
@@ -216,7 +232,7 @@ pisa nada.
     usuario (algo como `l-k3j9x0a1qz`) y dejá el archivo así, con tu valor:
     `{"version": 1, "usuarios": [], "lista": "l-k3j9x0a1qz"}`. Después
     repetí el paso 6 con un token nuevo: tu lista se conserva.
-- **Borrar a alguien**: **Cuenta → Personas → Borrar** (solo quien
+- **Borrar a alguien**: **Ajustes → Personas → Borrar** (solo quien
   administra). Se borra también su lista (queda en el historial de
   `changuito-datos` por si hiciera falta recuperarla). Si esa persona tenía
   Changuito abierto, se le cierra la sesión la próxima vez que lo abra. Como
@@ -236,7 +252,7 @@ pisa nada.
   GitHub podría leer las listas de las demás. Separarlas del todo requeriría
   un repositorio de datos y un token por persona.
 - **Sesión**: mientras la sesión está abierta, el token queda guardado en el
-  navegador de esa compu. En una compu compartida, tocá **Cuenta → Salir**.
+  navegador de esa compu. En una compu compartida, tocá **Ajustes → Salir**.
 - **Contra código inyectado (XSS)**: la página tiene una política de
   seguridad de contenido estricta (solo ejecuta su propio código y solo se
   conecta con GitHub), nunca inserta HTML (todo se escribe como texto; ESLint

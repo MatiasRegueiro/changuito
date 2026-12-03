@@ -435,17 +435,103 @@ button {
   }
 }
 
+/* Ocupa el espacio libre (a la derecha); si la barra no entra en una línea,
+   los interruptores y "Agregar producto" pasan abajo, también a la derecha. */
 .estado-precios {
-  margin: 0 0 0 auto;
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
   color: var(--grafito);
   font-size: 0.92rem;
   text-align: right;
+}
+
+.estado-precios p {
+  margin: 0;
+}
+
+/* Ícono con la lista de productos que no se pudieron actualizar. */
+.fallidos {
+  position: relative;
+  display: inline-flex;
+}
+
+.ver-fallidos {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--lapicera);
+  cursor: pointer;
+}
+
+.ver-fallidos:hover,
+.fallidos.abierto .ver-fallidos {
+  background: var(--pasar-mouse);
+}
+
+.ver-fallidos .icono {
+  width: 1rem;
+  height: 1rem;
+}
+
+.detalle-fallidos {
+  max-width: 22rem;
+}
+
+.fallidos:hover .detalle-fallidos,
+.fallidos:has(:focus-visible) .detalle-fallidos,
+.fallidos.abierto .detalle-fallidos {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.12s 0.15s, visibility 0s linear 0.15s;
+}
+
+.fallidos.abierto .detalle-fallidos,
+.fallidos:has(:focus-visible) .detalle-fallidos {
+  transition-delay: 0s;
+}
+
+.fallido {
+  display: grid;
+  gap: 0.05rem;
+  padding: 0.25rem 0.35rem;
+  margin-inline: -0.35rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fallido:hover {
+  background: var(--pasar-mouse);
+}
+
+.fallido-nombre {
+  font-weight: 700;
+}
+
+.fallido-error {
+  color: var(--error-texto);
+  font-size: 0.8rem;
 }
 
 .acciones-lista {
   display: flex;
   align-items: center;
   gap: 1rem;
+  margin-left: auto;
 }
 
 /* --- Buscador ---------------------------------------------------------------------- */
@@ -540,8 +626,8 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-/* Una acción, no un filtro: separada por una raya y subrayada. */
-.desmarcar {
+/* Acciones, no filtros: separadas por una raya y subrayadas. */
+.accion-filtros {
   margin-left: 0.5rem;
   padding: 0.15rem 0 0.15rem 1rem;
   border-left: 1px solid var(--linea);
@@ -551,7 +637,7 @@ button {
   text-decoration-color: var(--linea);
 }
 
-.desmarcar:hover {
+.accion-filtros:hover {
   color: var(--birome);
   text-decoration: underline;
 }
@@ -610,13 +696,13 @@ button {
   padding: 0.25rem clamp(1rem, 3vw, 2.5rem) 0;
 }
 
+/* Si no entran en una fila, pasan a la siguiente (sin barra de desplazamiento). */
 .pestanias {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.2rem;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .pestania {
@@ -855,9 +941,18 @@ main#contenido:focus {
   grid-template-columns: 1rem 1fr;
   align-items: center;
   column-gap: 0.4rem;
+  position: relative;
   padding: 0.25rem 0 0.35rem;
   list-style: none;
   cursor: pointer;
+}
+
+.titulo-categoria .agarre {
+  top: 0.45rem;
+}
+
+.titulo-categoria:hover .agarre {
+  opacity: 1;
 }
 
 .titulo-categoria::-webkit-details-marker {
@@ -884,23 +979,30 @@ details:not([open]) .icono-flecha {
 .resumen {
   grid-column: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.6rem;
+  gap: 0.15rem 0.6rem;
   color: var(--grafito);
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-.resumen-faltan {
+.resumen-faltan,
+.resumen-urgentes {
   padding: 0 0.3rem;
   border-radius: 3px;
   background: var(--resaltador);
   color: var(--tinta);
   font-weight: 700;
+  white-space: nowrap;
 }
 
-.resumen-faltan:empty {
+.resumen-urgentes {
+  background: var(--resaltador-urgente);
+}
+
+/* Lo que falta, como una frase: "Faltan 3, de los cuales 1 es urgente". */
+.resumen-estado:empty {
   display: none;
 }
 
@@ -951,8 +1053,26 @@ details:not([open]) .icono-flecha {
   background: var(--pasar-mouse);
 }
 
-.producto.arrastrando {
+.producto.arrastrando,
+.categoria.arrastrando {
   opacity: 0.45;
+}
+
+/* En el orden libre, una raya de birome muestra dónde va a quedar lo que se arrastra. */
+.producto.insertar-antes {
+  box-shadow: inset 0 3px 0 var(--birome);
+}
+
+.producto.insertar-despues {
+  box-shadow: inset 0 -3px 0 var(--birome);
+}
+
+.categoria.insertar-antes {
+  box-shadow: 0 -4px 0 var(--birome);
+}
+
+.categoria.insertar-despues {
+  box-shadow: 0 4px 0 var(--birome);
 }
 
 .producto.recien-movido {
@@ -1285,6 +1405,20 @@ a.monto:hover {
   font-weight: 700;
 }
 
+/* Precio con descuento: abajo, la promo que se aplicó. */
+.con-descuento .monto {
+  color: var(--birome);
+}
+
+.promo-elegida {
+  max-width: calc(var(--ancho-precio) + 2rem);
+  margin-top: 0.05rem;
+  color: var(--birome);
+  font-size: 0.74rem;
+  line-height: 1.2;
+  text-align: right;
+}
+
 .dp-condicion {
   color: var(--tinta-suave);
 }
@@ -1544,6 +1678,26 @@ input[aria-invalid="true"] {
   border-top: 1px solid var(--linea);
 }
 
+.seccion-orden {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.seccion-orden .ayuda {
+  padding-left: 1.65rem;
+}
+
+.abrir-ajustes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.abrir-ajustes .icono {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
 .seccion-cuenta > summary {
   font-weight: 700;
   cursor: pointer;
@@ -1581,6 +1735,7 @@ input[aria-invalid="true"] {
   .estado-precios {
     order: 5;
     flex-basis: 100%;
+    justify-content: flex-start;
     margin: 0;
     text-align: left;
   }
@@ -1615,7 +1770,7 @@ input[aria-invalid="true"] {
   }
 
   /* En su propia línea, sin la raya que la separa de los filtros. */
-  .desmarcar {
+  .accion-filtros {
     margin-left: 0;
     padding-left: 0.75rem;
     border-left: 0;

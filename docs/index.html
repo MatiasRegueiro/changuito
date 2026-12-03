@@ -66,6 +66,11 @@
       <path d="M8 4.6v4.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
       <circle cx="8" cy="11.3" r="1" fill="currentColor"/>
     </symbol>
+    <symbol id="i-ajustes" viewBox="0 0 20 20">
+      <path d="M3 5.5h7M14 5.5h3M3 14.5h3M10 14.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="12" cy="5.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <circle cx="8" cy="14.5" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    </symbol>
     <symbol id="i-cerrar" viewBox="0 0 16 16">
       <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
@@ -201,7 +206,10 @@
             <select id="ver-lista"></select>
           </label>
           <button type="button" class="enlace" id="abrir-categorias">Categorías</button>
-          <button type="button" class="enlace" id="abrir-cuenta" title="Tu cuenta">Cuenta</button>
+          <button type="button" class="enlace abrir-ajustes" id="abrir-cuenta" title="Ajustes">
+            <svg class="icono" aria-hidden="true"><use href="#i-ajustes"/></svg>
+            <span id="nombre-usuario">Ajustes</span>
+          </button>
           <button type="button" class="boton-icono cambiar-tema" aria-pressed="false">
             <svg class="icono icono-luna" aria-hidden="true"><use href="#i-luna"/></svg>
             <svg class="icono icono-sol" aria-hidden="true"><use href="#i-sol"/></svg>
@@ -234,10 +242,23 @@
           <button type="button" class="filtro" data-filtro="urgentes" aria-pressed="false">
             <span class="filtro-texto">Urgentes</span> <span class="cuenta" data-cuenta="urgentes">0</span>
           </button>
-          <button type="button" class="enlace desmarcar" id="desmarcar-todo" hidden>Desmarcar todo</button>
+          <button type="button" class="enlace accion-filtros" id="desmarcar-todo" hidden>Desmarcar todo</button>
+          <button type="button" class="enlace accion-filtros" id="plegar-todo" hidden>Colapsar todo</button>
         </div>
-        <p class="estado-precios" id="estado-precios" role="status"></p>
+        <div class="estado-precios">
+          <p id="estado-precios" role="status"></p>
+          <span class="fallidos" id="fallidos" hidden>
+            <button type="button" class="ver-fallidos" aria-expanded="false" aria-describedby="detalle-fallidos" aria-label="Ver qué productos no se pudieron actualizar">
+              <svg class="icono" aria-hidden="true"><use href="#i-aviso"/></svg>
+            </button>
+            <span class="detalle-precio detalle-fallidos" id="detalle-fallidos" role="tooltip"></span>
+          </span>
+        </div>
         <div class="acciones-lista">
+          <button type="button" class="interruptor" id="con-descuento" aria-pressed="false" title="Muestra el precio por unidad con la promo más conveniente (por cantidad, con tarjeta o con el programa de la tienda)">
+            <span class="interruptor-pista" aria-hidden="true"></span>
+            Precios con descuento
+          </button>
           <button type="button" class="interruptor" id="comparar-dia" aria-pressed="false">
             <span class="interruptor-pista" aria-hidden="true"></span>
             Comparar con Día
@@ -274,12 +295,15 @@
   <template id="plantilla-categoria">
     <section class="categoria">
       <details open>
-        <summary class="titulo-categoria">
+        <summary class="titulo-categoria" draggable="true">
+          <span class="agarre" title="Arrastrar la categoría a otra pestaña (o a otro lugar, en el orden libre)" aria-hidden="true">
+            <svg class="icono" aria-hidden="true"><use href="#i-agarre"/></svg>
+          </span>
           <svg class="icono icono-flecha" aria-hidden="true"><use href="#i-flecha"/></svg>
           <h2></h2>
           <span class="resumen">
             <span class="resumen-total"></span>
-            <span class="resumen-faltan"></span>
+            <span class="resumen-estado"></span>
           </span>
         </summary>
         <div class="columnas" aria-hidden="true">
@@ -428,11 +452,11 @@
     </li>
   </template>
 
-  <!-- Cuenta -->
+  <!-- Ajustes: orden de la lista, contraseña, personas y token -->
   <dialog id="dialogo-cuenta" class="dialogo" aria-labelledby="titulo-cuenta">
     <div class="formulario">
       <div class="dialogo-encabezado">
-        <h2 id="titulo-cuenta">Cuenta</h2>
+        <h2 id="titulo-cuenta">Ajustes</h2>
         <button type="button" class="boton-icono" data-cerrar>
           <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
           <span class="oculto">Cerrar</span>
@@ -444,6 +468,14 @@
       </div>
       <p class="error" role="alert" hidden></p>
       <p class="aviso-ok" role="status" hidden></p>
+
+      <div class="seccion-cuenta seccion-orden">
+        <label class="casilla-opcion">
+          <input type="checkbox" id="orden-alfabetico" aria-describedby="orden-ayuda">
+          Mantener todo en orden alfabético (categorías y productos)
+        </label>
+        <p class="ayuda" id="orden-ayuda"></p>
+      </div>
 
       <details class="seccion-cuenta">
         <summary>Cambiar mi contraseña</summary>

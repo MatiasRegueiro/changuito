@@ -6,13 +6,14 @@ import { NOMBRE_TIENDA, normalizarEnlace, TIENDAS } from "../enlaces.js";
 import {
   armarCategoria,
   armarProducto,
+  categoriasDePestania,
   comparaConDia,
   nuevoId,
   pestaniaDeProducto,
   sugerirNombre,
 } from "../modelo.js";
 import { resumir } from "../precios.js";
-import { compararTextos, formatearCantidad, formatearPrecio } from "../texto.js";
+import { formatearCantidad, formatearPrecio } from "../texto.js";
 import { $, confirmar, crear, mostrarError, prepararDialogo } from "./dom.js";
 
 // Datos de la tienda que se reutilizan sin volver a consultar.
@@ -124,9 +125,7 @@ export class DialogoProducto {
   /** Categorías de la pestaña elegida, más la opción de crear una. */
   #llenarCategorias(elegida = "") {
     const idPestania = this.#campo("pestania").value;
-    const categorias = this.#lista.datos.categorias
-      .filter((c) => c.pestania === idPestania)
-      .sort((a, b) => compararTextos(a.nombre, b.nombre));
+    const categorias = categoriasDePestania(this.#lista.datos, idPestania);
     const select = this.#campo("categoria");
     select.replaceChildren(
       ...categorias.map((c) => crear("option", { texto: c.nombre, atributos: { value: c.id } })),

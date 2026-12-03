@@ -5,7 +5,14 @@ import { administrador, esAdministrador, listaDe, nombreVisible, usuariosDe } fr
 import { LectorDePrecios } from "./corridas.js";
 import { NOMBRE_TIENDA } from "./enlaces.js";
 import { ErrorDeRed, ErrorDeToken, GitHub, rutaDeLista } from "./github.js";
-import { descripcion, nuevoId, productosDePestania } from "./modelo.js";
+import {
+  descripcion,
+  nuevoId,
+  ordenAlfabetico,
+  productosDePestania,
+  siguienteCategoria,
+  siguienteProducto,
+} from "./modelo.js";
 import { estadoDePrecios } from "./precios.js";
 import { guardarPreferencia } from "./preferencias.js";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
@@ -73,7 +80,8 @@ function conectarTema() {
 function abrirAplicacion(sesionInicial) {
   let sesion = sesionInicial;
   $("#pantalla-lista").hidden = false;
-  $("#abrir-cuenta").textContent = sesion.nombre;
+  $("#nombre-usuario").textContent = sesion.nombre;
+  $("#abrir-cuenta").setAttribute("aria-label", `Ajustes (${sesion.nombre})`);
   const github = new GitHub(sesion.token);
   const precios = new Precios({ github, repo: sesion.repoDatos });
   const lector = new LectorDePrecios({ github, repo: sesion.repoDatos, precios });
@@ -114,13 +122,35 @@ function abrirAplicacion(sesionInicial) {
         accion: () => hacer({ tipo: "estados", cambios: marcados.map(({ id, estado }) => ({ id, estado })) }),
       });
     },
-    mover(id, categoria) {
+    mover(id, categoria, antesDe = null) {
       const antes = lista.datos.productos.find((p) => p.id === id);
-      if (!hacer({ tipo: "mover", id, categoria })) return;
+      const siguiente = siguienteProducto(lista.datos, id);
+      if (!hacer({ tipo: "mover", id, categoria, antesDe })) return;
       vista.senalar(id);
+      if (antes.categoria === categoria) return; // Solo cambió de lugar en su categoría.
       const destino = lista.datos.categorias.find((c) => c.id === categoria);
       avisar(`«${antes.nombre}» pasó a ${destino.nombre}.`, {
-        accion: () => hacer({ tipo: "producto", producto: antes }) && vista.senalar(id),
+        accion: () =>
+          hacer({ tipo: "mover", id, categoria: antes.categoria, antesDe: siguiente }) && vista.senalar(id),
+      });
+    },
+    moverCategoria(id, idPestania, antesDe = null) {
+      const datos = lista.datos;
+      const categoria = datos.categorias.find((c) => c.id === id);
+      const siguiente = siguienteCategoria(datos, id);
+      const productos = datos.productos.filter((p) => p.categoria === id);
+      if (!hacer({ tipo: "moverCategoria", id, pestania: idPestania, antesDe })) return;
+      if (categoria.pestania === idPestania) return; // Solo cambió de lugar en la pestaña.
+      const pestania = lista.datos.pestanias.find((p) => p.id === idPestania);
+      avisar(`«${categoria.nombre}» pasó a ${pestania.nombre} (${plural(productos.length, "producto")}).`, {
+        accion() {
+          // Si se juntó con otra categoría, se vuelve a crear; después vuelve a su
+          // lugar y sus productos recuperan la categoría y los links.
+          const sigue = lista.datos.categorias.some((c) => c.id === id);
+          if (!sigue && !hacer({ tipo: "categoria", categoria })) return;
+          if (!hacer({ tipo: "moverCategoria", id, pestania: categoria.pestania, antesDe: siguiente })) return;
+          for (const producto of productos) hacer({ tipo: "producto", producto });
+        },
       });
     },
     moverAPestania(id, idPestania) {
@@ -175,6 +205,22 @@ function abrirAplicacion(sesionInicial) {
       },
       rol: (admin, adminNombre) => actualizarRol(admin, adminNombre),
       personas: (acceso) => mostrarPersonas(acceso),
+      orden() {
+        if (!lista?.datos) return null;
+        const ajena = idListaVista !== sesion.lista;
+        return {
+          alfabetico: ordenAlfabetico(lista.datos),
+          de: ajena ? $("#ver-lista").selectedOptions[0]?.textContent ?? "" : "",
+        };
+      },
+      ponerOrden(alfabetico) {
+        if (!lista?.datos || !hacer({ tipo: "orden", orden: alfabetico ? "alfabetico" : "libre" })) return;
+        avisar(
+          alfabetico
+            ? "Listo: categorías y productos se ordenan alfabéticamente."
+            : "Orden libre: acomodá categorías y productos arrastrándolos.",
+        );
+      },
     },
   });
 
@@ -281,24 +327,71 @@ function abrirAplicacion(sesionInicial) {
     $("span", boton).textContent = actualizando ? "Actualizando…" : "Actualizar precios";
     const estado = $("#estado-precios");
     const pestania = lista?.datos && pestaniaActual();
-    if (!pestania) return;
-    const actualizado = precios.actual.actualizado;
-    if (actualizando) {
+    let fallidos = [];
+    if (!pestania) {
+      estado.textContent = "";
+    } else if (actualizando) {
       estado.textContent = "Consultando las tiendas… tarda alrededor de un minuto.";
     } else if (!pestania.tienda) {
       estado.textContent = `${pestania.nombre} no tiene tienda online: no muestra precios.`;
     } else {
-      const { conLink, conError } = estadoDePrecios(productosDePestania(lista.datos, pestania.id), precios.actual);
-      if (!conLink) {
+      const resultado = estadoDePrecios(productosDePestania(lista.datos, pestania.id), precios.actual);
+      const actualizado = precios.actual.actualizado;
+      if (!resultado.conLink) {
         estado.textContent = `Para ver precios, agregá el link de ${NOMBRE_TIENDA[pestania.tienda]} a los productos.`;
       } else if (!actualizado) {
         estado.textContent = "Los precios todavía no se consultaron.";
       } else {
+        const { conError } = resultado;
         const errores = conError ? `, ${plural(conError, "no se pudo actualizar", "no se pudieron actualizar")}` : "";
         estado.textContent = `Precios ${formatearFecha(actualizado)}${errores}`;
+        fallidos = resultado.fallidos;
       }
     }
+    mostrarFallidos(fallidos);
   }
+
+  /** Ícono al lado del estado: al pasar el mouse (o tocarlo), cuáles no se pudieron actualizar. */
+  function mostrarFallidos(fallidos) {
+    const caja = $("#fallidos");
+    caja.hidden = fallidos.length === 0;
+    if (caja.hidden) caja.classList.remove("abierto");
+    const detalle = $("#detalle-fallidos");
+    detalle.replaceChildren(
+      crear("span", { clase: "dp-titulo", texto: "No se pudieron actualizar:" }),
+      ...fallidos.map(({ producto, tienda, error }) => {
+        const item = crear("button", { clase: "fallido", atributos: { type: "button" } });
+        item.dataset.id = producto.id;
+        item.append(
+          crear("span", { clase: "fallido-nombre", texto: `${descripcion(producto)} (${NOMBRE_TIENDA[tienda]})` }),
+          crear("span", { clase: "fallido-error", texto: error }),
+        );
+        return item;
+      }),
+    );
+  }
+
+  function cerrarFallidos() {
+    $("#fallidos").classList.remove("abierto");
+    $(".ver-fallidos").setAttribute("aria-expanded", "false");
+  }
+
+  $(".ver-fallidos").addEventListener("click", () => {
+    const abierto = $("#fallidos").classList.toggle("abierto");
+    $(".ver-fallidos").setAttribute("aria-expanded", String(abierto));
+  });
+  $("#detalle-fallidos").addEventListener("click", (evento) => {
+    const item = evento.target.closest(".fallido");
+    if (!item) return;
+    cerrarFallidos();
+    vista.senalar(item.dataset.id);
+  });
+  document.addEventListener("click", (evento) => {
+    if (!evento.target.closest?.("#fallidos")) cerrarFallidos();
+  });
+  document.addEventListener("keydown", (evento) => {
+    if (evento.key === "Escape") cerrarFallidos();
+  });
 
   // --- Errores de conexión o de token: una banda arriba de la lista -------------------
 
@@ -316,7 +409,7 @@ function abrirAplicacion(sesionInicial) {
     }
     if (error instanceof ErrorDeToken) {
       $("p", banda).textContent =
-        `${error.message} Creá uno nuevo (paso 3 de la guía) y cargalo en Cuenta → Token de GitHub.`;
+        `${error.message} Creá uno nuevo (paso 3 de la guía) y cargalo en Ajustes → Token de GitHub.`;
       boton.textContent = "Cargar token nuevo";
       boton.onclick = () => cuenta.abrir({ seccion: "token" });
     } else {

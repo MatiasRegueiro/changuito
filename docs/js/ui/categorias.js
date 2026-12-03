@@ -1,8 +1,8 @@
 // Diálogo de categorías de la pestaña actual: agregar, renombrar y eliminar
 // (solo si están vacías).
 
-import { armarCategoria } from "../modelo.js";
-import { compararTextos, plural } from "../texto.js";
+import { armarCategoria, categoriasDePestania } from "../modelo.js";
+import { plural } from "../texto.js";
 import { $, avisar, clonar, confirmar, mostrarError, prepararDialogo } from "./dom.js";
 
 export class DialogoCategorias {
@@ -62,7 +62,7 @@ export class DialogoCategorias {
 
   /** Vuelve a dibujar la lista (por ejemplo, si cambió desde otra compu). */
   actualizar() {
-    const { categorias, productos, pestanias } = this.#lista.datos;
+    const { productos, pestanias } = this.#lista.datos;
     const pestania = pestanias.find((p) => p.id === this.#pestania);
     if (!pestania) {
       this.#dialogo.close();
@@ -73,9 +73,7 @@ export class DialogoCategorias {
     for (const producto of productos) {
       cantidades.set(producto.categoria, (cantidades.get(producto.categoria) ?? 0) + 1);
     }
-    const filas = categorias
-      .filter((categoria) => categoria.pestania === this.#pestania)
-      .sort((a, b) => compararTextos(a.nombre, b.nombre))
+    const filas = categoriasDePestania(this.#lista.datos, this.#pestania)
       .map((categoria) => {
         const fila = clonar("plantilla-fila-categoria");
         const cantidad = cantidades.get(categoria.id) ?? 0;
