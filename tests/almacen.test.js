@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { Lista, Precios } from "../docs/js/almacen.js";
+import { ErrorDeConflicto, ErrorDeRed, NoEncontrado } from "../docs/js/github.js";
+
+/** "GitHub" en memoria, con control de versiones por sha como el real. */
+class GitHubFalso {
+  archivos = new Map();
+  guardados = 0;
+  fallarProximo = null;
+
+  poner(ruta, contenido) {
+    const sha = `sha${Math.random()}`;
+    this.archivos.set(ruta, { contenido: structuredClone(contenido), sha });
+    return sha;
+  }
+
+  async leer(_repo, ruta, etag = null) {
+    const archivo = this.archivos.get(ruta);
+    if (!archivo) throw new NoEncontrado("No se encontró.");
+    if (etag === archivo.sha) return { sinCambios: true };
+    return { sinCambios: false, contenido: structuredClone(archivo.contenido), sha: archivo.sha, etag: archivo.sha };
+  }
+
+  async guardar(_repo, ruta, contenido, sha) {
+    if (this.fallarProximo) {
+      const error = this.fallarProximo;
+      this.fallarProximo = null;
+      throw error;
+    }
+    if (this.archivos.get(ruta)?.sha !== sha) throw new ErrorDeConflicto("Conflicto");
+    this.guardados += 1;
+    return this.poner(ruta, contenido);
+  }
+}
+
+const DATOS = {
+  version: 2,
+  categorias: [{ id: "c1", nombre: "Almacén" }, { id: "c2", nombre: "Lácteos" }],
+  productos: [
+    { id: "p1", nombre: "Arroz", marca: "", cantidad: null, unidad: null, categoria: "c1", estado: "no_falta", carrefour: "", dia: "" },
+    { id: "p2", nombre: "Leche", marca: "", cantidad: null, unidad: null, categoria: "c2", estado: "no_falta", carrefour: "", dia: "" },
+  ],
+};
+
+async function preparar() {
+  const github = new GitHubFalso();
+  github.poner("datos.json", DATOS);
+  const lista = new Lista({ github, repo: "yo/changuito-datos", usuario: "Matías" });
+  await lista.cargar();
+  return { github, lista };
+}
+
+const estadoEnGitHub = (github, id) =>
+  github.archivos.get("datos.json").contenido.productos.find((p) => p.id === id)?.estado;
+
+test("los cambios se ven al instante y se guardan juntos", async () => {
+  const { github, lista } = await preparar();
+  lista.hacer({ tipo: "estado", id: "p1", estado: "falta" });
+  lista.hacer({ tipo: "estado", id: "p2", estado: "urgente" });
+  assert.equal(lista.datos.productos[0].estado, "falta");
+  assert.ok(lista.hayCambiosSinGuardar);
+  await lista.guardarAhora();
+  assert.equal(github.guardados, 1);
+  assert.equal(estadoEnGitHub(github, "p1"), "falta");
+  assert.equal(estadoEnGitHub(github, "p2"), "urgente");
+  assert.ok(!lista.hayCambiosSinGuardar);
+});
+
+test("si la otra compu guardó antes, se combinan los cambios", async () => {
+  const { github, lista } = await preparar();
+  // La otra compu marca la leche y elimina... nada más.
+  const otra = structuredClone(DATOS);
+  otra.productos[1].estado = "falta";
+  github.poner("datos.json", otra);
+
+  lista.hacer({ tipo: "estado", id: "p1", estado: "urgente" });
+  await lista.guardarAhora();
+  assert.equal(estadoEnGitHub(github, "p1"), "urgente");
+  assert.equal(estadoEnGitHub(github, "p2"), "falta", "no se pisa el cambio de la otra compu");
+  assert.equal(lista.datos.productos[1].estado, "falta");
+});
+
+test("un cambio sobre un producto eliminado en la otra compu se descarta y se avisa", async () => {
+  const { github, lista } = await preparar();
+  const otra = structuredClone(DATOS);
+  otra.productos.shift();
+  github.poner("datos.json", otra);
+  const avisos = [];
+  lista.addEventListener("rechazadas", (evento) => avisos.push(...evento.detail.rechazadas));
+
+  lista.hacer({ tipo: "estado", id: "p1", estado: "falta" });
+  lista.hacer({ tipo: "estado", id: "p2", estado: "falta" });
+  await lista.guardarAhora();
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0].motivo, /ya no existe/);
+  assert.equal(estadoEnGitHub(github, "p2"), "falta");
+  assert.equal(lista.datos.productos.length, 1);
+});
+
+test("sin conexión se conserva lo pendiente y se reintenta", async () => {
+  const { github, lista } = await preparar();
+  const errores = [];
+  lista.addEventListener("error", (evento) => errores.push(evento.detail.error));
+  github.fallarProximo = new ErrorDeRed("Sin Internet");
+  lista.hacer({ tipo: "estado", id: "p1", estado: "falta" });
+  await lista.guardarAhora();
+  assert.equal(errores.length, 1);
+  assert.ok(lista.hayCambiosSinGuardar);
+  assert.equal(estadoEnGitHub(github, "p1"), "no_falta");
+  await lista.reintentar();
+  assert.equal(estadoEnGitHub(github, "p1"), "falta");
+  assert.ok(!lista.hayCambiosSinGuardar);
+});
+
+test("refrescar trae los cambios de la otra compu", async () => {
+  const { github, lista } = await preparar();
+  assert.equal(await lista.refrescar(), false);
+  const otra = structuredClone(DATOS);
+  otra.productos[0].nombre = "Arroz integral";
+  github.poner("datos.json", otra);
+  const cambios = [];
+  lista.addEventListener("cambio", (evento) => cambios.push(evento.detail.origen));
+  assert.equal(await lista.refrescar(), true);
+  assert.equal(lista.datos.productos[0].nombre, "Arroz integral");
+  assert.deepEqual(cambios, ["remoto"]);
+});
+
+test("una lectura atrasada de GitHub no deshace lo recién guardado", async () => {
+  const { github, lista } = await preparar();
+  const vieja = { ...github.archivos.get("datos.json") };
+  lista.hacer({ tipo: "estado", id: "p1", estado: "falta" });
+  await lista.guardarAhora();
+  github.archivos.set("datos.json", vieja); // GitHub devuelve la versión anterior un momento.
+  assert.equal(await lista.refrescar(), false);
+  assert.equal(lista.datos.productos[0].estado, "falta");
+});
+
+test("una operación inválida no se guarda", async () => {
+  const { lista } = await preparar();
+  assert.throws(() => lista.hacer({ tipo: "borrarCategoria", id: "c1" }), /tiene productos/);
+  assert.ok(!lista.hayCambiosSinGuardar);
+});
+
+test("precios: sin archivo todavía, y con ETag", async () => {
+  const github = new GitHubFalso();
+  const precios = new Precios({ github, repo: "yo/changuito-datos" });
+  assert.equal(await precios.cargar(), false);
+  assert.equal(precios.actual.links.size, 0);
+  const link = "https://www.carrefour.com.ar/arroz-gallo-1-kg/p";
+  github.poner("precios.json", { actualizado: "2026-12-02T10:00:00Z", links: { [link]: { tienda: "carrefour", precio: 1250 } } });
+  assert.equal(await precios.cargar(), true);
+  assert.equal(precios.entrada(link).precio, 1250);
+  assert.equal(await precios.cargar(), false, "sin cambios");
+  assert.equal(precios.entrada(""), null);
+});

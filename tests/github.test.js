@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  base64ATexto,
+  ErrorDeConflicto,
+  ErrorDeRed,
+  ErrorDeToken,
+  GitHub,
+  NoEncontrado,
+  textoABase64,
+} from "../docs/js/github.js";
+
+/** fetch falso: responde según `rutas` y anota los pedidos. */
+function fetchFalso(rutas) {
+  const pedidos = [];
+  const fetch = async (url, opciones) => {
+    pedidos.push({ url, ...opciones, body: opciones.body ? JSON.parse(opciones.body) : undefined });
+    const clave = `${opciones.method} ${url.replace("https://api.github.com", "")}`;
+    const respuesta = rutas[clave];
+    if (!respuesta) throw new Error(`Pedido inesperado: ${clave}`);
+    const { estado = 200, cuerpo = null, encabezados = {} } = typeof respuesta === "function" ? respuesta(opciones) : respuesta;
+    return new Response(cuerpo === null ? null : JSON.stringify(cuerpo), {
+      status: estado,
+      headers: { "Content-Type": "application/json", ...encabezados },
+    });
+  };
+  return { fetch, pedidos };
+}
+
+test("base64 con tildes y eñes", () => {
+  const texto = JSON.stringify({ nombre: "Ñoquis de papa – «caseros» 🥔" });
+  assert.equal(base64ATexto(textoABase64(texto)), texto);
+  assert.equal(base64ATexto("eyJh\nIjox\nfQ=="), '{"a":1}');
+});
+
+test("leer y guardar un archivo", async () => {
+  const contenido = { version: 2, categorias: [{ id: "c1", nombre: "Almacén" }] };
+  const { fetch, pedidos } = fetchFalso({
+    "GET /repos/yo/changuito-datos/contents/datos.json": {
+      cuerpo: { encoding: "base64", content: textoABase64(JSON.stringify(contenido)), sha: "abc" },
+      encabezados: { ETag: '"e1"' },
+    },
+    "PUT /repos/yo/changuito-datos/contents/datos.json": { cuerpo: { content: { sha: "def" } } },
+  });
+  const github = new GitHub("token-de-prueba", { fetch });
+  const leido = await github.leer("yo/changuito-datos", "datos.json");
+  assert.deepEqual(leido.contenido, contenido);
+  assert.equal(leido.sha, "abc");
+  assert.equal(leido.etag, '"e1"');
+  assert.equal(pedidos[0].headers.Authorization, "Bearer token-de-prueba");
+  assert.equal(pedidos[0].cache, "no-store");
+  assert.equal(pedidos[0].credentials, "omit");
+
+  const sha = await github.guardar("yo/changuito-datos", "datos.json", contenido, "abc", "Cambios");
+  assert.equal(sha, "def");
+  assert.equal(pedidos[1].body.sha, "abc");
+  assert.deepEqual(JSON.parse(base64ATexto(pedidos[1].body.content)), contenido);
+});
+
+test("con ETag, si no cambió no se descarga de nuevo", async () => {
+  const { fetch, pedidos } = fetchFalso({
+    "GET /repos/yo/changuito-datos/contents/precios.json": { estado: 304 },
+  });
+  const github = new GitHub("t", { fetch });
+  assert.deepEqual(await github.leer("yo/changuito-datos", "precios.json", '"e1"'), { sinCambios: true });
+  assert.equal(pedidos[0].headers["If-None-Match"], '"e1"');
+});
+
+test("errores traducidos", async () => {
+  const casos = [
+    [401, ErrorDeToken, /venció/],
+    [403, ErrorDeToken, /permiso/],
+    [404, NoEncontrado, /No se encontró/],
+    [409, ErrorDeConflicto, /cambió/],
+  ];
+  for (const [estado, clase, mensaje] of casos) {
+    const { fetch } = fetchFalso({
+      "PUT /repos/yo/changuito-datos/contents/datos.json": { estado, cuerpo: { message: "x" } },
+    });
+    await assert.rejects(new GitHub("t", { fetch }).guardar("yo/changuito-datos", "datos.json", {}, "a", "m"), (error) => {
+      assert.ok(error instanceof clase, `${estado} → ${error.name}`);
+      assert.match(error.message, mensaje);
+      return true;
+    });
+  }
+  const sinRed = new GitHub("t", { fetch: async () => { throw new TypeError("Failed to fetch"); } });
+  await assert.rejects(sinRed.leer("yo/changuito-datos", "datos.json"), ErrorDeRed);
+  const limitado = fetchFalso({
+    "GET /repos/yo/changuito-datos/contents/datos.json": { estado: 403, encabezados: { "x-ratelimit-remaining": "0" } },
+  });
+  await assert.rejects(new GitHub("t", limitado).leer("yo/changuito-datos", "datos.json"), /esperar un rato/);
+});
+
+test("solo se aceptan repositorios y archivos conocidos", async () => {
+  const github = new GitHub("t", { fetch: async () => assert.fail("no debería pedir nada") });
+  await assert.rejects(github.leer("yo/../../user", "datos.json"), /Repositorio inválido/);
+  await assert.rejects(github.leer("yo/changuito-datos", "../secreto"), /no permitido/);
+  await assert.rejects(github.leer("yo/changuito-datos", ".github/workflows/precios.yml"), /no permitido/);
+});
+
+test("pedir precios y seguir la corrida", async () => {
+  const { fetch, pedidos } = fetchFalso({
+    "GET /repos/yo/changuito-datos": { cuerpo: { default_branch: "main", private: true } },
+    "POST /repos/yo/changuito-datos/actions/workflows/precios.yml/dispatches": {
+      cuerpo: { workflow_run_id: 42, run_url: "u", html_url: "h" },
+    },
+    "GET /repos/yo/changuito-datos/actions/runs/42": { cuerpo: { status: "completed", conclusion: "success" } },
+  });
+  const github = new GitHub("t", { fetch });
+  const link = "https://www.carrefour.com.ar/arroz-gallo-1-kg/p";
+  assert.equal(await github.pedirPrecios("yo/changuito-datos", link), 42);
+  const disparo = pedidos.find((p) => p.method === "POST");
+  assert.deepEqual(disparo.body, { ref: "main", inputs: { link }, return_run_details: true });
+  assert.deepEqual(await github.estadoCorrida("yo/changuito-datos", 42), { terminada: true, exito: true });
+});

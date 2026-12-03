@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { estadoDePrecios, masBarata, resumir, validarPrecios } from "../docs/js/precios.js";
+
+const CARREFOUR = "https://www.carrefour.com.ar/leche-descremada-larga-vida-las-tres-ninas-1-l/p";
+const DIA = "https://diaonline.supermercadosdia.com.ar/leche-descremada-las-3-ninas-larga-vida-1-lt-58462/p";
+
+// Lo que escribe el lector de precios (ver changuito-datos/tests).
+const PRECIOS = {
+  version: 1,
+  actualizado: "2026-12-02T10:00:00Z",
+  links: {
+    [CARREFOUR]: {
+      tienda: "carrefour", nombre: "Leche descremada larga vida Las tres niñas 1 l.",
+      marca: "Las Tres Niñas", cantidad: 1, unidad: "L", precio: 2980, precio_lista: 2980,
+      disponible: true, consultado: "2026-12-02T10:00:00Z", ultimo_ok: "2026-12-02T10:00:00Z", error: null,
+      promos: [
+        { etiqueta: "15% off", detalle: "Tarjeta Carrefour 15%", minimo: 1, factor: 0.85, con_tarjeta: true, maximo: null, aplicada: false },
+        { etiqueta: "3x2", detalle: "PROMO-3x2 Max 24 unidades", minimo: 3, factor: 2 / 3, con_tarjeta: false, maximo: 24, aplicada: false },
+      ],
+    },
+    [DIA]: {
+      tienda: "dia", nombre: "Leche", marca: "", precio: 2235, precio_lista: 2979, disponible: true,
+      consultado: "2026-12-02T10:00:00Z", error: null,
+      promos: [{ etiqueta: "25% off", detalle: "25% off", minimo: 1, factor: 0.75, con_tarjeta: false }],
+    },
+    "https://evil.example.com/x/p": { tienda: "carrefour", precio: 1 },
+    [`${CARREFOUR}?x=1`]: { tienda: "carrefour", precio: 1 },
+  },
+};
+
+test("validarPrecios descarta links ajenos o no normalizados", () => {
+  const precios = validarPrecios(PRECIOS);
+  assert.deepEqual([...precios.links.keys()], [CARREFOUR, DIA]);
+  assert.equal(precios.actualizado, "2026-12-02T10:00:00Z");
+  assert.deepEqual(validarPrecios("basura").links.size, 0);
+});
+
+test("resumen de Carrefour: 3x2 por unidad y promo con tarjeta aparte", () => {
+  const resumen = resumir(validarPrecios(PRECIOS).links.get(CARREFOUR));
+  assert.equal(resumen.precio, 2980);
+  assert.equal(resumen.descuento, 0);
+  const [tarjeta, tresPorDos] = resumen.promos;
+  assert.ok(tarjeta.conTarjeta);
+  assert.equal(tresPorDos.porUnidad, 1986.67);
+  assert.equal(resumen.mejor, 1986.67, "la promo con tarjeta no cuenta para comparar");
+});
+
+test("resumen de Día: la rebaja ya incluida no se descuenta dos veces", () => {
+  const resumen = resumir(validarPrecios(PRECIOS).links.get(DIA));
+  assert.equal(resumen.descuento, 25);
+  assert.ok(resumen.promos[0].aplicada);
+  assert.equal(resumen.promos[0].porUnidad, null);
+  assert.equal(resumen.mejor, 2235);
+});
+
+test("comparar tiendas", () => {
+  const precios = validarPrecios(PRECIOS);
+  const carrefour = resumir(precios.links.get(CARREFOUR));
+  const dia = resumir(precios.links.get(DIA));
+  assert.equal(masBarata(carrefour, dia), "carrefour");
+  assert.equal(masBarata(carrefour, null), null);
+  assert.equal(masBarata({ mejor: 100 }, { mejor: 100.5 }), null, "casi iguales");
+  assert.equal(masBarata({ mejor: 120 }, { mejor: 100 }), "dia");
+});
+
+test("sin stock, error y datos raros", () => {
+  const precios = validarPrecios({
+    links: {
+      [CARREFOUR]: {
+        tienda: "carrefour", precio: 0, precio_lista: 3000, disponible: true,
+        error: "La tienda no respondió (timeout).", ultimo_ok: "2026-11-30T10:00:00Z",
+        promos: [{ etiqueta: "x", minimo: 0, factor: 2 }, null, { etiqueta: "", minimo: 2, factor: 0.5 }],
+        nombre: { malicioso: true },
+      },
+    },
+  });
+  const entrada = precios.links.get(CARREFOUR);
+  assert.equal(entrada.disponible, false);
+  assert.equal(entrada.nombre, "");
+  assert.deepEqual(entrada.promos, []);
+  const resumen = resumir(entrada);
+  assert.equal(resumen.mejor, null);
+  assert.match(resumen.error, /no respondió/);
+  assert.equal(resumir(null), null);
+});
+
+test("estadoDePrecios cuenta links y errores", () => {
+  const datos = {
+    productos: [
+      { carrefour: CARREFOUR, dia: DIA },
+      { carrefour: "", dia: "" },
+    ],
+  };
+  const precios = validarPrecios({ links: { [DIA]: { tienda: "dia", precio: 1, error: "falló" } } });
+  assert.deepEqual(estadoDePrecios(datos, precios), { conLink: 2, conError: 1 });
+});
