@@ -169,9 +169,10 @@ Tu lista no se pierde: ya está en la versión web.
 - **Carrito**: el botón de arriba a la derecha muestra cuánto suman los
   productos marcados de la pestaña. Al tocarlo, ves cada uno con su cantidad
   (con − y +), su precio y la promo que se le aplica (3x2, 2do al 50%...); si
-  te falta poco para una promo, te avisa («Llevando 1 más: 3x2»). Las promos
-  con tarjeta o con el programa de la tienda (Tu Farmacity...) se suman solo
-  si marcás la casilla. Las cantidades se recuerdan en esa compu hasta que
+  te falta poco para una promo, te avisa («Llevando 1 más: 3x2»). Arriba
+  elegís si suma **Todos los marcados** o **Solo urgentes**. Las promos con
+  tarjeta o con el programa de la tienda (Tu Farmacity...) se suman solo si
+  marcás la casilla. Las cantidades se recuerdan en esa compu hasta que
   desmarcás el producto.
 - **Colapsar todo / Expandir todo**: al lado de los filtros; cierra o abre
   todas las categorías de la pestaña.
@@ -196,10 +197,11 @@ Tu lista no se pierde: ya está en la versión web.
   para ver el detalle, por ejemplo «3x2: llevando 3, sale $ 1.987 c/u»,
   «15% pagando con tarjeta» o «40% con Tu Farmacity». Un precio gris con un
   ícono rojo es el último que se consiguió: el detalle explica por qué no se
-  pudo actualizar; si hay alguno así, al lado de la fecha de los precios
-  aparece un ícono rojo: pasá el mouse (o tocalo) para ver cuáles son y tocá
-  uno para ir hasta él. **Actualizar precios** consulta los productos de
-  todas las listas.
+  pudo actualizar. **Actualizar precios** consulta los productos de todas las
+  listas; debajo dice cuándo se consultaron (por ejemplo «Hoy, 14:26 · 2 sin
+  actualizar»; pasando el mouse, la frase completa). Si alguno no se pudo
+  actualizar, al lado aparece un ícono rojo: pasá el mouse (o tocalo) para
+  ver cuáles son y tocá uno para ir hasta él.
 - **Precios con descuento**: muestra el precio por unidad con la promo más
   conveniente (por cantidad, con tarjeta o con el programa de la tienda) y,
   debajo, cuál es, por ejemplo «3x2» o «15% con tarjeta».

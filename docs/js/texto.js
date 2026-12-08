@@ -121,6 +121,16 @@ export function formatearFecha(iso, ahora = new Date()) {
   return `el ${DIA_MES_ANIO.format(fecha)}`;
 }
 
+/** Resumida, para debajo de "Actualizar precios": "Hoy, 10:32", "Ayer, 09:05", "El 28/11". */
+export function formatearFechaCorta(iso, ahora = new Date()) {
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return "";
+  const dias = Math.round((inicioDelDia(ahora) - inicioDelDia(fecha)) / 86_400_000);
+  if (dias === 0) return `Hoy, ${HORA.format(fecha)}`;
+  if (dias === 1) return `Ayer, ${HORA.format(fecha)}`;
+  return `El ${(fecha.getFullYear() === ahora.getFullYear() ? DIA_MES : DIA_MES_ANIO).format(fecha)}`;
+}
+
 /** Para "Precios …": "de hoy a las 10:32", "de ayer a las 9:05", "del 28/11". */
 export function formatearFechaCon(iso, ahora = new Date()) {
   const texto = formatearFecha(iso, ahora);

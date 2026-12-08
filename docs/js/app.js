@@ -16,7 +16,7 @@ import {
 import { estadoDePrecios } from "./precios.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
-import { formatearFechaCon, plural } from "./texto.js";
+import { formatearFechaCon, formatearFechaCorta, plural } from "./texto.js";
 import { mostrarAcceso, mostrarConfiguracion } from "./ui/acceso.js";
 import { DialogoCarrito } from "./ui/carrito.js";
 import { DialogoCategorias } from "./ui/categorias.js";
@@ -297,7 +297,7 @@ function abrirAplicacion(sesionInicial) {
       mostrarEstadoDePrecios();
     } else {
       for (const zona of zonas) zona.inert = true;
-      $("#estado-precios").textContent = "Cargando la lista…";
+      $("#estado-precios").textContent = "Cargando…";
     }
     try {
       const { descartados, cambio } = await nueva.cargar();
@@ -379,26 +379,35 @@ function abrirAplicacion(sesionInicial) {
     boton.disabled = actualizando;
     boton.classList.toggle("actualizando", actualizando);
     $("span", boton).textContent = actualizando ? "Actualizando…" : "Actualizar precios";
+    // Resumido debajo del botón; el texto completo, al pasar el mouse.
     const estado = $("#estado-precios");
+    const poner = (corto, completo = corto) => {
+      estado.textContent = corto;
+      estado.title = completo;
+    };
     const pestania = lista?.datos && pestaniaActual();
     let fallidos = [];
     if (!pestania) {
-      estado.textContent = "";
+      poner("");
     } else if (actualizando) {
-      estado.textContent = "Consultando las tiendas… tarda alrededor de un minuto.";
+      poner("Consultando las tiendas…", "Consultando las tiendas: tarda alrededor de un minuto.");
     } else if (!pestania.tienda) {
-      estado.textContent = `${pestania.nombre} no tiene tienda online: no muestra precios.`;
+      poner("Sin tienda online", `${pestania.nombre} no tiene tienda online: no muestra precios.`);
     } else {
       const resultado = estadoDePrecios(productosDePestania(lista.datos, pestania.id), precios.actual);
       const actualizado = precios.actual.actualizado;
+      const tienda = NOMBRE_TIENDA[pestania.tienda];
       if (!resultado.conLink) {
-        estado.textContent = `Para ver precios, agregá el link de ${NOMBRE_TIENDA[pestania.tienda]} a los productos.`;
+        poner(`Sin links de ${tienda}`, `Para ver precios, agregá el link de ${tienda} a los productos.`);
       } else if (!actualizado) {
-        estado.textContent = "Los precios todavía no se consultaron.";
+        poner("Sin consultar", "Los precios todavía no se consultaron.");
       } else {
         const { conError } = resultado;
-        const errores = conError ? `, ${plural(conError, "no se pudo actualizar", "no se pudieron actualizar")}` : "";
-        estado.textContent = `Precios ${formatearFechaCon(actualizado)}${errores}`;
+        poner(
+          `${formatearFechaCorta(actualizado)}${conError ? ` · ${conError} sin actualizar` : ""}`,
+          `Precios ${formatearFechaCon(actualizado)}` +
+            (conError ? `, ${plural(conError, "no se pudo actualizar", "no se pudieron actualizar")}.` : "."),
+        );
         fallidos = resultado.fallidos;
       }
     }

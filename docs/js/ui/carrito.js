@@ -4,17 +4,18 @@
 
 import { armarCarrito, CANTIDAD_MAXIMA, cantidadValida, limpiarCantidades } from "../carrito.js";
 import { NOMBRE_TIENDA } from "../enlaces.js";
-import { agrupar, detalle } from "../modelo.js";
+import { agrupar, contar, detalle } from "../modelo.js";
 import { nombreCortoDePromo } from "../precios.js";
-import { leerPreferencia, guardarPreferencia } from "../preferencias.js";
+import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { formatearPrecio, formatearPrecioRedondo, plural } from "../texto.js";
-import { $, clonar, prepararDialogo } from "./dom.js";
+import { $, $$, clonar, prepararDialogo } from "./dom.js";
 
 export class DialogoCarrito {
   #dialogo = $("#dialogo-carrito");
   #boton = $("#abrir-carrito");
   #obtener;
   #cantidades;
+  #soloUrgentes = leerPreferencia("carritoSoloUrgentes", false) === true;
 
   /**
    * `obtener()` devuelve { datos, pestania, precios } de lo que se está viendo
@@ -38,6 +39,13 @@ export class DialogoCarrito {
       const item = evento.target.closest(".item-carrito");
       if (item && evento.target.matches("input")) this.#ponerCantidad(item.dataset.id, evento.target.value);
     });
+    for (const boton of $$("[data-cuales]", this.#dialogo)) {
+      boton.addEventListener("click", () => {
+        this.#soloUrgentes = boton.dataset.cuales === "urgentes";
+        guardarPreferencia("carritoSoloUrgentes", this.#soloUrgentes);
+        this.actualizar();
+      });
+    }
     const condicion = $("#carrito-condicion");
     condicion.checked = leerPreferencia("carritoCondicion", false) === true;
     condicion.addEventListener("change", () => {
@@ -77,21 +85,36 @@ export class DialogoCarrito {
     if (JSON.stringify(cantidades) !== JSON.stringify(guardadas)) this.#cantidades.guardar(cantidades);
 
     const productos = agrupar(datos, pestania.id).flatMap((grupo) => grupo.productos);
-    const carrito = armarCarrito(productos, precios, cantidades, { conCondicion: $("#carrito-condicion").checked });
-    const tienda = NOMBRE_TIENDA[pestania.tienda];
+    const carrito = armarCarrito(productos, precios, cantidades, {
+      conCondicion: $("#carrito-condicion").checked,
+      soloUrgentes: this.#soloUrgentes,
+    });
+    const cuales = this.#soloUrgentes ? " (solo urgentes)" : "";
     this.#boton.hidden = false;
     $("#total-carrito").textContent = formatearPrecioRedondo(carrito.total);
     this.#boton.setAttribute(
       "aria-label",
-      `Carrito de ${pestania.nombre}: ${plural(carrito.items.length, "producto")}, ${formatearPrecioRedondo(carrito.total)}`,
+      `Carrito de ${pestania.nombre}${cuales}: ${plural(carrito.items.length, "producto")}, ` +
+        formatearPrecioRedondo(carrito.total),
     );
-    this.#boton.title = `Carrito de ${pestania.nombre}`;
-    if (this.#dialogo.open) this.#dibujar(carrito, pestania, tienda);
+    this.#boton.title = `Carrito de ${pestania.nombre}${cuales}`;
+    if (this.#dialogo.open) this.#dibujar(carrito, pestania, productos);
   }
 
-  #dibujar(carrito, pestania, tienda) {
+  #dibujar(carrito, pestania, productos) {
+    const tienda = NOMBRE_TIENDA[pestania.tienda];
     $("#titulo-carrito").textContent = `Carrito de ${pestania.nombre}`;
-    $("#carrito-vacio").hidden = carrito.items.length > 0;
+    const cuentas = contar(productos);
+    $('[data-cuenta-carrito="todos"]', this.#dialogo).textContent = String(cuentas.faltan);
+    $('[data-cuenta-carrito="urgentes"]', this.#dialogo).textContent = String(cuentas.urgentes);
+    for (const boton of $$("[data-cuales]", this.#dialogo)) {
+      boton.setAttribute("aria-pressed", String((boton.dataset.cuales === "urgentes") === this.#soloUrgentes));
+    }
+    const vacio = $("#carrito-vacio");
+    vacio.hidden = carrito.items.length > 0;
+    vacio.textContent = this.#soloUrgentes
+      ? `No hay productos urgentes en ${pestania.nombre}.`
+      : "Marcá los productos que faltan y acá vas a ver cuánto suman, con las promos de la tienda.";
     $("#pie-carrito").hidden = carrito.items.length === 0;
     // Se recuerda qué tenía el foco para devolvérselo después de redibujar.
     const foco = document.activeElement?.closest?.(".item-carrito");

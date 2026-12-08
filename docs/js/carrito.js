@@ -60,8 +60,9 @@ export function costoEnCarrito(resumen, cantidad, { conCondicion = false } = {})
 
 /**
  * El carrito de una pestaña: los productos marcados de `productos` (en el
- * orden en que se ven), con su cantidad y su costo.
+ * orden en que se ven), o solo los urgentes, con su cantidad y su costo.
  * { items: [{ producto, cantidad, costo }], total, sinPromo, ahorro, sinPrecio }.
+ * `opciones`: { conCondicion, soloUrgentes }.
  */
 export function armarCarrito(productos, precios, cantidades, opciones = {}) {
   const items = [];
@@ -69,7 +70,7 @@ export function armarCarrito(productos, precios, cantidades, opciones = {}) {
   let sinPromo = 0;
   let sinPrecio = 0;
   for (const producto of productos) {
-    if (producto.estado === "no_falta") continue;
+    if (producto.estado === "no_falta" || (opciones.soloUrgentes && producto.estado !== "urgente")) continue;
     const cantidad = cantidadValida(cantidades[producto.id] ?? 1);
     const entrada = producto.link ? precios.links.get(producto.link) ?? null : null;
     const costo = costoEnCarrito(resumir(entrada), cantidad, opciones);

@@ -5,6 +5,7 @@ import {
   compararTextos,
   formatearFecha,
   formatearFechaCon,
+  formatearFechaCorta,
   formatearPrecio,
   formatearTamanio,
   leerCantidad,
@@ -61,4 +62,9 @@ test("fechas relativas", () => {
   assert.match(formatearFechaCon(new Date(2026, 11, 1, 9, 5).toISOString(), ahora), /^de ayer a las 09:05/);
   assert.equal(formatearFechaCon(new Date(2026, 10, 28).toISOString(), ahora), "del 28/11");
   assert.equal(formatearFechaCon("no es fecha", ahora), "");
+  // Resumida, debajo de "Actualizar precios".
+  assert.equal(formatearFechaCorta(new Date(2026, 11, 2, 10, 32).toISOString(), ahora), "Hoy, 10:32");
+  assert.equal(formatearFechaCorta(new Date(2026, 11, 1, 9, 5).toISOString(), ahora), "Ayer, 09:05");
+  assert.equal(formatearFechaCorta(new Date(2026, 10, 28).toISOString(), ahora), "El 28/11");
+  assert.equal(formatearFechaCorta(new Date(2025, 10, 28).toISOString(), ahora), "El 28/11/2025");
 });

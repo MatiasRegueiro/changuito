@@ -235,10 +235,22 @@
             <svg class="icono icono-sol" aria-hidden="true"><use href="#i-sol"/></svg>
             <span class="oculto">Modo oscuro</span>
           </button>
-          <button type="button" class="boton" id="actualizar-precios" aria-describedby="estado-precios">
-            <svg class="icono icono-actualizar" aria-hidden="true"><use href="#i-actualizar"/></svg>
-            <span>Actualizar precios</span>
-          </button>
+          <!-- El botón y, debajo, cuándo se consultaron los precios (resumido). -->
+          <div class="actualizar-caja">
+            <button type="button" class="boton" id="actualizar-precios" aria-describedby="estado-precios">
+              <svg class="icono icono-actualizar" aria-hidden="true"><use href="#i-actualizar"/></svg>
+              <span>Actualizar precios</span>
+            </button>
+            <div class="estado-precios">
+              <p id="estado-precios" role="status"></p>
+              <span class="fallidos" id="fallidos" hidden>
+                <button type="button" class="ver-fallidos" aria-expanded="false" aria-describedby="detalle-fallidos" aria-label="Ver qué productos no se pudieron actualizar">
+                  <svg class="icono" aria-hidden="true"><use href="#i-aviso"/></svg>
+                </button>
+                <span class="detalle-precio detalle-fallidos" id="detalle-fallidos" role="tooltip"></span>
+              </span>
+            </div>
+          </div>
           <button type="button" class="boton boton-carrito" id="abrir-carrito" aria-haspopup="dialog" hidden>
             <svg class="icono" aria-hidden="true"><use href="#i-changuito"/></svg>
             <span id="total-carrito">$ 0</span>
@@ -269,15 +281,6 @@
           <button type="button" class="enlace accion-filtros" id="desmarcar-todo" hidden>Desmarcar todo</button>
           <button type="button" class="enlace accion-filtros" id="desmarcar-urgentes" hidden>Desmarcar urgentes</button>
           <button type="button" class="enlace accion-filtros" id="plegar-todo" hidden>Colapsar todo</button>
-        </div>
-        <div class="estado-precios">
-          <p id="estado-precios" role="status"></p>
-          <span class="fallidos" id="fallidos" hidden>
-            <button type="button" class="ver-fallidos" aria-expanded="false" aria-describedby="detalle-fallidos" aria-label="Ver qué productos no se pudieron actualizar">
-              <svg class="icono" aria-hidden="true"><use href="#i-aviso"/></svg>
-            </button>
-            <span class="detalle-precio detalle-fallidos" id="detalle-fallidos" role="tooltip"></span>
-          </span>
         </div>
         <div class="acciones-lista">
           <button type="button" class="interruptor" id="con-descuento" aria-pressed="false" title="Muestra el precio por unidad con la promo más conveniente (por cantidad, con tarjeta o con el programa de la tienda)">
@@ -454,7 +457,15 @@
           <span class="oculto">Cerrar</span>
         </button>
       </div>
-      <p class="ayuda" id="carrito-vacio" hidden>Marcá los productos que faltan y acá vas a ver cuánto suman, con las promos de la tienda.</p>
+      <div class="filtros filtro-carrito" role="group" aria-label="Qué productos sumar">
+        <button type="button" class="filtro" data-cuales="todos" aria-pressed="true">
+          <span class="filtro-texto">Todos los marcados</span> <span class="cuenta" data-cuenta-carrito="todos">0</span>
+        </button>
+        <button type="button" class="filtro" data-cuales="urgentes" aria-pressed="false">
+          <span class="filtro-texto">Solo urgentes</span> <span class="cuenta" data-cuenta-carrito="urgentes">0</span>
+        </button>
+      </div>
+      <p class="ayuda" id="carrito-vacio" hidden></p>
       <ul class="lista-carrito" id="lista-carrito"></ul>
       <div class="pie-carrito" id="pie-carrito">
         <label class="casilla-opcion">
