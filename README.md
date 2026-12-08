@@ -162,9 +162,17 @@ Tu lista no se pierde: ya está en la versión web.
 - **Marcar lo que falta**: tocá el producto (queda resaltado). El **!** lo
   marca como urgente. Debajo del nombre de cada categoría se lee cuánto falta,
   por ejemplo «Faltan 3, de los cuales 1 es urgente».
-- **Desmarcar todo**: al lado de los filtros (aparece cuando hay algo
-  marcado). Desmarca los productos de la pestaña que estás viendo; pide
-  confirmación y, si te arrepentís, tocá **Deshacer**.
+- **Desmarcar todo / Desmarcar urgentes**: al lado de los filtros (aparecen
+  cuando hay algo marcado o urgente). Desmarcan del todo los productos de la
+  pestaña que estás viendo (o solo los urgentes); piden confirmación y, si te
+  arrepentís, tocá **Deshacer**.
+- **Carrito**: el botón de arriba a la derecha muestra cuánto suman los
+  productos marcados de la pestaña. Al tocarlo, ves cada uno con su cantidad
+  (con − y +), su precio y la promo que se le aplica (3x2, 2do al 50%...); si
+  te falta poco para una promo, te avisa («Llevando 1 más: 3x2»). Las promos
+  con tarjeta o con el programa de la tienda (Tu Farmacity...) se suman solo
+  si marcás la casilla. Las cantidades se recuerdan en esa compu hasta que
+  desmarcás el producto.
 - **Colapsar todo / Expandir todo**: al lado de los filtros; cierra o abre
   todas las categorías de la pestaña.
 - **Mover de categoría o de pestaña**: arrastrá el producto (de la
@@ -252,7 +260,9 @@ pisa nada.
   GitHub podría leer las listas de las demás. Separarlas del todo requeriría
   un repositorio de datos y un token por persona.
 - **Sesión**: mientras la sesión está abierta, el token queda guardado en el
-  navegador de esa compu. En una compu compartida, tocá **Ajustes → Salir**.
+  navegador de esa compu, junto con una copia de la lista y de los precios
+  (para que la página abra al instante) y las cantidades del carrito.
+  **Ajustes → Salir** borra todo eso; en una compu compartida, salí siempre.
 - **Contra código inyectado (XSS)**: la página tiene una política de
   seguridad de contenido estricta (solo ejecuta su propio código y solo se
   conecta con GitHub), nunca inserta HTML (todo se escribe como texto; ESLint

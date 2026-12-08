@@ -14,10 +14,11 @@ import {
   siguienteProducto,
 } from "./modelo.js";
 import { estadoDePrecios } from "./precios.js";
-import { guardarPreferencia } from "./preferencias.js";
+import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
-import { formatearFecha, plural } from "./texto.js";
+import { formatearFechaCon, plural } from "./texto.js";
 import { mostrarAcceso, mostrarConfiguracion } from "./ui/acceso.js";
+import { DialogoCarrito } from "./ui/carrito.js";
 import { DialogoCategorias } from "./ui/categorias.js";
 import { DialogoCuenta } from "./ui/cuenta.js";
 import { $, $$, avisar, confirmar, crear } from "./ui/dom.js";
@@ -83,10 +84,22 @@ function abrirAplicacion(sesionInicial) {
   $("#nombre-usuario").textContent = sesion.nombre;
   $("#abrir-cuenta").setAttribute("aria-label", `Ajustes (${sesion.nombre})`);
   const github = new GitHub(sesion.token);
-  const precios = new Precios({ github, repo: sesion.repoDatos });
+  /** Copia en esta compu de lo último leído de GitHub, para abrir al instante. */
+  const memoria = (clave) => ({
+    leer: () => leerPreferencia(`copia:${clave}`, null),
+    guardar: (valor) => guardarPreferencia(`copia:${clave}`, valor),
+  });
+  const precios = new Precios({ github, repo: sesion.repoDatos, memoria: memoria("precios") });
+  precios.usarCopia();
   const lector = new LectorDePrecios({ github, repo: sesion.repoDatos, precios });
   // Si no se pueden leer los precios, la lista se muestra igual (sin precios).
   const preciosIniciales = precios.cargar().catch(() => false);
+  preciosIniciales.then((cambiaron) => {
+    if (cambiaron && lista?.datos) {
+      vista.redibujar();
+      mostrarEstadoDePrecios();
+    }
+  });
   let lista = null; // La lista que se está viendo (la propia o, para quien administra, otra).
   let idListaVista = sesion.lista;
 
@@ -111,17 +124,8 @@ function abrirAplicacion(sesionInicial) {
     categorias: () => categorias.abrir(pestaniaActual().id),
     editarPestania: (id) => dialogoPestania.abrir(id),
     pestaniaElegida: () => mostrarEstadoDePrecios(),
-    async desmarcarTodo() {
-      const pestania = pestaniaActual();
-      const marcados = productosDePestania(lista.datos, pestania.id).filter((p) => p.estado !== "no_falta");
-      if (!marcados.length) return;
-      const texto = `¿Desmarcar ${plural(marcados.length, "producto marcado", "productos marcados")} en ${pestania.nombre}?`;
-      if (!(await confirmar(texto, "Desmarcar todo"))) return;
-      if (!hacer({ tipo: "estados", cambios: marcados.map(({ id }) => ({ id, estado: "no_falta" })) })) return;
-      avisar(`Se ${marcados.length === 1 ? "desmarcó" : "desmarcaron"} ${plural(marcados.length, "producto")}.`, {
-        accion: () => hacer({ tipo: "estados", cambios: marcados.map(({ id, estado }) => ({ id, estado })) }),
-      });
-    },
+    desmarcarTodo: () => desmarcar(false),
+    desmarcarUrgentes: () => desmarcar(true),
     mover(id, categoria, antesDe = null) {
       const antes = lista.datos.productos.find((p) => p.id === id);
       const siguiente = siguienteProducto(lista.datos, id);
@@ -172,6 +176,23 @@ function abrirAplicacion(sesionInicial) {
     },
   });
 
+  /** Desmarca (del todo) los productos marcados de la pestaña, o solo los urgentes; con Deshacer. */
+  async function desmarcar(soloUrgentes) {
+    const pestania = pestaniaActual();
+    const marcados = productosDePestania(lista.datos, pestania.id).filter((p) =>
+      soloUrgentes ? p.estado === "urgente" : p.estado !== "no_falta");
+    if (!marcados.length) return;
+    const cuales = soloUrgentes
+      ? plural(marcados.length, "producto urgente", "productos urgentes")
+      : plural(marcados.length, "producto marcado", "productos marcados");
+    const boton = soloUrgentes ? "Desmarcar urgentes" : "Desmarcar todo";
+    if (!(await confirmar(`¿Desmarcar ${cuales} en ${pestania.nombre}?`, boton))) return;
+    if (!hacer({ tipo: "estados", cambios: marcados.map(({ id }) => ({ id, estado: "no_falta" })) })) return;
+    avisar(`Se ${marcados.length === 1 ? "desmarcó" : "desmarcaron"} ${plural(marcados.length, "producto")}.`, {
+      accion: () => hacer({ tipo: "estados", cambios: marcados.map(({ id, estado }) => ({ id, estado })) }),
+    });
+  }
+
   const producto = new DialogoProducto({
     lista,
     precios,
@@ -192,6 +213,22 @@ function abrirAplicacion(sesionInicial) {
     },
   });
   const categorias = new DialogoCategorias({ lista });
+  const carrito = new DialogoCarrito({
+    obtener: () => (lista?.datos ? { datos: lista.datos, pestania: pestaniaActual(), precios: precios.actual } : null),
+    // Las cantidades son de cada compu, por lista (no se guardan en la lista).
+    cantidades: {
+      leer() {
+        const todas = leerPreferencia("carrito", {});
+        const deLaLista = todas && typeof todas === "object" ? todas[idListaVista] : null;
+        return deLaLista && typeof deLaLista === "object" ? deLaLista : {};
+      },
+      guardar(valores) {
+        const todas = leerPreferencia("carrito", {});
+        const nuevas = todas && typeof todas === "object" ? todas : {};
+        guardarPreferencia("carrito", { ...nuevas, [idListaVista]: valores });
+      },
+    },
+  });
   const dialogoPestania = new DialogoPestania({ lista, al: { elegir: (id) => vista.elegirPestania(id) } });
   const cuenta = new DialogoCuenta({
     sesion,
@@ -239,23 +276,40 @@ function abrirAplicacion(sesionInicial) {
     }
     idListaVista = idLista;
     $("#ver-lista").value = idLista;
-    const nueva = new Lista({ github, repo: sesion.repoDatos, ruta: rutaDeLista(idLista), usuario: sesion.nombre });
+    const nueva = new Lista({
+      github,
+      repo: sesion.repoDatos,
+      ruta: rutaDeLista(idLista),
+      usuario: sesion.nombre,
+      memoria: memoria(idLista),
+    });
     conectarLista(nueva);
     lista = nueva;
     for (const dialogo of [producto, categorias, dialogoPestania]) dialogo.ponerLista(nueva);
     vista.ponerLista(idLista);
     $("#ver-lista-caja").classList.toggle("ajena", idLista !== sesion.lista);
-    // Mientras carga, no se puede tocar la lista.
+    // Si hay una copia en esta compu, se muestra ya y se puede usar; los cambios
+    // de GitHub se suman cuando llegan. Si no, no se puede tocar hasta que cargue.
     const zonas = [$("#contenido"), $(".fila-pestanias"), $(".barra-lista")];
-    for (const zona of zonas) zona.inert = true;
-    $("#estado-precios").textContent = "Cargando la lista…";
+    const conCopia = nueva.usarCopia();
+    if (conCopia) {
+      vista.mostrar(nueva.datos, precios);
+      mostrarEstadoDePrecios();
+    } else {
+      for (const zona of zonas) zona.inert = true;
+      $("#estado-precios").textContent = "Cargando la lista…";
+    }
     try {
-      const [{ descartados }] = await Promise.all([nueva.cargar(), preciosIniciales]);
+      const { descartados, cambio } = await nueva.cargar();
       if (lista !== nueva) return; // Mientras cargaba, se eligió otra lista.
       if (descartados) avisar(`Se ignoraron ${plural(descartados, "dato dañado", "datos dañados")} de la lista.`);
+      if (!cambio && conCopia) {
+        ocultarBanda("cargar");
+        return;
+      }
     } catch (error) {
       if (lista !== nueva) return;
-      $("#estado-precios").textContent = "";
+      if (!conCopia) $("#estado-precios").textContent = "";
       mostrarErrorDeGitHub(error, "cargar");
       return;
     }
@@ -344,11 +398,12 @@ function abrirAplicacion(sesionInicial) {
       } else {
         const { conError } = resultado;
         const errores = conError ? `, ${plural(conError, "no se pudo actualizar", "no se pudieron actualizar")}` : "";
-        estado.textContent = `Precios ${formatearFecha(actualizado)}${errores}`;
+        estado.textContent = `Precios ${formatearFechaCon(actualizado)}${errores}`;
         fallidos = resultado.fallidos;
       }
     }
     mostrarFallidos(fallidos);
+    carrito.actualizar();
   }
 
   /** Ícono al lado del estado: al pasar el mouse (o tocarlo), cuáles no se pudieron actualizar. */

@@ -20,3 +20,17 @@ export function guardarPreferencia(clave, valor) {
     // Sin almacenamiento disponible: no pasa nada.
   }
 }
+
+/** Borra todas las preferencias cuya clave empieza con `prefijo` (por ejemplo, las copias de las listas). */
+export function borrarPreferencias(prefijo) {
+  try {
+    const claves = [];
+    for (let indice = 0; indice < localStorage.length; indice += 1) {
+      const clave = localStorage.key(indice);
+      if (clave?.startsWith(PREFIJO + prefijo)) claves.push(clave);
+    }
+    for (const clave of claves) localStorage.removeItem(clave);
+  } catch {
+    // Sin almacenamiento disponible: no hay nada que borrar.
+  }
+}

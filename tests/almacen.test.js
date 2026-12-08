@@ -67,7 +67,7 @@ const estadoEnGitHub = (github, id) =>
 test("una lista que todavía no existe empieza vacía y se crea al guardar", async () => {
   const github = new GitHubFalso();
   const lista = nuevaLista(github);
-  assert.deepEqual(await lista.cargar(), { descartados: 0 });
+  assert.deepEqual(await lista.cargar(), { descartados: 0, cambio: true });
   assert.deepEqual(lista.datos.pestanias.map((p) => p.nombre), ["Carrefour", "Farmacity"]);
   assert.equal(await lista.refrescar(), false);
   lista.hacer({ tipo: "categoria", categoria: { id: "c1", nombre: "Remedios", pestania: "t-farmacity" } });
@@ -175,4 +175,35 @@ test("precios: sin archivo todavía, y con ETag", async () => {
   assert.equal(precios.entrada(link).precio, 1250);
   assert.equal(await precios.cargar(), false, "sin cambios");
   assert.equal(precios.entrada(""), null);
+});
+
+test("con una copia en la compu, se muestra al instante y GitHub solo se relee si cambió", async () => {
+  const github = new GitHubFalso();
+  github.poner(RUTA, DATOS);
+  const guardadas = [];
+  const memoria = { valor: null, leer() { return this.valor; }, guardar(v) { this.valor = v; guardadas.push(v); } };
+  // Primera vez: sin copia, se lee y se guarda la copia.
+  const primera = new Lista({ github, repo: "yo/changuito-datos", ruta: RUTA, usuario: "Matías", memoria });
+  assert.equal(primera.usarCopia(), false);
+  assert.deepEqual(await primera.cargar(), { descartados: 0, cambio: true });
+  assert.equal(guardadas.length, 1);
+  // Segunda vez: la copia se ve sin esperar; GitHub dice que no cambió.
+  const segunda = new Lista({ github, repo: "yo/changuito-datos", ruta: RUTA, usuario: "Matías", memoria });
+  assert.equal(segunda.usarCopia(), true);
+  assert.equal(segunda.datos.productos.length, 2);
+  assert.deepEqual(await segunda.cargar(), { descartados: 0, cambio: false });
+  // Si cambió en otra compu, se trae lo nuevo.
+  const otra = structuredClone(DATOS);
+  otra.productos[0].estado = "urgente";
+  github.poner(RUTA, otra);
+  const tercera = new Lista({ github, repo: "yo/changuito-datos", ruta: RUTA, usuario: "Matías", memoria });
+  tercera.usarCopia();
+  assert.equal(tercera.datos.productos[0].estado, "no_falta");
+  assert.deepEqual(await tercera.cargar(), { descartados: 0, cambio: true });
+  assert.equal(tercera.datos.productos[0].estado, "urgente");
+  // Una copia dañada se valida como cualquier dato.
+  memoria.valor = { datos: { productos: "basura" }, sha: 5 };
+  const cuarta = new Lista({ github, repo: "yo/changuito-datos", ruta: RUTA, usuario: "Matías", memoria });
+  assert.equal(cuarta.usarCopia(), true);
+  assert.equal(cuarta.datos.productos.length, 0);
 });

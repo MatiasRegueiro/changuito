@@ -2,7 +2,7 @@
 
 import { listaDe } from "./cifrado.js";
 import { validarRepo } from "./github.js";
-import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
+import { borrarPreferencias, guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
 const RUTA_ACCESO = "docs/acceso.json";
 
@@ -55,6 +55,9 @@ export function guardarSesion(sesion) {
 export function cerrarSesion(aviso = "") {
   guardarPreferencia("sesion", undefined);
   guardarPreferencia("corridas", undefined);
+  // Las copias de las listas y de los precios (para abrir al instante) y el carrito.
+  borrarPreferencias("copia:");
+  guardarPreferencia("carrito", undefined);
   guardarPreferencia("aviso", aviso || undefined);
 }
 

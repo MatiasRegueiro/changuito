@@ -152,3 +152,10 @@ export function estadoDePrecios(productos, precios) {
   }
   return { conLink, conError: fallidos.length, fallidos };
 }
+
+/** "3x2", "2do al 50%", "15% con tarjeta", "40% Tu Farmacity". */
+export function nombreCortoDePromo(promo) {
+  if (!promo.condicion) return promo.etiqueta;
+  const condicion = promo.condicion.replace(/^pagando /, "").replace(/^con (?=[A-ZÁÉÍÓÚ])/u, "");
+  return `${promo.etiqueta.replace(/ off$/, "")} ${condicion}`;
+}

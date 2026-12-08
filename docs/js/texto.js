@@ -121,6 +121,12 @@ export function formatearFecha(iso, ahora = new Date()) {
   return `el ${DIA_MES_ANIO.format(fecha)}`;
 }
 
+/** Para "Precios …": "de hoy a las 10:32", "de ayer a las 9:05", "del 28/11". */
+export function formatearFechaCon(iso, ahora = new Date()) {
+  const texto = formatearFecha(iso, ahora);
+  return texto.startsWith("el ") ? `del ${texto.slice(3)}` : texto && `de ${texto}`;
+}
+
 function inicioDelDia(fecha) {
   return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()).getTime();
 }

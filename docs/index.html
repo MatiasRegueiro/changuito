@@ -15,6 +15,26 @@
   <link rel="stylesheet" href="css/estilos.css">
   <script src="js/inicio.js"></script>
   <script type="module" src="js/app.js"></script>
+  <!-- Todos los módulos a la vez, sin esperar a descubrirlos de a uno. -->
+  <link rel="modulepreload" href="js/almacen.js">
+  <link rel="modulepreload" href="js/carrito.js">
+  <link rel="modulepreload" href="js/cifrado.js">
+  <link rel="modulepreload" href="js/corridas.js">
+  <link rel="modulepreload" href="js/enlaces.js">
+  <link rel="modulepreload" href="js/github.js">
+  <link rel="modulepreload" href="js/modelo.js">
+  <link rel="modulepreload" href="js/precios.js">
+  <link rel="modulepreload" href="js/preferencias.js">
+  <link rel="modulepreload" href="js/sesion.js">
+  <link rel="modulepreload" href="js/texto.js">
+  <link rel="modulepreload" href="js/ui/acceso.js">
+  <link rel="modulepreload" href="js/ui/carrito.js">
+  <link rel="modulepreload" href="js/ui/categorias.js">
+  <link rel="modulepreload" href="js/ui/cuenta.js">
+  <link rel="modulepreload" href="js/ui/dom.js">
+  <link rel="modulepreload" href="js/ui/lista.js">
+  <link rel="modulepreload" href="js/ui/pestanias.js">
+  <link rel="modulepreload" href="js/ui/producto.js">
 </head>
 <body>
   <svg class="oculto" aria-hidden="true" focusable="false">
@@ -219,6 +239,10 @@
             <svg class="icono icono-actualizar" aria-hidden="true"><use href="#i-actualizar"/></svg>
             <span>Actualizar precios</span>
           </button>
+          <button type="button" class="boton boton-carrito" id="abrir-carrito" aria-haspopup="dialog" hidden>
+            <svg class="icono" aria-hidden="true"><use href="#i-changuito"/></svg>
+            <span id="total-carrito">$ 0</span>
+          </button>
         </nav>
       </div>
       <div class="fila-pestanias">
@@ -243,6 +267,7 @@
             <span class="filtro-texto">Urgentes</span> <span class="cuenta" data-cuenta="urgentes">0</span>
           </button>
           <button type="button" class="enlace accion-filtros" id="desmarcar-todo" hidden>Desmarcar todo</button>
+          <button type="button" class="enlace accion-filtros" id="desmarcar-urgentes" hidden>Desmarcar urgentes</button>
           <button type="button" class="enlace accion-filtros" id="plegar-todo" hidden>Colapsar todo</button>
         </div>
         <div class="estado-precios">
@@ -418,6 +443,53 @@
       </div>
     </form>
   </dialog>
+
+  <!-- Carrito: lo que suman los productos marcados de la pestaña -->
+  <dialog id="dialogo-carrito" class="dialogo dialogo-carrito" aria-labelledby="titulo-carrito">
+    <div class="formulario">
+      <div class="dialogo-encabezado">
+        <h2 id="titulo-carrito">Carrito</h2>
+        <button type="button" class="boton-icono" data-cerrar>
+          <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
+          <span class="oculto">Cerrar</span>
+        </button>
+      </div>
+      <p class="ayuda" id="carrito-vacio" hidden>Marcá los productos que faltan y acá vas a ver cuánto suman, con las promos de la tienda.</p>
+      <ul class="lista-carrito" id="lista-carrito"></ul>
+      <div class="pie-carrito" id="pie-carrito">
+        <label class="casilla-opcion">
+          <input type="checkbox" id="carrito-condicion" aria-describedby="carrito-condicion-ayuda">
+          Sumar promos con tarjeta o con el programa de la tienda
+        </label>
+        <p class="ayuda" id="carrito-condicion-ayuda">Por ejemplo, «15% pagando con tarjeta» o «40% con Tu Farmacity»: solo si pagás así o tenés el programa. Las promos por cantidad (3x2, 2do al 50%...) se suman siempre.</p>
+        <dl class="totales-carrito">
+          <div><dt>Sin promos</dt><dd id="carrito-sin-promo"></dd></div>
+          <div><dt>Ahorro con promos</dt><dd id="carrito-ahorro"></dd></div>
+          <div class="total-final"><dt>Total</dt><dd id="carrito-total"></dd></div>
+        </dl>
+        <p class="ayuda" id="carrito-sin-precio" hidden></p>
+      </div>
+    </div>
+  </dialog>
+
+  <template id="plantilla-item-carrito">
+    <li class="item-carrito">
+      <div class="item-nombre">
+        <span class="principal"></span>
+        <span class="detalle"></span>
+      </div>
+      <div class="cantidad">
+        <button type="button" class="boton-icono menos" data-paso="-1"><span aria-hidden="true">−</span><span class="oculto"></span></button>
+        <input type="number" min="1" max="99" step="1" inputmode="numeric">
+        <button type="button" class="boton-icono mas" data-paso="1"><span aria-hidden="true">+</span><span class="oculto"></span></button>
+      </div>
+      <div class="item-precio">
+        <span class="unitario"></span>
+        <span class="item-promo"></span>
+      </div>
+      <span class="item-subtotal"></span>
+    </li>
+  </template>
 
   <!-- Categorías -->
   <dialog id="dialogo-categorias" class="dialogo" aria-labelledby="titulo-categorias">

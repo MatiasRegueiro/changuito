@@ -7,6 +7,9 @@
 // archivo se crea al guardar el primer cambio.
 //
 // `Precios` lee precios.json, que solo escribe el lector de precios.
+//
+// Las dos pueden guardar en la compu (`memoria`) la última versión leída, para
+// mostrarla al instante al abrir la página mientras se consulta GitHub.
 
 import { ErrorDeConflicto, NoEncontrado } from "./github.js";
 import { aplicarOperacion, aplicarOperaciones, datosVacios, validarDatos } from "./modelo.js";
@@ -26,15 +29,18 @@ export class Lista extends EventTarget {
   #shasVistos = new Set(); // Versiones ya conocidas: una lectura con una de estas está atrasada.
   #guardando = null;
   #temporizador = 0;
+  #memoria;
   error = null;
   datos = null;
 
-  constructor({ github, repo, ruta, usuario }) {
+  /** `memoria` (opcional): { leer(), guardar(valor) } para la copia en esta compu. */
+  constructor({ github, repo, ruta, usuario, memoria = null }) {
     super();
     this.#github = github;
     this.#repo = repo;
     this.#ruta = ruta;
     this.#usuario = usuario;
+    this.#memoria = memoria;
   }
 
   async #leer(etag = null) {
@@ -50,12 +56,34 @@ export class Lista extends EventTarget {
     return this.#pendientes.length > 0 || this.#guardando !== null;
   }
 
+  /** Muestra la última copia guardada en esta compu, si hay. Devuelve true si había. */
+  usarCopia() {
+    const copia = this.#memoria?.leer();
+    if (!copia || typeof copia !== "object" || !copia.datos) return false;
+    const texto = (valor) => (typeof valor === "string" ? valor : null);
+    this.#ponerServidor(validarDatos(copia.datos).datos, texto(copia.sha), texto(copia.etag), false);
+    this.#recalcular();
+    return true;
+  }
+
+  /**
+   * Lee la lista de GitHub (si había una copia, solo si cambió). Devuelve
+   * { descartados, cambio }: cuántos datos dañados se ignoraron y si cambió
+   * respecto de lo que se estaba mostrando.
+   */
   async cargar() {
-    const leido = await this.#leer();
+    const leido = await this.#leer(this.#servidor?.etag ?? null);
+    if (leido.sinCambios) return { descartados: 0, cambio: false };
+    if (this.#servidor && leido.sha && leido.sha === this.#servidor.sha) {
+      this.#servidor.etag = leido.etag;
+      return { descartados: 0, cambio: false };
+    }
+    // Mientras se leía, se guardó una versión más nueva: lo leído está atrasado.
+    if (this.#servidor && leido.sha && this.#shasVistos.has(leido.sha)) return { descartados: 0, cambio: false };
     const { datos, descartados } = validarDatos(leido.contenido);
     this.#ponerServidor(datos, leido.sha, leido.etag);
     this.#recalcular();
-    return { descartados };
+    return { descartados, cambio: true };
   }
 
   /**
@@ -138,9 +166,10 @@ export class Lista extends EventTarget {
     this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha, leido.etag);
   }
 
-  #ponerServidor(datos, sha, etag) {
+  #ponerServidor(datos, sha, etag, recordar = true) {
     this.#servidor = { datos, sha, etag };
     if (sha) this.#shasVistos.add(sha);
+    if (recordar) this.#memoria?.guardar({ datos, sha, etag });
   }
 
   /** Trae los cambios hechos desde la otra compu. Devuelve true si hubo cambios. */
@@ -184,12 +213,23 @@ export class Lista extends EventTarget {
 export class Precios {
   #github;
   #repo;
+  #memoria;
   #etag = null;
   actual = validarPrecios({});
 
-  constructor({ github, repo }) {
+  constructor({ github, repo, memoria = null }) {
     this.#github = github;
     this.#repo = repo;
+    this.#memoria = memoria;
+  }
+
+  /** Usa la última copia guardada en esta compu, si hay. Devuelve true si había. */
+  usarCopia() {
+    const copia = this.#memoria?.leer();
+    if (!copia || typeof copia !== "object" || !copia.contenido) return false;
+    this.actual = validarPrecios(copia.contenido);
+    this.#etag = typeof copia.etag === "string" ? copia.etag : null;
+    return true;
   }
 
   /** Relee precios.json. Devuelve true si cambió. */
@@ -204,6 +244,7 @@ export class Precios {
     if (leido.sinCambios) return false;
     this.#etag = leido.etag;
     this.actual = validarPrecios(leido.contenido);
+    this.#memoria?.guardar({ etag: leido.etag, contenido: leido.contenido });
     return true;
   }
 

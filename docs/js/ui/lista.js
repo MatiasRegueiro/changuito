@@ -13,7 +13,7 @@ import {
   productosDePestania,
   textoDeBusqueda,
 } from "../modelo.js";
-import { masBarata, resumir } from "../precios.js";
+import { masBarata, nombreCortoDePromo, resumir } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { formatearFecha, formatearPrecio, formatearPrecioRedondo, plural, sinTildes } from "../texto.js";
 import { $, $$, clonar, crear } from "./dom.js";
@@ -48,7 +48,7 @@ export class VistaLista {
    * `al` tiene las acciones: cambiarEstado(id, estado), editar(id),
    * agregar({ categoria, nombre }), mover(id, categoria, antesDe),
    * moverCategoria(id, pestania, antesDe),
-   * moverAPestania(id, pestania), categorias(), desmarcarTodo(),
+   * moverAPestania(id, pestania), categorias(), desmarcarTodo(), desmarcarUrgentes(),
    * editarPestania(id o null para una nueva) y pestaniaElegida().
    */
   constructor(al) {
@@ -285,6 +285,7 @@ export class VistaLista {
       $(`[data-cuenta="${clave}"]`).textContent = String(valor);
     }
     $("#desmarcar-todo").hidden = cuentas.faltan === 0;
+    $("#desmarcar-urgentes").hidden = cuentas.urgentes === 0;
     for (const seccion of $$(".categoria", this.#hoja)) {
       const faltan = $$('.producto:not([data-estado="no_falta"])', seccion).length;
       const urgentes = $$('.producto[data-estado="urgente"]', seccion).length;
@@ -431,6 +432,7 @@ export class VistaLista {
     });
     $('[data-accion="categorias"]').addEventListener("click", () => this.#al.categorias());
     $("#desmarcar-todo").addEventListener("click", () => this.#al.desmarcarTodo());
+    $("#desmarcar-urgentes").addEventListener("click", () => this.#al.desmarcarUrgentes());
     $("#plegar-todo").addEventListener("click", () => this.#alternarTodas());
 
     // Arrastrar productos y categorías.
@@ -850,12 +852,6 @@ function pintarPrecio(celda, { link, resumen, tienda, masBarata: esMasBarata, ot
   celda.append(detalleDePrecio);
 }
 
-/** "3x2", "2do al 50%", "15% con tarjeta", "40% Tu Farmacity". */
-function nombreCortoDePromo(promo) {
-  if (!promo.condicion) return promo.etiqueta;
-  const condicion = promo.condicion.replace(/^pagando /, "").replace(/^con (?=[A-ZÁÉÍÓÚ])/u, "");
-  return `${promo.etiqueta.replace(/ off$/, "")} ${condicion}`;
-}
 
 function icono(simbolo) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
