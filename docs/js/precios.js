@@ -39,7 +39,23 @@ function entradaValida(entrada, tienda) {
     consultado: fecha(entrada.consultado),
     ultimoOk: fecha(entrada.ultimo_ok),
     error: entrada.error ? texto(entrada.error) || "Error desconocido." : "",
+    // Solo Carrefour: el mismo producto en Día (por código de barras). null: no
+    // se buscó; "": Día no lo tiene.
+    equivalenteDia: typeof entrada.equivalente_dia !== "string"
+      ? null
+      : esEnlaceNormalizado(entrada.equivalente_dia, "dia") ? entrada.equivalente_dia : "",
   };
+}
+
+/**
+ * Los productos de Carrefour sin link de Día cuyo equivalente en Día ya se
+ * encontró: [{ id, dia }]. `productos` son los de pestañas que comparan con Día.
+ */
+export function linksDeDiaEncontrados(productos, precios) {
+  return productos
+    .filter((producto) => producto.link && !producto.dia)
+    .map((producto) => ({ id: producto.id, dia: precios.links.get(producto.link)?.equivalenteDia }))
+    .filter(({ dia }) => dia);
 }
 
 function promoValida(promo) {

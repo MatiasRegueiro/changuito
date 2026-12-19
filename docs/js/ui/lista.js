@@ -17,12 +17,15 @@ import { masBarata, nombreCortoDePromo, resumir } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { formatearFecha, formatearPrecio, formatearPrecioRedondo, plural, sinTildes } from "../texto.js";
 import { $, $$, clonar, crear } from "./dom.js";
+import { prepararMenu } from "./menu.js";
 
 const FILTROS = ["todo", "faltan", "urgentes"];
 const TIPO_ARRASTRE = "application/x-changuito";
 // Al arrastrar cerca del borde de la pantalla, la lista se desliza sola.
 const BORDE_DESLIZAR = 90; // px desde el borde (o desde el encabezado fijo)
 const VELOCIDAD_MAXIMA = 26; // px por cuadro
+const ESPERA_TOQUE = 400; // ms manteniendo apretado para empezar a arrastrar con el dedo
+const TOLERANCIA_TOQUE = 10; // px que se puede mover el dedo mientras espera
 
 export class VistaLista {
   #al;
@@ -42,13 +45,15 @@ export class VistaLista {
   #ultimoMovimiento = 0;
   #cuadro = 0;
   #comparar;
+  #cuentas = null;
+  #toque = null; // Arrastre con el dedo en curso.
   #descuentos;
 
   /**
    * `al` tiene las acciones: cambiarEstado(id, estado), editar(id),
    * agregar({ categoria, nombre }), mover(id, categoria, antesDe),
    * moverCategoria(id, pestania, antesDe),
-   * moverAPestania(id, pestania), categorias(), desmarcarTodo(), desmarcarUrgentes(),
+   * moverAPestania(id, pestania), categorias(), desmarcarTodo(), desmarcarUrgentes(), buscarEnDia(),
    * editarPestania(id o null para una nueva) y pestaniaElegida().
    */
   constructor(al) {
@@ -60,12 +65,22 @@ export class VistaLista {
     this.#comparar = leerPreferencia("comparar", false) === true;
     this.#descuentos = leerPreferencia("descuentos", false) === true;
     this.#conectar();
-    // Lo que se desliza hasta quedar a la vista (al señalar un producto o al
-    // pasar con Tab) no tiene que quedar tapado por el encabezado fijo.
+    // Lo fijo arriba: en la compu, el encabezado y la barra de la lista; en el
+    // celular, solo la barra. Lo que se desliza hasta quedar a la vista (al
+    // señalar un producto o al pasar con Tab) no tiene que quedar tapado.
     const encabezado = $(".encabezado");
-    new ResizeObserver(() => {
-      document.documentElement.style.setProperty("--alto-encabezado", `${encabezado.offsetHeight}px`);
-    }).observe(encabezado);
+    const barra = $(".encabezado-lista");
+    const medir = () => {
+      const fijo = getComputedStyle(encabezado).position === "sticky";
+      const raiz = document.documentElement.style;
+      raiz.setProperty("--alto-encabezado", `${fijo ? encabezado.offsetHeight : 0}px`);
+      raiz.setProperty("--alto-fijo", `${(fijo ? encabezado.offsetHeight : 0) + barra.offsetHeight}px`);
+    };
+    const observador = new ResizeObserver(medir);
+    observador.observe(encabezado);
+    observador.observe(barra);
+    // Al pasar a pantalla chica, el encabezado deja de estar fijo (igual que en estilos.css).
+    matchMedia("(max-width: 40rem)").addEventListener("change", medir);
   }
 
   /** La pestaña que se está viendo. */
@@ -95,7 +110,6 @@ export class VistaLista {
     else this.#dibujar();
     this.#recontar();
     this.#aplicarFiltros();
-    this.#actualizarPlegar();
   }
 
   /** Vuelve a dibujar todo (por ejemplo, cuando llegan precios nuevos). */
@@ -217,10 +231,7 @@ export class VistaLista {
       $("span", agregar).textContent = `Agregar a ${categoria.nombre}`;
       const detalles = $("details", seccion);
       detalles.open = !this.#cerradas.has(categoria.id);
-      detalles.addEventListener("toggle", () => {
-        this.#recordarApertura(categoria.id, detalles.open);
-        this.#actualizarPlegar();
-      });
+      detalles.addEventListener("toggle", () => this.#recordarApertura(categoria.id, detalles.open));
       fragmento.append(seccion);
     }
     this.#hoja.replaceChildren(fragmento);
@@ -284,8 +295,7 @@ export class VistaLista {
     for (const [clave, valor] of Object.entries(cuentas)) {
       $(`[data-cuenta="${clave}"]`).textContent = String(valor);
     }
-    $("#desmarcar-todo").hidden = cuentas.faltan === 0;
-    $("#desmarcar-urgentes").hidden = cuentas.urgentes === 0;
+    this.#cuentas = cuentas;
     for (const seccion of $$(".categoria", this.#hoja)) {
       const faltan = $$('.producto:not([data-estado="no_falta"])', seccion).length;
       const urgentes = $$('.producto[data-estado="urgente"]', seccion).length;
@@ -295,13 +305,40 @@ export class VistaLista {
     }
   }
 
-  // --- Colapsar o expandir todas las categorías ---------------------------------------
+  // --- Menú "Más acciones" de la pestaña ---------------------------------------------
 
-  #actualizarPlegar() {
+  /** Muestra solo las opciones que sirven ahora, con sus textos al día. */
+  #prepararMenu() {
+    const opcion = (nombre) => $(`[data-menu="${nombre}"]`);
+    const pestania = this.pestaniaActual;
+    const { faltan = 0, urgentes = 0 } = this.#cuentas ?? {};
     const detalles = $$(".categoria details", this.#hoja);
-    const boton = $("#plegar-todo");
-    boton.hidden = detalles.length === 0;
-    boton.textContent = detalles.some((d) => d.open) ? "Colapsar todo" : "Expandir todo";
+    opcion("desmarcar-todo").hidden = faltan === 0;
+    opcion("desmarcar-urgentes").hidden = urgentes === 0;
+    opcion("plegar").hidden = detalles.length === 0;
+    opcion("plegar").textContent = detalles.some((d) => d.open) ? "Colapsar todo" : "Expandir todo";
+    opcion("categorias").textContent = `Categorías de ${pestania?.nombre ?? "la pestaña"}`;
+    opcion("buscar-dia").hidden = !comparaConDia(pestania);
+    opcion("descuentos").hidden = !pestania?.tienda;
+    opcion("descuentos").setAttribute("aria-checked", String(this.#descuentos));
+    opcion("comparar").hidden = !comparaConDia(pestania);
+    opcion("comparar").setAttribute("aria-checked", String(this.#comparar));
+    opcion("editar-pestania").textContent = `Renombrar o eliminar «${pestania?.nombre ?? "la pestaña"}»`;
+  }
+
+  #elegirDelMenu(opcion) {
+    const acciones = {
+      "desmarcar-todo": () => this.#al.desmarcarTodo(),
+      "desmarcar-urgentes": () => this.#al.desmarcarUrgentes(),
+      plegar: () => this.#alternarTodas(),
+      categorias: () => this.#al.categorias(),
+      "buscar-dia": () => this.#al.buscarEnDia(),
+      descuentos: () => this.#ponerDescuentos(!this.#descuentos),
+      comparar: () => this.#ponerComparar(!this.#comparar),
+      "editar-pestania": () => this.#al.editarPestania(this.#pestania),
+      "agregar-pestania": () => this.#al.editarPestania(null),
+    };
+    acciones[opcion.dataset.menu]?.();
   }
 
   #alternarTodas() {
@@ -314,7 +351,6 @@ export class VistaLista {
       else this.#cerradas.add(id);
     }
     guardarPreferencia("cerradas", [...this.#cerradas]);
-    this.#actualizarPlegar();
   }
 
   // --- Filtros y búsqueda -------------------------------------------------------------
@@ -431,9 +467,10 @@ export class VistaLista {
       this.#al.agregar({ nombre: this.#buscador.value.trim() });
     });
     $('[data-accion="categorias"]').addEventListener("click", () => this.#al.categorias());
-    $("#desmarcar-todo").addEventListener("click", () => this.#al.desmarcarTodo());
-    $("#desmarcar-urgentes").addEventListener("click", () => this.#al.desmarcarUrgentes());
-    $("#plegar-todo").addEventListener("click", () => this.#alternarTodas());
+    prepararMenu($("#abrir-acciones"), $("#menu-acciones"), {
+      alAbrir: () => this.#prepararMenu(),
+      alElegir: (opcion) => this.#elegirDelMenu(opcion),
+    });
 
     // Arrastrar productos y categorías.
     this.#hoja.addEventListener("dragstart", (evento) => this.#alEmpezarArrastre(evento));
@@ -442,7 +479,10 @@ export class VistaLista {
     this.#hoja.addEventListener("dragleave", (evento) => {
       if (!this.#hoja.contains(evento.relatedTarget)) this.#limpiarMarcas();
     });
-    this.#hoja.addEventListener("drop", (evento) => this.#alSoltar(evento));
+    this.#hoja.addEventListener("drop", (evento) => {
+      if (this.#soltar(evento.target, evento.clientY)) evento.preventDefault();
+    });
+    this.#conectarToques();
   }
 
   #conectarPestanias() {
@@ -471,27 +511,18 @@ export class VistaLista {
 
     // Soltar un producto o una categoría sobre otra pestaña lo pasa a esa pestaña.
     this.#pestanias.addEventListener("dragover", (evento) => {
-      const boton = evento.target.closest?.(".pestania");
-      if (!boton || !this.#arrastrado || boton.dataset.pestania === this.#pestania) return;
+      const boton = this.#pestaniaDestino(evento.target);
+      if (!boton) return;
       evento.preventDefault();
       evento.dataTransfer.dropEffect = "move";
-      if (!boton.classList.contains("destino")) {
-        this.#limpiarMarcas();
-        boton.classList.add("destino");
-      }
+      this.#marcar(boton, "destino");
     });
     this.#pestanias.addEventListener("dragleave", (evento) => {
       const boton = evento.target.closest?.(".pestania");
       if (boton && !boton.contains(evento.relatedTarget)) boton.classList.remove("destino");
     });
     this.#pestanias.addEventListener("drop", (evento) => {
-      const boton = evento.target.closest?.(".pestania");
-      const arrastrado = this.#arrastrado;
-      this.#alTerminarArrastre();
-      if (!boton || !arrastrado || boton.dataset.pestania === this.#pestania) return;
-      evento.preventDefault();
-      if (arrastrado.tipo === "categoria") this.#al.moverCategoria(arrastrado.id, boton.dataset.pestania, null);
-      else this.#al.moverAPestania(arrastrado.id, boton.dataset.pestania);
+      if (this.#soltar(evento.target, evento.clientY)) evento.preventDefault();
     });
   }
 
@@ -573,21 +604,41 @@ export class VistaLista {
     return !ordenAlfabetico(this.#datos);
   }
 
-  #alEmpezarArrastre(evento) {
-    const titulo = evento.target.closest?.(".titulo-categoria");
-    const fila = titulo ? null : evento.target.closest?.(".producto");
-    const elemento = titulo?.closest(".categoria") ?? fila;
-    if (!elemento) return;
-    const tipo = titulo ? "categoria" : "producto";
-    const id = titulo ? elemento.dataset.categoria : elemento.dataset.id;
-    this.#arrastrado = { tipo, id };
+  /** El producto o la categoría (de su título) que se puede arrastrar desde `objetivo`. */
+  #arrastrableEn(objetivo) {
+    const titulo = objetivo?.closest?.(".titulo-categoria");
+    if (titulo) {
+      const seccion = titulo.closest(".categoria");
+      return { tipo: "categoria", id: seccion.dataset.categoria, elemento: seccion, texto: $("h2", seccion).textContent };
+    }
+    const fila = objetivo?.closest?.(".producto");
+    if (!fila) return null;
+    const { id } = fila.dataset;
+    const origen = fila.closest(".categoria")?.dataset.categoria;
+    return { tipo: "producto", id, origen, elemento: fila, texto: $(".principal", fila).textContent };
+  }
+
+  /** Empieza un arrastre (con el mouse o con el dedo). */
+  #empezar({ tipo, id, origen, elemento }) {
+    this.#arrastrado = { tipo, id, origen };
     this.#punteroY = null;
-    document.addEventListener("dragover", this.#seguirPuntero);
     this.#cuadro = requestAnimationFrame(this.#deslizar);
-    evento.dataTransfer.effectAllowed = "move";
-    evento.dataTransfer.setData(TIPO_ARRASTRE, `${tipo}:${id}`);
-    evento.dataTransfer.setData("text/plain", $(titulo ? "h2" : ".principal", elemento).textContent);
     requestAnimationFrame(() => elemento.classList.add("arrastrando"));
+  }
+
+  #alEmpezarArrastre(evento) {
+    // Con el dedo arrastra Changuito (ver más abajo), no el navegador.
+    if (this.#toque) {
+      evento.preventDefault();
+      return;
+    }
+    const arrastrable = this.#arrastrableEn(evento.target);
+    if (!arrastrable) return;
+    this.#empezar(arrastrable);
+    document.addEventListener("dragover", this.#seguirPuntero);
+    evento.dataTransfer.effectAllowed = "move";
+    evento.dataTransfer.setData(TIPO_ARRASTRE, `${arrastrable.tipo}:${arrastrable.id}`);
+    evento.dataTransfer.setData("text/plain", arrastrable.texto);
   }
 
   #alTerminarArrastre() {
@@ -604,6 +655,12 @@ export class VistaLista {
     }
   }
 
+  #marcar(elemento, clase) {
+    if (elemento.classList.contains(clase)) return;
+    this.#limpiarMarcas();
+    elemento.classList.add(clase);
+  }
+
   // Se escucha en todo el documento: el puntero puede estar sobre el encabezado.
   #seguirPuntero = (evento) => {
     if (evento.clientY > 0) this.#punteroY = evento.clientY;
@@ -612,15 +669,17 @@ export class VistaLista {
 
   /**
    * Mientras se arrastra, desliza la página si el puntero está cerca de un
-   * borde: abajo, o justo debajo del encabezado (sobre el encabezado no, para
+   * borde: abajo, o justo debajo de la barra fija (sobre la barra no, para
    * poder soltar en una pestaña).
    */
   #deslizar = () => {
     if (!this.#arrastrado) return;
     const y = this.#punteroY;
-    // Sin noticias del puntero (salió de la ventana): no se desliza.
-    if (y !== null && performance.now() - this.#ultimoMovimiento < 400) {
-      const arriba = $(".encabezado").getBoundingClientRect().bottom;
+    const conElDedo = Boolean(this.#toque?.arrastrando);
+    // Con el mouse, sin noticias del puntero (salió de la ventana) no se desliza.
+    // El dedo, en cambio, puede quedarse quieto cerca del borde.
+    if (y !== null && (conElDedo || performance.now() - this.#ultimoMovimiento < 400)) {
+      const arriba = $(".encabezado-lista").getBoundingClientRect().bottom;
       const abajo = window.innerHeight;
       let paso = 0;
       if (y >= arriba && y < arriba + BORDE_DESLIZAR) paso = -(arriba + BORDE_DESLIZAR - y);
@@ -628,22 +687,31 @@ export class VistaLista {
       if (paso) {
         const fuerza = Math.min(Math.abs(paso) / BORDE_DESLIZAR, 1);
         window.scrollBy(0, Math.sign(paso) * Math.max(3, fuerza * VELOCIDAD_MAXIMA));
+        // La lista se movió debajo del dedo: se marca dónde caería ahora.
+        if (conElDedo) this.#seguirArrastre(document.elementFromPoint(this.#toque.x, y), y);
       }
     }
     this.#cuadro = requestAnimationFrame(this.#deslizar);
   };
 
+  /** La pestaña (otra que la actual) sobre la que está `objetivo`, o null. */
+  #pestaniaDestino(objetivo) {
+    const boton = objetivo?.closest?.(".pestania");
+    return boton && this.#arrastrado && boton.dataset.pestania !== this.#pestania ? boton : null;
+  }
+
   /**
-   * Adónde iría lo arrastrado si se suelta acá: { categoria, antesDe, marca,
-   * clase } o null. `marca` es el elemento que se resalta (con `clase`).
+   * Adónde iría lo arrastrado si se suelta sobre `objetivo` a la altura `y`:
+   * { categoria, antesDe, marca, clase } o null. `marca` es el elemento que se
+   * resalta (con `clase`).
    */
-  #destinoEn(evento) {
-    const seccion = evento.target.closest?.(".categoria");
+  #destinoEn(objetivo, y) {
+    const seccion = objetivo?.closest?.(".categoria");
     if (!seccion || !this.#arrastrado) return null;
     const { tipo, id } = this.#arrastrado;
     const abajo = (elemento) => {
       const caja = elemento.getBoundingClientRect();
-      return evento.clientY > caja.top + caja.height / 2;
+      return y > caja.top + caja.height / 2;
     };
     if (tipo === "categoria") {
       if (!this.#libre || seccion.dataset.categoria === id) return null;
@@ -657,8 +725,12 @@ export class VistaLista {
       };
     }
     const categoria = seccion.dataset.categoria;
-    if (!this.#libre) return { categoria, antesDe: null, marca: seccion, clase: "destino" };
-    const fila = evento.target.closest(".producto");
+    if (!this.#libre) {
+      // En orden alfabético solo importa la categoría (la suya no es un destino).
+      if (categoria === this.#arrastrado.origen) return null;
+      return { categoria, antesDe: null, marca: seccion, clase: "destino" };
+    }
+    const fila = objetivo.closest(".producto");
     if (fila?.dataset.id === id) return null; // Sobre sí mismo: no se mueve.
     if (fila) {
       const despues = abajo(fila);
@@ -672,7 +744,7 @@ export class VistaLista {
     }
     // Sobre el título: al principio de la categoría; en otro lugar, al final.
     const primera = seccion.querySelector(".producto:not([hidden])");
-    const alPrincipio = evento.target.closest(".titulo-categoria") && primera?.dataset.id !== id;
+    const alPrincipio = objetivo.closest(".titulo-categoria") && primera?.dataset.id !== id;
     return {
       categoria,
       antesDe: alPrincipio ? primera?.dataset.id ?? null : null,
@@ -681,28 +753,130 @@ export class VistaLista {
     };
   }
 
-  #alArrastrarEncima(evento) {
-    const destino = this.#destinoEn(evento);
-    if (!destino) return;
-    evento.preventDefault();
-    evento.dataTransfer.dropEffect = "move";
-    if (!destino.marca.classList.contains(destino.clase)) {
-      this.#limpiarMarcas();
-      destino.marca.classList.add(destino.clase);
+  /** Marca dónde caería lo arrastrado; devuelve true si ahí se puede soltar. */
+  #seguirArrastre(objetivo, y) {
+    const boton = this.#pestaniaDestino(objetivo);
+    if (boton) {
+      this.#marcar(boton, "destino");
+      return true;
     }
+    const destino = this.#destinoEn(objetivo, y);
+    if (destino) this.#marcar(destino.marca, destino.clase);
+    else this.#limpiarMarcas();
+    return Boolean(destino);
   }
 
-  #alSoltar(evento) {
-    const destino = this.#destinoEn(evento);
+  /** Suelta lo arrastrado sobre `objetivo`. Devuelve true si se movió algo. */
+  #soltar(objetivo, y) {
+    const boton = this.#pestaniaDestino(objetivo);
+    const destino = boton ? null : this.#destinoEn(objetivo, y);
     const arrastrado = this.#arrastrado;
     this.#alTerminarArrastre();
-    if (!destino || !arrastrado) return;
-    evento.preventDefault();
-    if (arrastrado.tipo === "categoria") {
+    if (!arrastrado || (!boton && !destino)) return false;
+    if (boton) {
+      const pestania = boton.dataset.pestania;
+      if (arrastrado.tipo === "categoria") this.#al.moverCategoria(arrastrado.id, pestania, null);
+      else this.#al.moverAPestania(arrastrado.id, pestania);
+    } else if (arrastrado.tipo === "categoria") {
       this.#al.moverCategoria(arrastrado.id, this.#pestania, destino.antesDe);
     } else {
       this.#al.mover(arrastrado.id, destino.categoria, destino.antesDe);
     }
+    return true;
+  }
+
+  #alArrastrarEncima(evento) {
+    if (!this.#seguirArrastre(evento.target, evento.clientY)) return;
+    evento.preventDefault();
+    evento.dataTransfer.dropEffect = "move";
+  }
+
+  // --- Con el dedo: mantener apretado el producto (o el título) y arrastrar --------
+
+  #conectarToques() {
+    // Los eventos de un toque van siempre a donde empezó (aunque el dedo pase
+    // a las pestañas), así que alcanza con escuchar en la hoja.
+    this.#hoja.addEventListener("touchstart", (evento) => this.#alTocar(evento), { passive: true });
+    // No pasivo: mientras se arrastra, el dedo no tiene que desplazar la página.
+    this.#hoja.addEventListener("touchmove", (evento) => this.#alMoverDedo(evento), { passive: false });
+    this.#hoja.addEventListener("touchend", (evento) => this.#alLevantarDedo(evento));
+    this.#hoja.addEventListener("touchcancel", () => this.#cancelarToque());
+    // Mantener apretado no abre el menú del navegador.
+    this.#hoja.addEventListener("contextmenu", (evento) => {
+      if (this.#toque) evento.preventDefault();
+    });
+  }
+
+  #alTocar(evento) {
+    this.#cancelarToque();
+    // Sobre el nombre del producto o el título de la categoría (no en los botones).
+    const sobre = evento.target.closest?.(".tilde, .titulo-categoria");
+    const arrastrable = sobre && evento.touches.length === 1 ? this.#arrastrableEn(sobre) : null;
+    if (!arrastrable) return;
+    const [dedo] = evento.touches;
+    this.#toque = {
+      ...arrastrable,
+      x: dedo.clientX,
+      y: dedo.clientY,
+      arrastrando: false,
+      espera: setTimeout(() => this.#empezarConElDedo(), ESPERA_TOQUE),
+    };
+  }
+
+  #empezarConElDedo() {
+    const toque = this.#toque;
+    if (!toque) return;
+    toque.arrastrando = true;
+    this.#empezar(toque);
+    this.#punteroY = toque.y;
+    this.#ultimoMovimiento = performance.now();
+    navigator.vibrate?.(15);
+    // Un cartelito con el nombre acompaña al dedo.
+    toque.fantasma = crear("div", { clase: "fantasma-arrastre", texto: toque.texto });
+    document.body.append(toque.fantasma);
+    this.#moverFantasma(toque.x, toque.y);
+  }
+
+  #moverFantasma(x, y) {
+    this.#toque?.fantasma?.style.setProperty("translate", `${x + 12}px ${y - 36}px`);
+  }
+
+  #alMoverDedo(evento) {
+    const toque = this.#toque;
+    if (!toque) return;
+    const [dedo] = evento.touches;
+    if (!toque.arrastrando) {
+      // Se movió antes de tiempo: está desplazando la página, no arrastrando.
+      if (Math.hypot(dedo.clientX - toque.x, dedo.clientY - toque.y) > TOLERANCIA_TOQUE) this.#cancelarToque();
+      return;
+    }
+    evento.preventDefault();
+    toque.x = dedo.clientX;
+    toque.y = dedo.clientY;
+    this.#punteroY = dedo.clientY;
+    this.#ultimoMovimiento = performance.now();
+    this.#moverFantasma(toque.x, toque.y);
+    this.#seguirArrastre(document.elementFromPoint(toque.x, toque.y), toque.y);
+  }
+
+  #alLevantarDedo(evento) {
+    const toque = this.#toque;
+    if (!toque?.arrastrando) {
+      this.#cancelarToque();
+      return;
+    }
+    evento.preventDefault(); // Que no cuente como un toque (marcar el producto o abrir la categoría).
+    this.#soltar(document.elementFromPoint(toque.x, toque.y), toque.y);
+    this.#cancelarToque();
+  }
+
+  #cancelarToque() {
+    const toque = this.#toque;
+    if (!toque) return;
+    clearTimeout(toque.espera);
+    toque.fantasma?.remove();
+    this.#toque = null;
+    if (toque.arrastrando) this.#alTerminarArrastre();
   }
 }
 

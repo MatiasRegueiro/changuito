@@ -20,6 +20,7 @@
   <link rel="modulepreload" href="js/carrito.js">
   <link rel="modulepreload" href="js/cifrado.js">
   <link rel="modulepreload" href="js/corridas.js">
+  <link rel="modulepreload" href="js/depurar.js">
   <link rel="modulepreload" href="js/enlaces.js">
   <link rel="modulepreload" href="js/github.js">
   <link rel="modulepreload" href="js/modelo.js">
@@ -33,6 +34,7 @@
   <link rel="modulepreload" href="js/ui/cuenta.js">
   <link rel="modulepreload" href="js/ui/dom.js">
   <link rel="modulepreload" href="js/ui/lista.js">
+  <link rel="modulepreload" href="js/ui/menu.js">
   <link rel="modulepreload" href="js/ui/pestanias.js">
   <link rel="modulepreload" href="js/ui/producto.js">
 </head>
@@ -225,7 +227,6 @@
             <span>Lista de</span>
             <select id="ver-lista"></select>
           </label>
-          <button type="button" class="enlace" id="abrir-categorias">Categorías</button>
           <button type="button" class="enlace abrir-ajustes" id="abrir-cuenta" title="Ajustes">
             <svg class="icono" aria-hidden="true"><use href="#i-ajustes"/></svg>
             <span id="nombre-usuario">Ajustes</span>
@@ -257,11 +258,15 @@
           </button>
         </nav>
       </div>
+    </header>
+
+    <!-- Pestañas, filtros y acciones: quedan a la vista al bajar (también en el celular). -->
+    <div class="encabezado-lista">
       <div class="fila-pestanias">
         <div class="pestanias" id="pestanias" role="tablist" aria-label="Comercios"></div>
         <button type="button" class="agregar-pestania" id="agregar-pestania" title="Agregar una pestaña para otro comercio">
           <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
-          <span class="agregar-pestania-texto">Pestaña</span>
+          <span>Pestaña</span>
         </button>
         <button type="button" class="boton-icono editar-pestania" id="editar-pestania">
           <svg class="icono" aria-hidden="true"><use href="#i-lapiz"/></svg>
@@ -278,9 +283,26 @@
           <button type="button" class="filtro" data-filtro="urgentes" aria-pressed="false">
             <span class="filtro-texto">Urgentes</span> <span class="cuenta" data-cuenta="urgentes">0</span>
           </button>
-          <button type="button" class="enlace accion-filtros" id="desmarcar-todo" hidden>Desmarcar todo</button>
-          <button type="button" class="enlace accion-filtros" id="desmarcar-urgentes" hidden>Desmarcar urgentes</button>
-          <button type="button" class="enlace accion-filtros" id="plegar-todo" hidden>Colapsar todo</button>
+        </div>
+        <div class="menu-acciones">
+          <button type="button" class="enlace boton-menu" id="abrir-acciones" aria-label="Más acciones" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-acciones">
+            Más<span class="solo-compu"> acciones</span>
+            <svg class="icono icono-flecha" aria-hidden="true"><use href="#i-flecha"/></svg>
+          </button>
+          <div class="menu" id="menu-acciones" role="menu" aria-labelledby="abrir-acciones" hidden>
+            <button type="button" role="menuitem" data-menu="desmarcar-todo">Desmarcar todo</button>
+            <button type="button" role="menuitem" data-menu="desmarcar-urgentes">Desmarcar urgentes</button>
+            <button type="button" role="menuitem" data-menu="plegar">Colapsar todo</button>
+            <div class="menu-separador" role="separator"></div>
+            <button type="button" role="menuitem" data-menu="categorias">Categorías</button>
+            <button type="button" role="menuitem" data-menu="buscar-dia">Buscar productos en Día</button>
+            <div class="menu-separador solo-celular" role="separator"></div>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-celular" data-menu="descuentos">Precios con descuento</button>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-celular" data-menu="comparar">Comparar con Día</button>
+            <div class="menu-separador solo-celular" role="separator"></div>
+            <button type="button" role="menuitem" class="solo-celular" data-menu="editar-pestania">Renombrar o eliminar la pestaña</button>
+            <button type="button" role="menuitem" class="solo-celular" data-menu="agregar-pestania">Agregar pestaña</button>
+          </div>
         </div>
         <div class="acciones-lista">
           <button type="button" class="interruptor" id="con-descuento" aria-pressed="false" title="Muestra el precio por unidad con la promo más conveniente (por cantidad, con tarjeta o con el programa de la tienda)">
@@ -293,11 +315,11 @@
           </button>
           <button type="button" class="boton boton-principal" id="agregar-producto">
             <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
-            Agregar producto
+            <span>Agregar producto</span>
           </button>
         </div>
       </div>
-    </header>
+    </div>
 
     <div class="banda" id="banda" role="alert" hidden>
       <p></p>
@@ -402,7 +424,10 @@
         </div>
         <div class="campo" id="campo-dia">
           <label for="producto-dia">Link de Día <span class="opcional">(opcional, para comparar)</span></label>
-          <input id="producto-dia" name="dia" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" placeholder="https://diaonline.supermercadosdia.com.ar/…/p">
+          <div class="fila-boton">
+            <input id="producto-dia" name="dia" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" placeholder="https://diaonline.supermercadosdia.com.ar/…/p">
+            <button type="button" class="boton" id="buscar-dia" title="Busca en Día el mismo producto (mismo código de barras) que el link de Carrefour">Buscar en Día</button>
+          </div>
         </div>
         <p class="ayuda" id="ayuda-tiendas" role="status"></p>
       </div>
@@ -459,10 +484,10 @@
       </div>
       <div class="filtros filtro-carrito" role="group" aria-label="Qué productos sumar">
         <button type="button" class="filtro" data-cuales="todos" aria-pressed="true">
-          <span class="filtro-texto">Todos los marcados</span> <span class="cuenta" data-cuenta-carrito="todos">0</span>
+          <span class="filtro-texto">Todos<span class="solo-compu"> los marcados</span></span> <span class="cuenta" data-cuenta-carrito="todos">0</span>
         </button>
         <button type="button" class="filtro" data-cuales="urgentes" aria-pressed="false">
-          <span class="filtro-texto">Solo urgentes</span> <span class="cuenta" data-cuenta-carrito="urgentes">0</span>
+          <span class="filtro-texto"><span class="solo-compu">Solo urgentes</span><span class="solo-celular">Urgentes</span></span> <span class="cuenta" data-cuenta-carrito="urgentes">0</span>
         </button>
       </div>
       <p class="ayuda" id="carrito-vacio" hidden></p>

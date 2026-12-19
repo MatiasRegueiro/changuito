@@ -415,3 +415,24 @@ test("sugerirNombre quita la marca y el tamaño del nombre de la tienda", () => 
   assert.equal(sugerirNombre("aceite de girasol Natura 1,5 L", "Natura"), "Aceite de girasol");
   assert.equal(sugerirNombre("Actron Ibuprofeno 400 mg x 20 Cáps", "Actron"), "Ibuprofeno 400 mg");
 });
+
+test("completarDia carga los links de Día encontrados, sin pisar los que ya hay", () => {
+  const ARROZ = "https://www.carrefour.com.ar/arroz-largo-fino-gallo-oro-1-kg/p";
+  const ARROZ_DIA = "https://diaonline.supermercadosdia.com.ar/arroz-largo-fino-gallo-oro-1-kg-123/p";
+  const inicial = datosDePrueba();
+  const { datos: conLink } = aplicarOperacion(inicial, { tipo: "producto", producto: { ...inicial.productos[1], link: ARROZ } });
+  const otro = "https://diaonline.supermercadosdia.com.ar/otra-leche-1-l-9/p";
+  const cambios = [
+    { id: "p1", dia: otro }, // Ya tiene link de Día: no se pisa.
+    { id: "p2", dia: ARROZ_DIA },
+    { id: "p4", dia: ARROZ_DIA }, // Farmacity no compara con Día.
+    { id: "p3", dia: "https://evil.example.com/x/p" }, // No es de Día.
+    { id: "no-existe", dia: ARROZ_DIA },
+  ];
+  const { datos, aplicada } = aplicarOperacion(conLink, { tipo: "completarDia", cambios });
+  assert.ok(aplicada);
+  const dia = Object.fromEntries(datos.productos.map((p) => [p.id, p.dia]));
+  assert.deepEqual(dia, { p1: LECHE_DIA, p2: ARROZ_DIA, p3: "", p4: "" });
+  assert.equal(conLink.productos[1].dia, "", "no cambia los datos originales");
+  assert.equal(aplicarOperacion(datos, { tipo: "completarDia", cambios: "basura" }).aplicada, false);
+});

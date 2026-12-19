@@ -48,6 +48,7 @@ export class DialogoProducto {
       this.#guardar();
     });
     $("#traer-datos").addEventListener("click", () => this.#traerDatos());
+    $("#buscar-dia").addEventListener("click", () => this.#buscarEnDia());
     $("#eliminar-producto").addEventListener("click", () => this.#eliminar());
     this.#campo("pestania").addEventListener("change", () => this.#alCambiarPestania());
     this.#campo("categoria").addEventListener("change", () => this.#mostrarCategoriaNueva());
@@ -256,13 +257,49 @@ export class DialogoProducto {
     if (links.includes(null)) return;
     const pedidos = links.filter(Boolean);
     if (!pedidos.length) {
-      mostrarError(this.#form, `Pegá primero el link del producto en ${NOMBRE_TIENDA[this.#pestania().tienda]}.`);
-      this.#campo("link").focus();
+      this.#pedirLink();
       return;
     }
+    const entradas = await this.#consultar(() => Promise.all(pedidos.map((link) => this.#entradaDe(link))));
+    if (entradas) this.#completar(entradas.find((entrada) => entrada && !entrada.error) ?? entradas[0]);
+  }
+
+  /** Busca en Día el mismo producto (mismo código de barras) que el link de Carrefour. */
+  async #buscarEnDia() {
+    const link = this.#normalizarLink("link");
+    if (link === null) return;
+    if (!link) {
+      this.#pedirLink();
+      return;
+    }
+    const entrada = await this.#consultar(() => this.#entradaDe(link, { conDia: true }));
+    if (!entrada) return;
+    if (entrada.equivalenteDia) {
+      this.#campo("dia").value = entrada.equivalenteDia;
+      mostrarError(this.#form, "");
+      this.#ayuda("Listo: se encontró en Día el mismo producto (mismo código de barras).", true);
+    } else {
+      this.#ayuda(
+        entrada.equivalenteDia === ""
+          ? "Día no tiene este producto (con el mismo código de barras). Podés pegar el link a mano."
+          : "No se pudo buscar en Día (Carrefour no publica el código de barras o Día no respondió). Podés pegar el link a mano.",
+      );
+    }
+  }
+
+  #pedirLink() {
+    mostrarError(this.#form, `Pegá primero el link del producto en ${NOMBRE_TIENDA[this.#pestania().tienda]}.`);
+    this.#campo("link").focus();
+  }
+
+  /**
+   * Hace la consulta mostrando cuánto lleva (tarda alrededor de medio minuto).
+   * Devuelve el resultado, o null si falló o si el diálogo se cerró mientras tanto.
+   */
+  async #consultar(tarea) {
     const apertura = this.#apertura;
-    const boton = $("#traer-datos");
-    boton.disabled = true;
+    const botones = [$("#traer-datos"), $("#buscar-dia")];
+    for (const boton of botones) boton.disabled = true;
     const inicio = Date.now();
     const contarSegundos = () => {
       const segundos = Math.round((Date.now() - inicio) / 1000);
@@ -271,24 +308,29 @@ export class DialogoProducto {
     contarSegundos();
     const reloj = setInterval(contarSegundos, 1000);
     try {
-      const entradas = await Promise.all(pedidos.map((link) => this.#entradaDe(link)));
-      if (apertura !== this.#apertura || !this.#dialogo.open) return;
-      this.#completar(entradas.find((entrada) => entrada && !entrada.error) ?? entradas[0]);
+      const resultado = await tarea();
+      return apertura === this.#apertura && this.#dialogo.open ? resultado : null;
     } catch (error) {
       if (apertura === this.#apertura) {
         this.#mostrarTienda();
         mostrarError(this.#form, `No se pudieron traer los datos: ${error.message}`);
       }
+      return null;
     } finally {
       clearInterval(reloj);
-      boton.disabled = false;
+      for (const boton of botones) boton.disabled = false;
     }
   }
 
-  async #entradaDe(link) {
+  /**
+   * Los datos de la tienda: los guardados si son recientes; si no (o si hace
+   * falta la búsqueda en Día y no se hizo), se consultan.
+   */
+  async #entradaDe(link, { conDia = false } = {}) {
     const guardada = this.#precios.entrada(link);
     const reciente = guardada && !guardada.error &&
-      Date.now() - Date.parse(guardada.consultado) < VIGENCIA_DATOS;
+      Date.now() - Date.parse(guardada.consultado) < VIGENCIA_DATOS &&
+      (!conDia || guardada.equivalenteDia !== null);
     return reciente ? guardada : this.#lector.traer(link);
   }
 
@@ -317,6 +359,10 @@ export class DialogoProducto {
       this.#campo("cantidad").value = formatearCantidad(entrada.cantidad);
       this.#campo("unidad").value = entrada.unidad;
       completados.push("el tamaño");
+    }
+    if (entrada.equivalenteDia && !$("#campo-dia").hidden && !this.#campo("dia").value.trim()) {
+      this.#campo("dia").value = entrada.equivalenteDia;
+      completados.push("el link de Día");
     }
     const resumen = resumir(entrada);
     const precio = resumen.disponible ? formatearPrecio(resumen.precio) : "sin stock";

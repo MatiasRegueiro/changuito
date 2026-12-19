@@ -1,6 +1,7 @@
 // Pedidos al lector de precios (GitHub Actions) y seguimiento hasta que terminan.
 // Los pedidos en curso se recuerdan, así que recargar la página no los pierde.
 
+import { depurar } from "./depurar.js";
 import { ErrorDeGitHub, esperar } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
@@ -54,6 +55,7 @@ export class LectorDePrecios extends EventTarget {
       const promesa = (async () => {
         const desde = Date.now();
         const id = await this.#github.pedirPrecios(this.#repo, link);
+        depurar("Lector de precios: corrida", id, "para", link || "todos los productos");
         return this.#esperarCorrida(link, id, desde);
       })();
       this.#registrar(link, promesa);
@@ -88,6 +90,7 @@ export class LectorDePrecios extends EventTarget {
       for (;;) {
         await esperar(INTERVALO);
         const { terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
+        depurar("Lector de precios: corrida", id, terminada ? (exito ? "terminó bien" : "falló") : "en curso");
         if (terminada) {
           await this.#precios.cargar();
           this.dispatchEvent(new CustomEvent("precios"));

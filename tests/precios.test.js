@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { estadoDePrecios, masBarata, resumir, validarPrecios } from "../docs/js/precios.js";
+import {
+  estadoDePrecios,
+  linksDeDiaEncontrados,
+  masBarata,
+  resumir,
+  validarPrecios,
+} from "../docs/js/precios.js";
 
 const CARREFOUR = "https://www.carrefour.com.ar/leche-descremada-larga-vida-las-tres-ninas-1-l/p";
 const DIA = "https://diaonline.supermercadosdia.com.ar/leche-descremada-las-3-ninas-larga-vida-1-lt-58462/p";
@@ -130,4 +136,37 @@ test("estadoDePrecios cuenta links y errores", () => {
   assert.equal(estado.conLink, 2);
   assert.equal(estado.conError, 1);
   assert.deepEqual(estado.fallidos, [{ producto: productos[0], tienda: "dia", error: "falló" }]);
+});
+
+test("lo que encontró el lector en Día (por código de barras)", () => {
+  const ARROZ = "https://www.carrefour.com.ar/arroz-largo-fino-gallo-oro-1-kg/p";
+  const YERBA = "https://www.carrefour.com.ar/yerba-mate-playadito-suave-1-kg/p";
+  const FIDEOS = "https://www.carrefour.com.ar/fideos-tirabuzon-matarazzo-500-g/p";
+  const MALO = "https://www.carrefour.com.ar/malo-1-kg/p";
+  const ficha = { tienda: "carrefour", precio: 100, disponible: true };
+  const precios = validarPrecios({
+    version: 1,
+    links: {
+      [CARREFOUR]: { ...ficha, equivalente_dia: DIA },
+      [ARROZ]: { ...ficha, equivalente_dia: "" }, // Día no lo tiene.
+      [YERBA]: { ...ficha }, // Todavía no se buscó (o la búsqueda falló).
+      [FIDEOS]: { ...ficha, equivalente_dia: DIA },
+      [MALO]: { ...ficha, equivalente_dia: "https://evil.example.com/x/p" },
+    },
+  });
+  assert.equal(precios.links.get(CARREFOUR).equivalenteDia, DIA);
+  assert.equal(precios.links.get(ARROZ).equivalenteDia, "");
+  assert.equal(precios.links.get(YERBA).equivalenteDia, null);
+  assert.equal(precios.links.get(MALO).equivalenteDia, "", "un link ajeno no se usa");
+
+  const productos = [
+    { id: "p1", link: CARREFOUR, dia: "" },
+    { id: "p2", link: ARROZ, dia: "" },
+    { id: "p3", link: YERBA, dia: "" },
+    { id: "p4", link: FIDEOS, dia: "https://diaonline.supermercadosdia.com.ar/otro-1/p" }, // Ya tiene: no se toca.
+    { id: "p5", link: "", dia: "" },
+    { id: "p6", link: MALO, dia: "" },
+  ];
+  assert.deepEqual(linksDeDiaEncontrados(productos, precios), [{ id: "p1", dia: DIA }]);
+  assert.deepEqual(linksDeDiaEncontrados(productos, validarPrecios(null)), []);
 });

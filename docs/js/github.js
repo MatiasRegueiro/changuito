@@ -6,6 +6,8 @@
 // ("l-k3j9x0a1qz"), nunca con texto escrito por una persona. Así no se puede
 // leer ni escribir otro archivo del repositorio.
 
+import { depurar } from "./depurar.js";
+
 const API = "https://api.github.com";
 const VERSION_API = "2026-03-10";
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
@@ -106,8 +108,10 @@ export class GitHub {
         referrerPolicy: "no-referrer",
       });
     } catch {
+      depurar("GitHub:", metodo, ruta, "sin conexión");
       throw new ErrorDeRed("No hay conexión con GitHub. Revisá Internet y probá de nuevo.");
     }
+    depurar("GitHub:", metodo, ruta, respuesta.status);
     if (respuesta.status === 304) return { estado: 304, datos: null, etag: null };
     if (respuesta.ok) {
       const datos = respuesta.status === 204 ? null : await respuesta.json();

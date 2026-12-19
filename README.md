@@ -158,14 +158,18 @@ Tu lista no se pierde: ya está en la versión web.
   agrega otra (por ejemplo «Verdulería») y ahí elegís de qué tienda online se
   leen los precios: Carrefour, Día, Farmacity o ninguna (no se puede cambiar
   después). El lápiz de la derecha la renombra o la elimina (tiene que estar
-  vacía).
+  vacía). En el celular, las dos cosas están en **Más**.
 - **Marcar lo que falta**: tocá el producto (queda resaltado). El **!** lo
   marca como urgente. Debajo del nombre de cada categoría se lee cuánto falta,
   por ejemplo «Faltan 3, de los cuales 1 es urgente».
-- **Desmarcar todo / Desmarcar urgentes**: al lado de los filtros (aparecen
-  cuando hay algo marcado o urgente). Desmarcan del todo los productos de la
-  pestaña que estás viendo (o solo los urgentes); piden confirmación y, si te
-  arrepentís, tocá **Deshacer**.
+- **Más acciones** (al lado de los filtros; en el celular, **Más**): lo que se
+  usa de vez en cuando, para la pestaña que estás viendo.
+  - **Desmarcar todo / Desmarcar urgentes** (aparecen cuando hay algo marcado
+    o urgente): desmarcan del todo los productos de la pestaña (o solo los
+    urgentes); piden confirmación y, si te arrepentís, tocá **Deshacer**.
+  - **Colapsar todo / Expandir todo**: cierra o abre todas las categorías.
+  - **Categorías de…**: agregarlas, renombrarlas o eliminarlas.
+  - **Buscar productos en Día** (solo en Carrefour): ver más abajo.
 - **Carrito**: el botón de arriba a la derecha muestra cuánto suman los
   productos marcados de la pestaña. Al tocarlo, ves cada uno con su cantidad
   (con − y +), su precio y la promo que se le aplica (3x2, 2do al 50%...); si
@@ -174,13 +178,13 @@ Tu lista no se pierde: ya está en la versión web.
   tarjeta o con el programa de la tienda (Tu Farmacity...) se suman solo si
   marcás la casilla. Las cantidades se recuerdan en esa compu hasta que
   desmarcás el producto.
-- **Colapsar todo / Expandir todo**: al lado de los filtros; cierra o abre
-  todas las categorías de la pestaña.
 - **Mover de categoría o de pestaña**: arrastrá el producto (de la
   agarradera ⋮⋮ que aparece a la izquierda) hasta otra categoría, o hasta otra
   pestaña: ahí va a la categoría del mismo nombre (si no existe, se crea) y se
   le quita el link de la otra tienda. Si te equivocás, tocá **Deshacer** en el
-  aviso de abajo.
+  aviso de abajo. En el celular: mantené apretado el nombre del producto
+  (medio segundo, hasta que vibra y aparece su nombre al lado del dedo) y
+  arrastralo; cerca del borde de abajo o de arriba la lista se desliza sola.
 - **Pasar una categoría entera a otra pestaña**: arrastrala de su título
   (también aparece la agarradera ⋮⋮) hasta la pestaña. Se lleva todos sus
   productos; si allá ya hay una categoría con ese nombre, se juntan.
@@ -190,7 +194,16 @@ Tu lista no se pierde: ya está en la versión web.
   van a quedar. Se guarda en la lista, así que se ve igual en todas las compus.
 - **Agregar un producto**: pegá el link de la tienda de la pestaña y tocá
   **Traer datos**: completa nombre, marca, tamaño y precio (tarda alrededor de
-  medio minuto). En **Categoría** también podés crear una nueva.
+  medio minuto) y, si es de Carrefour, también el link de Día. En
+  **Categoría** también podés crear una nueva. En el celular, **Agregar
+  producto** es el botón azul de abajo a la derecha.
+- **Buscar en Día**: para los productos de Carrefour, Changuito busca en Día
+  el mismo producto (con el mismo código de barras, así no se confunde de
+  marca ni de tamaño). Lo hace solo al tocar **Actualizar precios**, para los
+  que no tienen link de Día, y avisa cuántos encontró (con **Deshacer**).
+  También se puede pedir: **Buscar en Día** al lado del link de Día de un
+  producto, o **Más acciones → Buscar productos en Día** para toda la
+  pestaña. Si Día no lo tiene, podés pegar el link a mano.
 - **Precios**: al lado de cada producto con link se ve solo el precio (es un
   link a la página del producto en la tienda). Si tiene rebaja o promociones
   aparece un ícono de etiqueta: pasá el mouse por el precio (o tocá el ícono)
@@ -208,7 +221,8 @@ Tu lista no se pierde: ya está en la versión web.
 - **Comparar con Día** (solo en la pestaña de Carrefour): muestra la columna
   de Día y encierra en un círculo el precio más barato por unidad. Con
   **Precios con descuento** activado, compara los precios con descuento; si
-  no, el de una unidad sin promos.
+  no, el de una unidad sin promos. En el celular, este interruptor y el de
+  precios con descuento están en **Más**.
 - **La lista de otra persona** (solo quien administra): arriba aparece
   **Lista de**; elegí a la persona para ver y editar su lista. Mientras no
   sea la tuya, el selector queda resaltado en amarillo.
@@ -292,6 +306,23 @@ npm install
 npm test        # pruebas de la página (Node 22 o más nuevo)
 npm run lint    # ESLint
 ```
+
+Prueba de punta a punta (en Chrome, con GitHub y el lector simulados, en la
+compu y en un celular; necesita Python con Playwright):
+
+```
+pip install playwright && playwright install chromium
+python tests/e2e/prueba_completa.py
+```
+
+Usa una lista inventada (`tests/e2e/lista-de-ejemplo.json`) y deja capturas
+de pantalla en una carpeta temporal (o en `$CAPTURAS`).
+
+Para depurar en el navegador, abrí la página con `#depurar` al final de la
+dirección (o escribí `localStorage.setItem("changuito:depurar", "1")` en la
+consola): la consola muestra cada cambio que se guarda, los conflictos y las
+consultas a GitHub (nunca el token). Se apaga con
+`localStorage.removeItem("changuito:depurar")`.
 
 Las pruebas del lector de precios están en el repositorio `changuito-datos`.
 

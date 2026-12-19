@@ -6,14 +6,16 @@ import { LectorDePrecios } from "./corridas.js";
 import { NOMBRE_TIENDA } from "./enlaces.js";
 import { ErrorDeRed, ErrorDeToken, GitHub, rutaDeLista } from "./github.js";
 import {
+  comparaConDia,
   descripcion,
   nuevoId,
   ordenAlfabetico,
+  pestaniaDeProducto,
   productosDePestania,
   siguienteCategoria,
   siguienteProducto,
 } from "./modelo.js";
-import { estadoDePrecios } from "./precios.js";
+import { estadoDePrecios, linksDeDiaEncontrados } from "./precios.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
 import { formatearFechaCon, formatearFechaCorta, plural } from "./texto.js";
@@ -126,6 +128,8 @@ function abrirAplicacion(sesionInicial) {
     pestaniaElegida: () => mostrarEstadoDePrecios(),
     desmarcarTodo: () => desmarcar(false),
     desmarcarUrgentes: () => desmarcar(true),
+    // Primero se cargan los que el lector ya encontró; el resto se busca al actualizar.
+    buscarEnDia: () => actualizarPrecios(completarLinksDeDia()),
     mover(id, categoria, antesDe = null) {
       const antes = lista.datos.productos.find((p) => p.id === id);
       const siguiente = siguienteProducto(lista.datos, id);
@@ -361,12 +365,51 @@ function abrirAplicacion(sesionInicial) {
 
   // --- Precios ---------------------------------------------------------------------
 
-  $("#actualizar-precios").addEventListener("click", () => {
+  $("#actualizar-precios").addEventListener("click", () => actualizarPrecios());
+
+  /**
+   * Actualiza todos los precios; de paso, el lector busca en Día los productos
+   * de Carrefour. `yaCargados`: links de Día que se acaban de cargar (se suman
+   * al aviso del final).
+   */
+  function actualizarPrecios(yaCargados = []) {
+    if (yaCargados.length) avisarLinksDeDia(yaCargados);
+    if (lector.actualizandoTodo) return;
     lector.actualizarTodo().then(
-      () => avisar("Precios actualizados."),
+      () => {
+        const cargados = [...yaCargados, ...completarLinksDeDia()];
+        if (cargados.length) avisarLinksDeDia(cargados, "Precios actualizados. ");
+        else avisar("Precios actualizados.");
+      },
       (error) => mostrarErrorDeGitHub(error, "precios"),
     );
-  });
+  }
+
+  /**
+   * Carga en la lista los links de Día que encontró el lector (por código de
+   * barras) para productos de Carrefour que no tenían. Devuelve los cambios
+   * hechos: [{ id, dia }].
+   */
+  function completarLinksDeDia() {
+    if (!lista?.datos) return [];
+    const datos = lista.datos;
+    const productos = datos.productos.filter((p) => comparaConDia(pestaniaDeProducto(datos, p)));
+    const cambios = linksDeDiaEncontrados(productos, precios.actual);
+    return cambios.length && hacer({ tipo: "completarDia", cambios }) ? cambios : [];
+  }
+
+  function avisarLinksDeDia(cambios, prefijo = "") {
+    const cuantos = plural(cambios.length, "producto");
+    avisar(`${prefijo}Se encontraron en Día ${cuantos} de Carrefour.`, {
+      // Deshacer quita solo esos links (lo demás del producto queda como está).
+      accion: () => {
+        for (const { id, dia } of cambios) {
+          const producto = lista.datos.productos.find((p) => p.id === id);
+          if (producto?.dia === dia) hacer({ tipo: "producto", producto: { ...producto, dia: "" } });
+        }
+      },
+    });
+  }
   lector.addEventListener("estado", mostrarEstadoDePrecios);
   lector.addEventListener("precios", () => {
     vista.redibujar();
@@ -498,9 +541,6 @@ function abrirAplicacion(sesionInicial) {
   // --- Barra superior ----------------------------------------------------------------
 
   $("#agregar-producto").addEventListener("click", () => producto.abrir({ pestania: pestaniaActual().id }));
-  $("#abrir-categorias").addEventListener("click", () => {
-    if (lista?.datos) categorias.abrir(pestaniaActual().id);
-  });
   $("#abrir-cuenta").addEventListener("click", () => cuenta.abrir());
   document.addEventListener("keydown", (evento) => {
     const escribiendo = evento.target.closest("input, select, textarea, dialog");

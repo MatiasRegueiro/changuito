@@ -96,7 +96,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   /* Lo que se desliza hasta quedar a la vista no queda tapado por el encabezado fijo. */
-  scroll-padding-top: calc(var(--alto-encabezado, 0px) + 0.75rem);
+  scroll-padding-top: calc(var(--alto-fijo, 0px) + 0.75rem);
 }
 
 body {
@@ -367,9 +367,18 @@ button {
 
 /* --- Encabezado -------------------------------------------------------------------- */
 
+/* En la compu quedan fijos arriba el encabezado y, debajo, las pestañas con la
+   barra de la lista; en el celular, solo las pestañas y la barra (ver abajo). */
 .encabezado {
   position: sticky;
   top: 0;
+  z-index: 11;
+  background: var(--papel);
+}
+
+.encabezado-lista {
+  position: sticky;
+  top: var(--alto-encabezado, 0);
   z-index: 10;
   background: var(--papel);
   border-bottom: 1px solid var(--linea);
@@ -635,20 +644,98 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-/* Acciones, no filtros: separadas por una raya y subrayadas. */
-.accion-filtros {
-  margin-left: 0.5rem;
-  padding: 0.15rem 0 0.15rem 1rem;
-  border-left: 1px solid var(--linea);
-  color: var(--grafito);
-  font-weight: 400;
-  text-decoration: underline;
-  text-decoration-color: var(--linea);
+/* --- Menú "Más acciones" de la pestaña ---------------------------------------------- */
+
+.menu-acciones {
+  position: relative;
 }
 
-.accion-filtros:hover {
+.boton-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  color: var(--grafito);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.boton-menu:hover,
+.boton-menu[aria-expanded="true"] {
+  color: var(--tinta);
+}
+
+.boton-menu .icono-flecha {
+  width: 0.8rem;
+  height: 0.8rem;
+  transition: rotate 0.15s;
+}
+
+.boton-menu[aria-expanded="true"] .icono-flecha {
+  rotate: 180deg;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 15rem;
+  padding: 0.35rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu [role^="menuitem"] {
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--tinta);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu [role^="menuitem"]:hover,
+.menu [role^="menuitem"]:focus-visible {
+  background: var(--pasar-mouse);
+  outline: none;
+}
+
+.menu [role^="menuitem"][hidden] {
+  display: none;
+}
+
+/* Opciones que se prenden y apagan: una tilde a la izquierda. */
+.menu [role="menuitemcheckbox"]::before {
+  content: "";
+  display: inline-block;
+  width: 1.1rem;
+}
+
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before {
+  content: "✓";
   color: var(--birome);
-  text-decoration: underline;
+  font-weight: 700;
+}
+
+.menu-separador {
+  height: 1px;
+  margin: 0.3rem 0.5rem;
+  background: var(--linea);
+}
+
+/* Solo en el celular: lo que no entra en la barra y textos más cortos. */
+.solo-celular {
+  display: none;
 }
 
 .interruptor {
@@ -1225,6 +1312,25 @@ details:not([open]) .icono-flecha {
 .producto.arrastrando,
 .categoria.arrastrando {
   opacity: 0.45;
+}
+
+/* Arrastrando con el dedo: el nombre de lo que se lleva acompaña al dedo. */
+.fantasma-arrastre {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  max-width: 70vw;
+  padding: 0.45rem 0.8rem;
+  overflow: hidden;
+  border-radius: var(--radio);
+  background: var(--birome);
+  color: var(--papel);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: var(--sombra);
+  pointer-events: none;
 }
 
 /* En el orden libre, una raya de birome muestra dónde va a quedar lo que se arrastra. */
@@ -1895,19 +2001,123 @@ input[aria-invalid="true"] {
     opacity: 0.6;
   }
 
+  /* Con el dedo se arrastra manteniendo apretado el producto o el título. */
   .agarre {
     display: none;
+  }
+
+  .producto,
+  .titulo-categoria {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+/* Con el dedo, todo lo que se toca mide al menos 44 px. */
+@media (pointer: coarse) {
+  .filtro,
+  .boton-menu,
+  .menu [role^="menuitem"],
+  .interruptor,
+  .agregar-pestania,
+  .pestania,
+  .boton,
+  .ver-lista select,
+  .tilde,
+  .agregar-aca {
+    min-height: 2.75rem;
+  }
+
+  .agregar-aca {
+    margin-top: 0;
+  }
+
+  /* El ícono queda chico, pero se puede tocar alrededor. */
+  .ver-precio {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: -0.75rem -0.75rem -0.75rem -0.5rem;
+  }
+
+  .boton-icono,
+  .abrir-ajustes,
+  .ver-fallidos,
+  .urgente,
+  .editar {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
   }
 }
 
 @media (max-width: 40rem) {
+  /* El encabezado se va al bajar; las pestañas y los filtros quedan fijos. */
+  .encabezado {
+    position: static;
+  }
+
+  .encabezado-lista {
+    top: 0;
+  }
+
+  /* Arriba la marca, Ajustes y el tema; después precios y carrito; abajo, el buscador. */
+  .encabezado-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0.5rem 0.25rem;
+    padding-block: 0.5rem 0.75rem;
+  }
+
+  .herramientas {
+    display: contents;
+  }
+
   .marca {
+    order: 1;
     font-size: 1.6rem;
   }
 
-  .buscador {
+  .encabezado .abrir-ajustes {
+    order: 2;
+  }
+
+  .encabezado .cambiar-tema {
     order: 3;
-    flex-basis: 100%;
+  }
+
+  /* El botón (solo el ícono) y, al lado, cuándo se consultaron los precios. */
+  .actualizar-caja {
+    order: 4;
+    grid-column: span 2;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .estado-precios {
+    min-width: 0;
+    font-size: 0.85rem;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .boton-carrito {
+    order: 5;
+  }
+
+  .ver-lista {
+    order: 6;
+    grid-column: 1 / -1;
+  }
+
+  .ver-lista select {
+    flex: 1;
+  }
+
+  .buscador {
+    order: 7;
+    grid-column: 1 / -1;
     max-width: none;
   }
 
@@ -1915,33 +2125,9 @@ input[aria-invalid="true"] {
     display: none;
   }
 
-  .herramientas {
-    flex-wrap: wrap;
-  }
-
-  .acciones-lista {
-    flex-wrap: wrap;
-    width: 100%;
-  }
-
-  .filtros {
-    flex-wrap: wrap;
-  }
-
-  /* En su propia línea, sin la raya que la separa de los filtros. */
-  .accion-filtros {
-    margin-left: 0;
-    padding-left: 0.75rem;
-    border-left: 0;
-    white-space: nowrap;
-  }
-
-  /* Las pestañas ocupan todo el ancho; "Agregar pestaña" queda solo con el "+". */
-  .pestania {
-    padding-inline: 0.7rem;
-  }
-
-  .agregar-pestania-texto {
+  /* Ajustes y actualizar, solo con el ícono (el nombre lo dicen para lectores de pantalla). */
+  #nombre-usuario,
+  #actualizar-precios span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1950,12 +2136,73 @@ input[aria-invalid="true"] {
     white-space: nowrap;
   }
 
-  .acciones-lista .boton-principal {
-    flex: 1;
+  .barra-lista {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
   }
 
-  .tilde {
-    padding-block: 0.55rem;
+  .filtros {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .filtro {
+    padding-inline: 0.5rem;
+  }
+
+  .menu {
+    right: 0;
+    left: auto;
+  }
+
+  /* Los interruptores y las pestañas se manejan desde el menú; "Agregar
+     producto", flotando abajo. */
+  .acciones-lista .interruptor,
+  .agregar-pestania,
+  .editar-pestania,
+  .solo-compu {
+    display: none;
+  }
+
+  /* "revert" vuelve al estilo del navegador: respeta [hidden]. */
+  .solo-celular {
+    display: revert;
+  }
+
+  /* Los avisos ("Deshacer"), arriba del botón flotante. */
+  .notificacion {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    width: calc(100% - 2rem);
+    justify-content: space-between;
+  }
+
+  .acciones-lista {
+    margin: 0;
+  }
+
+  .acciones-lista .boton-principal {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    z-index: 12;
+    padding: 0.9rem 1.2rem;
+    border-radius: 999px;
+    box-shadow: var(--sombra);
+  }
+
+  /* Que lo último de la lista no quede tapado por el botón flotante. */
+  .hoja {
+    padding-bottom: 5rem;
+  }
+
+  .fila-pestanias {
+    padding-top: 0.5rem;
+  }
+
+  .pestania {
+    padding-inline: 0.8rem;
   }
 
   .fila-boton {
@@ -1967,8 +2214,10 @@ input[aria-invalid="true"] {
     flex-wrap: wrap;
   }
 
+  /* Lo que queda al lado: "urgente" y "editar", con su separación. */
   .tilde {
-    flex-basis: calc(100% - 4.25rem);
+    flex-basis: calc(100% - 6.1rem);
+    padding-block: 0.55rem;
   }
 
   .precio {
@@ -1987,8 +2236,23 @@ input[aria-invalid="true"] {
     order: 2;
   }
 
+  /* Sin los títulos de las columnas, cada precio dice de dónde es (solo se
+     compara en Carrefour). */
   .hoja[data-comparar] .con-precios .columnas {
     display: none;
+  }
+
+  .hoja[data-comparar] .precio:has(.monto)::before {
+    color: var(--grafito);
+    font-size: 0.75rem;
+  }
+
+  .hoja[data-comparar] .precio[data-columna="principal"]:has(.monto)::before {
+    content: "Carrefour";
+  }
+
+  .hoja[data-comparar] .precio[data-columna="dia"]:has(.monto)::before {
+    content: "Día";
   }
 }
 

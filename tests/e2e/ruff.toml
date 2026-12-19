@@ -1,0 +1,11 @@
+# Estilo de la prueba de punta a punta: PEP 8 (revisado con ruff).
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C4", "RET", "PTH", "PL", "RUF", "PIE"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # caracteres del español
+    "PLR2004",                     # números en las comprobaciones
+    "PLR0911", "PLR0912", "PLR0915",  # el guion es largo a propósito: recorre la app de punta a punta
+]

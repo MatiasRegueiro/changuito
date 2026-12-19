@@ -473,6 +473,20 @@ const APLICAR = {
     return true;
   },
 
+  /**
+   * Completa el link de Día de productos de Carrefour que no lo tienen (con el
+   * que encontró el lector de precios). Nunca pisa un link que ya esté.
+   */
+  completarDia(datos, { cambios }) {
+    if (!Array.isArray(cambios)) return "Cambios inválidos.";
+    for (const cambio of cambios) {
+      const producto = datos.productos.find((p) => p.id === cambio?.id);
+      if (!producto || producto.dia || !esEnlaceNormalizado(cambio.dia, "dia")) continue;
+      if (comparaConDia(pestaniaDeProducto(datos, producto))) producto.dia = cambio.dia;
+    }
+    return true;
+  },
+
   /** Alfabético o libre. Al cambiar, el orden guardado pasa a ser el alfabético (lo que se veía). */
   orden(datos, { orden }) {
     if (!ORDENES.includes(orden)) return "Orden desconocido.";
