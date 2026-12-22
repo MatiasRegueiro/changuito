@@ -44,7 +44,9 @@ SITIO = Path(__file__).resolve().parents[2] / os.environ.get("SITIO", "docs")
 LISTA_DE_EJEMPLO = Path(__file__).with_name("lista-de-ejemplo.json")
 CAPTURAS = Path(os.environ.get("CAPTURAS") or Path(tempfile.gettempdir()) / "changuito-capturas")
 CAPTURAS.mkdir(parents=True, exist_ok=True)
-PUBLICADO = Path(tempfile.mkdtemp(prefix="changuito-")) / "sitio"
+# Una copia: la prueba publica «otra versión» para ver cómo se actualiza.
+TEMPORAL = tempfile.TemporaryDirectory(prefix="changuito-")  # Se borra solo al terminar.
+PUBLICADO = Path(TEMPORAL.name) / "sitio"
 PUERTO = 8123
 TOKEN = "github_pat_" + "A1b2C3d4E5" * 8  # Inventados.
 TOKEN_NUEVO = "github_pat_" + "Z9y8X7w6V5" * 8
@@ -416,7 +418,6 @@ class Silencioso(http.server.SimpleHTTPRequestHandler):
 
 
 def servir() -> None:
-    # Una copia: la prueba publica «otra versión» para ver cómo se actualiza.
     shutil.copytree(SITIO, PUBLICADO)
     manejador = functools.partial(Silencioso, directory=str(PUBLICADO))
     servidor = http.server.ThreadingHTTPServer(("127.0.0.1", PUERTO), manejador)
