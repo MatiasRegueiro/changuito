@@ -1,21 +1,25 @@
 {
- "version": 1,
+ "version": 2,
  "repo_datos": "MatiasRegueiro/changuito-datos",
  "repo_sitio": "MatiasRegueiro/changuito",
- "token": {
-  "iv": "gi+b2KZ8JDTCKRJ2",
-  "datos": "WNxVd1Q9R4rmjWMimS1jNbYQ/nfqt0wdUgxHMILymyA8UOx7psDr/xI9ENyMMet9AIGZueFnjJfqhi3xZaLS98v1++aKMF8j4cWp07DR+dEMhvv2UG/l0SYl4g2nAW+UfxEtJ/fjZzvFpsFTmQ=="
- },
  "usuarios": [
   {
    "clave": "matias",
    "nombre": "Matias",
    "lista": "l-6gcp3h2db7",
    "admin": true,
-   "sal": "ubrWm7OyZExhTDE/mORj2A==",
+   "sal": "/3loR5rOXFTrDqyTyOeUTg==",
    "iteraciones": 600000,
-   "iv": "CLRUVTd7mEdvIyc6",
-   "datos": "DCAW4YGyv2zb2sw9v9j+h9efzcrPJDypEpcyRsy4J/Kcww/LJMRvxBuLUv1jI2K6"
+   "privada": {
+    "iv": "sy/GHoGfKuhMjr5o",
+    "datos": "jiaT2LVOHnNQqHb2pyhrVxIaigcLGCtwnNFSpAc2jTNKxHC4NKMrzMAoB/7fGL6Z2ddZ55ZZQcWZwLx/lODUnrbQRRW6dfU47CdVpMItyC47SE3u+je6qiV+SirQ1s+eEUfFx9/qUo2YTHDoSefPkBA4roZ0c7wb5cV2KR220VkJeCThhhVWpyw5xMVX77S6vrGTNdIv59FkIg=="
+   },
+   "publica": "BLbSIZNIFXWHL9cHoAMpzelz+vFAXyt0+3mjcuN9QjXODfYlZsTrDQJzn1io+JQVujL7xHhnE/trVF3tk7ztU30=",
+   "token": {
+    "efimera": "BB/DY6Q1wNACXNmX6nB7iECXiQhX5R86pwHAECjh1d2FN41j2TWjd+ochBiIEDxyroHKVr4e6VN5eWfHW90tt/w=",
+    "iv": "R7qIYMlWNbgzzUV5",
+    "datos": "csaH0w62GDFlKMG4c4zO0u1zLqD9nsOBD9Ml292d5CvgtsvT+r+Raj6+DfrR/CS3j/3Q1UYWpnJ3aqcNzY5PZE+GvNLqEOXN6XW67inw5NBUJVDKwgTIkfTIU0GGGZSYUetdLituUxX2iE5vCw=="
+   }
   }
  ]
 }
