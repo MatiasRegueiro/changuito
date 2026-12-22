@@ -4,11 +4,11 @@
 
 import { armarCarrito, CANTIDAD_MAXIMA, cantidadValida, limpiarCantidades } from "../carrito.js";
 import { NOMBRE_TIENDA } from "../enlaces.js";
-import { agrupar, contar, detalle } from "../modelo.js";
+import { agrupar, contar, descripcion, detalle } from "../modelo.js";
 import { nombreCortoDePromo } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
-import { formatearPrecio, formatearPrecioRedondo, plural } from "../texto.js";
-import { $, $$, clonar, prepararDialogo } from "./dom.js";
+import { formatearFechaCon, formatearPrecio, formatearPrecioRedondo, plural } from "../texto.js";
+import { $, $$, clonar, crear, prepararDialogo } from "./dom.js";
 
 export class DialogoCarrito {
   #dialogo = $("#dialogo-carrito");
@@ -98,13 +98,14 @@ export class DialogoCarrito {
         formatearPrecioRedondo(carrito.total),
     );
     this.#boton.title = `Carrito de ${pestania.nombre}${cuales}`;
-    if (this.#dialogo.open) this.#dibujar(carrito, pestania, productos);
+    if (!this.#dialogo.open) return;
+    this.#dibujar(carrito, pestania, contar(productos));
+    const { actualizado } = precios;
+    $("#carrito-fecha").textContent = actualizado ? `Precios ${formatearFechaCon(actualizado)}.` : "";
   }
 
-  #dibujar(carrito, pestania, productos) {
-    const tienda = NOMBRE_TIENDA[pestania.tienda];
+  #dibujar(carrito, pestania, cuentas) {
     $("#titulo-carrito").textContent = `Carrito de ${pestania.nombre}`;
-    const cuentas = contar(productos);
     $('[data-cuenta-carrito="todos"]', this.#dialogo).textContent = String(cuentas.faltan);
     $('[data-cuenta-carrito="urgentes"]', this.#dialogo).textContent = String(cuentas.urgentes);
     for (const boton of $$("[data-cuales]", this.#dialogo)) {
@@ -114,54 +115,62 @@ export class DialogoCarrito {
     vacio.hidden = carrito.items.length > 0;
     vacio.textContent = this.#soloUrgentes
       ? `No hay productos urgentes en ${pestania.nombre}.`
-      : "Marcá los productos que faltan y acá vas a ver cuánto suman, con las promos de la tienda.";
+      : "Marcá lo que falta y acá vas a ver cuánto suma, con las promos de la tienda.";
     $("#pie-carrito").hidden = carrito.items.length === 0;
-    // Se recuerda qué tenía el foco para devolvérselo después de redibujar.
-    const foco = document.activeElement?.closest?.(".item-carrito");
-    const claseFoco = foco && ["menos", "mas"].find((clase) => document.activeElement.classList.contains(clase));
-    const filas = carrito.items.map(({ producto, cantidad, costo }) => {
-      const fila = clonar("plantilla-item-carrito");
-      fila.dataset.id = producto.id;
-      $(".principal", fila).textContent = producto.nombre;
-      $(".detalle", fila).textContent = detalle(producto);
-      const campo = $("input", fila);
-      campo.value = String(cantidad);
-      campo.max = String(CANTIDAD_MAXIMA);
-      campo.setAttribute("aria-label", `Cantidad de ${producto.nombre}`);
-      $(".menos .oculto", fila).textContent = `Uno menos de ${producto.nombre}`;
-      $(".mas .oculto", fila).textContent = `Uno más de ${producto.nombre}`;
-      $(".menos", fila).disabled = cantidad <= 1;
-      $(".mas", fila).disabled = cantidad >= CANTIDAD_MAXIMA;
-      const promo = $(".item-promo", fila);
-      if (!costo) {
-        $(".unitario", fila).textContent = producto.link ? "sin precio o sin stock" : `sin link de ${tienda}`;
-        fila.classList.add("sin-precio");
-      } else {
-        $(".unitario", fila).textContent = `${formatearPrecio(costo.sinPromo / cantidad)} c/u`;
-        $(".item-subtotal", fila).textContent = formatearPrecio(costo.total);
-        if (costo.promo) {
-          promo.textContent = `${nombreCortoDePromo(costo.promo)}: ahorrás ${formatearPrecio(costo.ahorro)}`;
-        } else if (costo.sugerencia) {
-          const { faltan, promo: posible } = costo.sugerencia;
-          promo.textContent = `Llevando ${faltan} más: ${nombreCortoDePromo(posible)}`;
-          promo.classList.add("item-sugerencia");
-        }
-      }
-      return fila;
-    });
-    $("#lista-carrito").replaceChildren(...filas);
-    if (foco) {
-      const nueva = $("#lista-carrito").querySelector(`[data-id="${CSS.escape(foco.dataset.id)}"]`);
-      const destino = nueva && (claseFoco ? $(`.${claseFoco}`, nueva) : $("input", nueva));
-      (destino?.disabled ? $("input", nueva) : destino)?.focus();
-    }
+    this.#dibujarProductos(carrito.items.filter(({ costo }) => costo));
+    this.#dibujarSinPrecio(carrito.items.filter(({ costo }) => !costo), NOMBRE_TIENDA[pestania.tienda]);
+    for (const renglon of $$(".con-ahorro", this.#dialogo)) renglon.hidden = !carrito.ahorro;
     $("#carrito-sin-promo").textContent = formatearPrecio(carrito.sinPromo);
-    $("#carrito-ahorro").textContent = carrito.ahorro ? `− ${formatearPrecio(carrito.ahorro)}` : formatearPrecio(0);
+    $("#carrito-ahorro").textContent = `− ${formatearPrecio(carrito.ahorro)}`;
     $("#carrito-total").textContent = formatearPrecio(carrito.total);
-    const sinPrecio = $("#carrito-sin-precio");
-    sinPrecio.hidden = carrito.sinPrecio === 0;
-    sinPrecio.textContent = carrito.sinPrecio
-      ? `${plural(carrito.sinPrecio, "producto no tiene", "productos no tienen")} precio (o no hay stock): no se suman al total.`
-      : "";
   }
+
+  #dibujarProductos(items) {
+    // Se recuerda qué tenía el foco para devolvérselo después de redibujar.
+    const activo = document.activeElement;
+    const conFoco = activo?.closest?.(".item-carrito")?.dataset.id;
+    const claseConFoco = ["menos", "mas"].find((clase) => activo?.classList.contains(clase));
+    $("#lista-carrito").replaceChildren(...items.map(filaDeProducto));
+    if (!conFoco) return;
+    const fila = $("#lista-carrito").querySelector(`[data-id="${CSS.escape(conFoco)}"]`);
+    const boton = claseConFoco && fila?.querySelector(`.${claseConFoco}:not(:disabled)`);
+    (boton || fila?.querySelector("input"))?.focus();
+  }
+
+  /** Los que no se pueden sumar, al final y plegados. */
+  #dibujarSinPrecio(items, tienda) {
+    const caja = $("#carrito-sin-precio");
+    caja.hidden = items.length === 0;
+    $("summary", caja).textContent = `${plural(items.length, "producto")} sin precio (no se suman)`;
+    $("ul", caja).replaceChildren(...items.map(({ producto }) => {
+      const fila = crear("li", { texto: `${descripcion(producto)}: ` });
+      fila.append(crear("span", { texto: producto.link ? "sin stock o sin precio" : `sin link de ${tienda}` }));
+      return fila;
+    }));
+  }
+}
+
+function filaDeProducto({ producto, cantidad, costo }) {
+  const fila = clonar("plantilla-item-carrito");
+  fila.dataset.id = producto.id;
+  $(".principal", fila).textContent = producto.nombre;
+  $(".detalle", fila).textContent = detalle(producto);
+  const campo = $("input", fila);
+  campo.value = String(cantidad);
+  campo.max = String(CANTIDAD_MAXIMA);
+  campo.setAttribute("aria-label", `Cantidad de ${producto.nombre}`);
+  $(".menos .oculto", fila).textContent = `Uno menos de ${producto.nombre}`;
+  $(".mas .oculto", fila).textContent = `Uno más de ${producto.nombre}`;
+  $(".menos", fila).disabled = cantidad <= 1;
+  $(".mas", fila).disabled = cantidad >= CANTIDAD_MAXIMA;
+  $(".unitario", fila).textContent = `${formatearPrecio(costo.sinPromo / cantidad)} c/u`;
+  $(".item-subtotal", fila).textContent = formatearPrecio(costo.total);
+  const promo = $(".item-promo", fila);
+  if (costo.promo) {
+    promo.textContent = `${nombreCortoDePromo(costo.promo)}: ahorrás ${formatearPrecio(costo.ahorro)}`;
+  } else if (costo.sugerencia) {
+    promo.textContent = `Llevando ${costo.sugerencia.faltan} más: ${nombreCortoDePromo(costo.sugerencia.promo)}`;
+    promo.classList.add("item-sugerencia");
+  }
+  return fila;
 }

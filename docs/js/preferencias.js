@@ -1,4 +1,4 @@
-// Preferencias de esta compu (tema, filtro, sesión...). Si el navegador no
+// Preferencias de este dispositivo (tema, filtro, sesión...). Si el navegador no
 // permite guardarlas, la app funciona igual.
 
 const PREFIJO = "changuito:";

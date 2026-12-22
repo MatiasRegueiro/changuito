@@ -1,8 +1,7 @@
-// Diálogo "Ajustes": orden de la lista (alfabético o libre), cambiar la
-// contraseña y salir. La persona administradora
-// además ve a todas las personas, puede sumar perfiles (con una lista vacía o
-// una copia de la suya), ponerles una contraseña nueva, borrarlos (con su
-// lista) y reemplazar el token de GitHub.
+// Diálogo "Ajustes": tema, orden de la lista (alfabético o libre), cambiar la
+// contraseña y salir. La persona administradora además ve a todas las personas,
+// puede sumar perfiles (con una lista vacía o una copia de la suya), ponerles
+// una contraseña nueva, borrarlos (con su lista) y reemplazar el token de GitHub.
 
 import {
   abrirAcceso,
@@ -22,7 +21,8 @@ import {
 } from "../cifrado.js";
 import { GitHub, NoEncontrado, rutaDeLista } from "../github.js";
 import { copiaDesmarcada, datosVacios, validarDatos } from "../modelo.js";
-import { cerrarSesion, guardarAcceso, leerAcceso } from "../sesion.js";
+import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
+import { guardarAcceso, leerAcceso } from "../sesion.js";
 import { $, $$, confirmar, crear, mostrarError, prepararDialogo } from "./dom.js";
 
 export class DialogoCuenta {
@@ -36,7 +36,8 @@ export class DialogoCuenta {
    * `al.rol(admin, adminNombre)` cuando se sabe quién administra,
    * `al.personas(acceso)` cuando se lee o cambia la lista de personas,
    * `al.orden()` devuelve { alfabetico, de } de la lista que se ve (o null si
-   * no cargó) y `al.ponerOrden(alfabetico)` lo cambia.
+   * no cargó), `al.ponerOrden(alfabetico)` lo cambia y `al.salir()` cierra la
+   * sesión.
    */
   constructor({ sesion, github, al }) {
     this.#sesion = sesion;
@@ -47,10 +48,11 @@ export class DialogoCuenta {
       this.#al.ponerOrden(evento.target.checked);
       this.#mostrarOrden();
     });
-    $("#salir").addEventListener("click", () => {
-      cerrarSesion();
-      location.reload();
+    $("#tema").addEventListener("change", (evento) => {
+      guardarPreferencia("tema", evento.target.value || undefined);
+      window.dispatchEvent(new Event("changuito:tema")); // Lo aplica inicio.js.
     });
+    $("#salir").addEventListener("click", () => this.#al.salir());
     this.#alEnviar("#form-contrasenia", () => this.#cambiarContrasenia());
     this.#alEnviar("#form-persona", () => this.#agregarPersona());
     this.#alEnviar("#form-clave-ajena", () => this.#cambiarContraseniaAjena());
@@ -70,6 +72,7 @@ export class DialogoCuenta {
     }
     this.#mostrarOpcionesDeAdmin(this.#sesion.admin === true);
     this.#mostrarOrden();
+    $("#tema").value = leerPreferencia("tema", "");
     this.#dialogo.showModal();
     this.#cargarPersonas();
   }
@@ -79,11 +82,10 @@ export class DialogoCuenta {
     const casilla = $("#orden-alfabetico");
     casilla.disabled = !orden;
     casilla.checked = orden?.alfabetico ?? true;
-    const deQuien = orden?.de ? ` Se aplica a la lista de ${orden.de}.` : "";
+    const deQuien = orden?.de ? ` (lista de ${orden.de})` : "";
     $("#orden-ayuda").textContent = (casilla.checked
-      ? "Todo se ordena solo. Si lo desactivás, acomodás categorías y productos arrastrándolos."
-      : "Acomodá categorías (de su título) y productos (de la agarradera) arrastrándolos.") +
-      " Se ve igual en todas las compus." + deQuien;
+      ? "Si lo desactivás, acomodás categorías y productos arrastrándolos"
+      : "Acomodá categorías y productos arrastrándolos") + `${deQuien}.`;
   }
 
   ponerSesion(sesion) {
@@ -169,24 +171,28 @@ export class DialogoCuenta {
 
   /**
    * Lee acceso.json, comprueba la contraseña (y, si hace falta, que sea la
-   * persona administradora) y aplica `cambio`.
+   * persona administradora), aplica `cambio(acceso, token)` y lo guarda.
+   * Devuelve lo que devuelva `cambio`.
    */
   async #modificarAcceso({ contrasenia, cambio, mensaje, soloAdmin, github = this.#github }) {
     const { acceso, sha } = await leerAcceso(github, this.#sesion.repoSitio);
     if (soloAdmin && !esAdministrador(acceso, this.#sesion.clave)) {
       throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede hacer esto.`);
     }
-    const { claveDeDatos } = await abrirAcceso(acceso, this.#sesion.clave, contrasenia);
+    const { clave } = this.#sesion;
+    const { token, renovar } = await abrirAcceso(acceso, clave, contrasenia);
     fijarAdministrador(acceso);
-    await cambio(acceso, claveDeDatos);
+    if (renovar) await cambiarContrasenia(acceso, token, clave, contrasenia);
+    const resultado = await cambio(acceso, token);
     await guardarAcceso(github, this.#sesion.repoSitio, acceso, sha, mensaje);
+    return resultado;
   }
 
   async #cambiarContrasenia() {
     const nueva = validarContrasenia($("#cuenta-nueva").value, $("#cuenta-repetir").value);
     await this.#modificarAcceso({
       contrasenia: $("#cuenta-actual").value,
-      cambio: (acceso, claveDeDatos) => cambiarContrasenia(acceso, claveDeDatos, this.#sesion.clave, nueva),
+      cambio: (acceso, token) => cambiarContrasenia(acceso, token, this.#sesion.clave, nueva),
       mensaje: `Cambio de contraseña de ${this.#sesion.nombre}`,
     });
     return "Listo: la próxima vez entrá con la contraseña nueva.";
@@ -201,9 +207,9 @@ export class DialogoCuenta {
     try {
       await this.#modificarAcceso({
         contrasenia: $("#persona-mia").value,
-        cambio: async (acceso, claveDeDatos) => {
+        cambio: async (acceso, token) => {
           // Primero se valida la persona; la lista se crea antes de darle acceso.
-          await agregarUsuario(acceso, claveDeDatos, nombre, clave, { lista });
+          await agregarUsuario(acceso, token, nombre, clave, { lista });
           await this.#crearLista(lista, copiar, nombre);
           creada = true;
         },
@@ -228,7 +234,7 @@ export class DialogoCuenta {
     const nueva = validarContrasenia($("#ajena-clave").value);
     await this.#modificarAcceso({
       contrasenia: $("#ajena-mia").value,
-      cambio: (acceso, claveDeDatos) => cambiarContrasenia(acceso, claveDeDatos, clave, nueva),
+      cambio: (acceso, token) => cambiarContrasenia(acceso, token, clave, nueva),
       mensaje: `${this.#sesion.nombre} le cambió la contraseña a ${nombre}`,
       soloAdmin: true,
     });
@@ -268,7 +274,7 @@ export class DialogoCuenta {
     await guardarAcceso(this.#github, this.#sesion.repoSitio, acceso, sha, `${this.#sesion.nombre} borró a ${nombre}`);
     if (lista) await this.#borrarLista(lista, nombre);
     await this.#cargarPersonas();
-    return `Listo: se borró a ${nombre}.`;
+    return `Listo: se borró a ${nombre}. Si no querés que pueda seguir usando el token que ya tenía, reemplazalo acá abajo.`;
   }
 
   async #borrarLista(id, nombre) {
@@ -284,14 +290,18 @@ export class DialogoCuenta {
   async #reemplazarToken() {
     const token = validarToken($("#token-nuevo").value);
     // Se usa el token nuevo para todo: el viejo puede haber vencido.
-    await this.#modificarAcceso({
+    const sinToken = await this.#modificarAcceso({
       contrasenia: $("#token-mia").value,
-      cambio: (acceso, claveDeDatos) => cambiarToken(acceso, claveDeDatos, token),
+      cambio: (acceso) => cambiarToken(acceso, token),
       mensaje: "Token de GitHub reemplazado",
       soloAdmin: true,
       github: new GitHub(token),
     });
     this.#al.tokenNuevo(token);
-    return "Listo: se guardó el token nuevo.";
+    const listo = "Listo: se guardó el token nuevo.";
+    return sinToken.length
+      ? `${listo} Para que ${sinToken.map(nombreVisible).join(" y ")} pueda seguir entrando, ` +
+          "ponele una contraseña nueva en «Personas»."
+      : listo;
   }
 }

@@ -24,6 +24,19 @@ export function crear(etiqueta, { clase = "", texto = "", atributos = {} } = {})
   return elemento;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+
+/** Un ícono de los que están dibujados en index.html. */
+export function icono(simbolo) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "icono");
+  svg.setAttribute("aria-hidden", "true");
+  const uso = document.createElementNS(SVG, "use");
+  uso.setAttribute("href", `#${simbolo}`);
+  svg.append(uso);
+  return svg;
+}
+
 /** Muestra (o esconde, con texto vacío) un mensaje de error de un formulario. */
 export function mostrarError(contenedor, texto) {
   const caja = contenedor.querySelector(".error");
@@ -53,6 +66,27 @@ export function avisar(texto, { accion = null, etiqueta = "Deshacer", duracion =
   temporizador = setTimeout(() => {
     caja.hidden = true;
   }, duracion);
+}
+
+// --- Globos (elementos con el atributo popover) -----------------------------------
+
+const MARGEN = 8; // px entre el globo y el borde de la pantalla
+
+/** Muestra `globo` debajo de `referencia` (o arriba, si abajo no entra), sin salirse de la pantalla. */
+export function mostrarGlobo(globo, referencia) {
+  globo.showPopover();
+  const caja = referencia.getBoundingClientRect();
+  const { offsetWidth: ancho, offsetHeight: alto } = globo;
+  const maximo = document.documentElement.clientWidth - ancho - MARGEN;
+  const izquierda = Math.max(MARGEN, Math.min(caja.right - ancho, maximo));
+  const entraAbajo = caja.bottom + alto + MARGEN <= window.innerHeight;
+  globo.style.left = `${izquierda}px`;
+  globo.style.top = `${entraAbajo ? caja.bottom : Math.max(MARGEN, caja.top - alto)}px`;
+}
+
+/** Los globos quedan fijos en la pantalla: si la página se desliza, se cierran. */
+export function cerrarAlDeslizar(globo) {
+  window.addEventListener("scroll", () => globo.matches(":popover-open") && globo.hidePopover(), { passive: true });
 }
 
 // --- Diálogos ----------------------------------------------------------------------

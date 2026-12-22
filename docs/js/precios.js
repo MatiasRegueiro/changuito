@@ -10,6 +10,8 @@ const PRECIO_MAXIMO = 100_000_000;
 const LARGO_TEXTO = 200;
 // Diferencia mínima para decir que una tienda es más barata que la otra.
 const DIFERENCIA_MINIMA = 0.01;
+// Desde cuándo un precio se muestra como viejo (con su fecha).
+const DIAS_PRECIO_VIEJO = 3;
 
 /** Valida precios.json y devuelve { actualizado, links: Map<link, entrada> }. */
 export function validarPrecios(crudo) {
@@ -39,23 +41,67 @@ function entradaValida(entrada, tienda) {
     consultado: fecha(entrada.consultado),
     ultimoOk: fecha(entrada.ultimo_ok),
     error: entrada.error ? texto(entrada.error) || "Error desconocido." : "",
+    // Si la tienda movió el producto, su dirección nueva (mismo código de barras).
+    reemplazo: linkValido(entrada.reemplazo, tienda),
     // Solo Carrefour: el mismo producto en Día (por código de barras). null: no
     // se buscó; "": Día no lo tiene.
-    equivalenteDia: typeof entrada.equivalente_dia !== "string"
-      ? null
-      : esEnlaceNormalizado(entrada.equivalente_dia, "dia") ? entrada.equivalente_dia : "",
+    equivalenteDia: typeof entrada.equivalente_dia === "string" ? linkValido(entrada.equivalente_dia, "dia") : null,
+    parecidosDia: parecidosValidos(entrada.parecidos_dia),
   };
 }
 
+function linkValido(link, tienda) {
+  return typeof link === "string" && esEnlaceNormalizado(link, tienda) ? link : "";
+}
+
+/** Productos de Día parecidos a uno de Carrefour, del más al menos parecido. */
+function parecidosValidos(parecidos) {
+  return (Array.isArray(parecidos) ? parecidos : [])
+    .slice(0, 5)
+    .map((crudo) => ({
+      link: linkValido(crudo?.link, "dia"),
+      nombre: texto(crudo?.nombre),
+      marca: texto(crudo?.marca),
+      cantidad: numero(crudo?.cantidad) || null,
+      unidad: UNIDADES.includes(crudo?.unidad) ? crudo.unidad : null,
+      precio: numero(crudo?.precio),
+    }))
+    .filter(({ link, nombre }) => link && nombre);
+}
+
 /**
- * Los productos de Carrefour sin link de Día cuyo equivalente en Día ya se
- * encontró: [{ id, dia }]. `productos` son los de pestañas que comparan con Día.
+ * Links que el lector encontró para `productos` y se pueden cargar solos, como
+ * cambios de la operación "enlaces": el mismo producto (mismo código de
+ * barras) en Día, para los de Carrefour que no lo tienen, y la dirección nueva
+ * de los que la tienda movió. `comparables`: ids de los que comparan con Día.
  */
-export function linksDeDiaEncontrados(productos, precios) {
-  return productos
-    .filter((producto) => producto.link && !producto.dia)
-    .map((producto) => ({ id: producto.id, dia: precios.links.get(producto.link)?.equivalenteDia }))
-    .filter(({ dia }) => dia);
+export function linksEncontrados(productos, precios, comparables) {
+  const cambios = [];
+  for (const { id, link, dia, noDia = [] } of productos) {
+    for (const [campo, de] of [["link", link], ["dia", dia]]) {
+      const a = precios.links.get(de)?.reemplazo;
+      if (a) cambios.push({ id, campo, de, a });
+    }
+    const equivalente = precios.links.get(link)?.equivalenteDia;
+    if (!dia && equivalente && comparables.has(id) && !noDia.includes(equivalente)) {
+      cambios.push({ id, campo: "dia", de: "", a: equivalente });
+    }
+  }
+  return cambios;
+}
+
+/**
+ * Los productos sin link de Día que tienen un parecido para confirmar:
+ * [{ producto, parecido }] con el más parecido que no se haya descartado.
+ */
+export function parecidosPorRevisar(productos, precios) {
+  return productos.flatMap((producto) => {
+    if (producto.dia || !producto.link) return [];
+    const descartados = producto.noDia ?? [];
+    const parecido = precios.links.get(producto.link)?.parecidosDia
+      .find(({ link }) => !descartados.includes(link));
+    return parecido ? [{ producto, parecido }] : [];
+  });
 }
 
 function promoValida(promo) {
@@ -94,13 +140,15 @@ function fecha(valor) {
  * - `promos`: promociones por cantidad o con condición (tarjeta, programa de
  *   la tienda), con lo que se paga por unidad llevando la cantidad mínima
  *   (`porUnidad`).
- * - `mejor`: el precio de una unidad, para comparar tiendas. Las promos por
- *   cantidad o con condición no cuentan: dependen de cuánto se lleve o de
- *   cómo se pague.
+ * - `mejor`: el precio de una unidad sin promos (dependen de cuánto se lleve o
+ *   de cómo se pague), para comparar tiendas; null sin stock.
+ * - `mejoresPromos`: { general, conCondicion }: la que deja el menor precio por
+ *   unidad para cualquiera y la que pide una tarjeta o un programa, si le gana.
  * - `conDescuento`: { precio, promo } con la promo que deja el menor precio
  *   por unidad (promo null si ninguna baja el precio); null sin stock.
+ * - `viejo`: hace más de DIAS_PRECIO_VIEJO días que no se puede actualizar.
  */
-export function resumir(entrada) {
+export function resumir(entrada, ahora = Date.now()) {
   if (!entrada) return null;
   const { precio, precioLista } = entrada;
   const descuento = precio > 0 && precioLista > precio
@@ -117,9 +165,9 @@ export function resumir(entrada) {
       porUnidad: yaIncluida || precio <= 0 ? null : redondear(precio * promo.factor),
     };
   });
-  const promo = promos
-    .filter((p) => p.porUnidad !== null && p.porUnidad < precio)
-    .reduce((menor, p) => (menor && menor.porUnidad <= p.porUnidad ? menor : p), null);
+  const convenientes = promos.filter((p) => p.porUnidad !== null && p.porUnidad < precio);
+  const general = laMejor(convenientes.filter((p) => !p.condicion));
+  const promo = laMejor(convenientes);
   return {
     precio,
     precioLista,
@@ -127,46 +175,77 @@ export function resumir(entrada) {
     disponible: entrada.disponible,
     promos,
     mejor: entrada.disponible ? precio : null,
+    mejoresPromos: { general, conCondicion: promo?.condicion ? promo : null },
     conDescuento: entrada.disponible ? { precio: promo?.porUnidad ?? precio, promo } : null,
     error: entrada.error,
     consultado: entrada.consultado,
     ultimoOk: entrada.ultimoOk,
+    viejo: ahora - Date.parse(entrada.ultimoOk) > DIAS_PRECIO_VIEJO * 24 * 60 * 60_000,
+    cantidad: entrada.cantidad,
+    unidad: entrada.unidad,
   };
+}
+
+/** La promo que deja el menor precio por unidad (la primera, si empatan). */
+function laMejor(promos) {
+  return promos.reduce((menor, p) => (menor && menor.porUnidad <= p.porUnidad ? menor : p), null);
+}
+
+const MEDIDAS = { g: ["kg", 1000], kg: ["kg", 1], mL: ["L", 1000], L: ["L", 1], u: ["u", 1] };
+
+/**
+ * Precio por kilo, litro o unidad: { valor, medida }, o null si no se sabe el
+ * tamaño (o es una sola unidad, que no aporta nada).
+ */
+export function precioPorMedida(precio, { cantidad, unidad }) {
+  if (!precio || !cantidad || !MEDIDAS[unidad] || (unidad === "u" && cantidad === 1)) return null;
+  const [medida, factor] = MEDIDAS[unidad];
+  return { valor: (precio / cantidad) * factor, medida };
 }
 
 function redondear(valor) {
   return Math.round(valor * 100) / 100;
 }
 
+/** El precio que se compara o se muestra: el de una unidad o, si se pide, con la mejor promo. */
+export function precioElegido(resumen, conDescuento) {
+  return (conDescuento ? resumen?.conDescuento?.precio : resumen?.mejor) ?? null;
+}
+
 /**
  * "principal", "dia" o null si no se puede comparar o salen casi lo mismo.
- * Con `conDescuento`, compara los precios con la mejor promo de cada tienda.
+ * Compara por kilo, litro o unidad si se sabe el tamaño en las dos tiendas (los
+ * envases pueden ser distintos); si no, el precio. Con `conDescuento`, usa el
+ * precio con la mejor promo de cada tienda.
  */
 export function masBarata(principal, dia, { conDescuento = false } = {}) {
-  const valor = (resumen) => (conDescuento ? resumen?.conDescuento?.precio : resumen?.mejor);
-  const [a, b] = [valor(principal), valor(dia)];
+  let [a, b] = [principal, dia].map((resumen) => precioElegido(resumen, conDescuento));
   if (!a || !b) return null;
+  const [medidaA, medidaB] = [precioPorMedida(a, principal), precioPorMedida(b, dia)];
+  if (medidaA && medidaA.medida === medidaB?.medida) [a, b] = [medidaA.valor, medidaB.valor];
   const diferencia = (a - b) / Math.max(a, b);
   if (Math.abs(diferencia) < DIFERENCIA_MINIMA) return null;
   return diferencia < 0 ? "principal" : "dia";
 }
 
-/**
- * Cuántos links tienen los productos y cuáles no se pudieron actualizar:
- * { conLink, conError, fallidos: [{ producto, tienda, error }] }.
- */
-export function estadoDePrecios(productos, precios) {
-  let conLink = 0;
-  const fallidos = [];
-  for (const producto of productos) {
-    for (const link of [producto.link, producto.dia]) {
-      if (!link) continue;
-      conLink += 1;
+/** true si las dos tiendas venden tamaños distintos: conviene ver el precio por medida. */
+export function tamaniosDistintos(principal, dia) {
+  const [a, b] = [principal, dia].map((resumen) => resumen && precioPorMedida(1, resumen));
+  return Boolean(a && b) && a.medida === b.medida && Math.abs(a.valor - b.valor) > a.valor * DIFERENCIA_MINIMA;
+}
+
+/** Los links de los productos (sin repetir): los que consulta el lector. */
+export function linksDe(productos) {
+  return new Set(productos.flatMap(({ link, dia }) => [link, dia].filter(Boolean)));
+}
+
+/** Los precios que no se pudieron actualizar: [{ producto, tienda, error }]. */
+export function preciosConError(productos, precios) {
+  return productos.flatMap((producto) =>
+    [producto.link, producto.dia].flatMap((link) => {
       const entrada = precios.links.get(link);
-      if (entrada?.error) fallidos.push({ producto, tienda: entrada.tienda, error: entrada.error });
-    }
-  }
-  return { conLink, conError: fallidos.length, fallidos };
+      return entrada?.error ? [{ producto, tienda: entrada.tienda, error: entrada.error }] : [];
+    }));
 }
 
 /** "3x2", "2do al 50%", "15% con tarjeta", "40% Tu Farmacity". */

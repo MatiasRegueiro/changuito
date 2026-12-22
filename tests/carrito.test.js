@@ -77,7 +77,7 @@ test("el carrito suma solo los marcados, con sus cantidades", () => {
   assert.equal(carrito.total, 6000 + 7500);
   assert.equal(carrito.sinPromo, 9000 + 10000);
   assert.equal(carrito.ahorro, 5500);
-  assert.equal(carrito.sinPrecio, 2);
+  assert.deepEqual(carrito.items.filter((i) => !i.costo).map((i) => i.producto.id), ["p3", "p5"], "sin precio");
   const urgentes = armarCarrito(productos, precios, { p1: 3, p2: 2 }, { soloUrgentes: true });
   assert.deepEqual(urgentes.items.map((i) => i.producto.id), ["p2"]);
   assert.equal(urgentes.total, 7500);

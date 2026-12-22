@@ -416,23 +416,62 @@ test("sugerirNombre quita la marca y el tamaño del nombre de la tienda", () => 
   assert.equal(sugerirNombre("Actron Ibuprofeno 400 mg x 20 Cáps", "Actron"), "Ibuprofeno 400 mg");
 });
 
-test("completarDia carga los links de Día encontrados, sin pisar los que ya hay", () => {
-  const ARROZ = "https://www.carrefour.com.ar/arroz-largo-fino-gallo-oro-1-kg/p";
-  const ARROZ_DIA = "https://diaonline.supermercadosdia.com.ar/arroz-largo-fino-gallo-oro-1-kg-123/p";
+const ARROZ = "https://www.carrefour.com.ar/arroz-largo-fino-gallo-oro-1-kg/p";
+const ARROZ_DIA = "https://diaonline.supermercadosdia.com.ar/arroz-largo-fino-gallo-oro-1-kg-123/p";
+
+/** Los datos de prueba, con el link de Carrefour del arroz (p2). */
+function conArroz() {
   const inicial = datosDePrueba();
-  const { datos: conLink } = aplicarOperacion(inicial, { tipo: "producto", producto: { ...inicial.productos[1], link: ARROZ } });
-  const otro = "https://diaonline.supermercadosdia.com.ar/otra-leche-1-l-9/p";
+  return aplicarOperacion(inicial, { tipo: "producto", producto: { ...inicial.productos[1], link: ARROZ } }).datos;
+}
+
+const aplicar = (datos, operacion) => {
+  const resultado = aplicarOperacion(datos, operacion);
+  assert.ok(resultado.aplicada, resultado.motivo);
+  return resultado.datos;
+};
+const elArroz = (datos) => datos.productos.find((p) => p.id === "p2");
+
+test("enlaces: carga los links encontrados sin pisar los que cargó la persona", () => {
+  const inicial = conArroz();
   const cambios = [
-    { id: "p1", dia: otro }, // Ya tiene link de Día: no se pisa.
-    { id: "p2", dia: ARROZ_DIA },
-    { id: "p4", dia: ARROZ_DIA }, // Farmacity no compara con Día.
-    { id: "p3", dia: "https://evil.example.com/x/p" }, // No es de Día.
-    { id: "no-existe", dia: ARROZ_DIA },
+    { id: "p1", campo: "dia", de: "", a: ARROZ_DIA }, // Ya tiene link de Día: no se pisa.
+    { id: "p2", campo: "dia", de: "", a: ARROZ_DIA },
+    { id: "p4", campo: "dia", de: "", a: ARROZ_DIA }, // Farmacity no compara con Día.
+    { id: "p3", campo: "dia", de: "", a: "https://evil.example.com/x/p" }, // No es de Día.
+    { id: "p1", campo: "link", de: LECHE, a: "https://www.carrefour.com.ar/leche-nueva-1-l/p" }, // La tienda lo movió.
+    { id: "p2", campo: "nombre", de: "Arroz", a: "Otro" }, // Campo que no es un link.
+    { id: "no-existe", campo: "dia", de: "", a: ARROZ_DIA },
+    null,
   ];
-  const { datos, aplicada } = aplicarOperacion(conLink, { tipo: "completarDia", cambios });
-  assert.ok(aplicada);
-  const dia = Object.fromEntries(datos.productos.map((p) => [p.id, p.dia]));
-  assert.deepEqual(dia, { p1: LECHE_DIA, p2: ARROZ_DIA, p3: "", p4: "" });
-  assert.equal(conLink.productos[1].dia, "", "no cambia los datos originales");
-  assert.equal(aplicarOperacion(datos, { tipo: "completarDia", cambios: "basura" }).aplicada, false);
+  const datos = aplicar(inicial, { tipo: "enlaces", cambios });
+  assert.deepEqual(datos.productos.map((p) => p.dia), [LECHE_DIA, ARROZ_DIA, "", ""]);
+  assert.equal(datos.productos[0].link, "https://www.carrefour.com.ar/leche-nueva-1-l/p");
+  assert.equal(elArroz(datos).nombre, "Arroz");
+  assert.equal(elArroz(inicial).dia, "", "no cambia los datos originales");
+  assert.equal(aplicarOperacion(datos, { tipo: "enlaces", cambios: "basura" }).aplicada, false);
+});
+
+test("un link de Día que se quita queda descartado; si se vuelve a poner, no", () => {
+  const conDia = aplicar(conArroz(), { tipo: "enlaces", cambios: [{ id: "p2", campo: "dia", de: "", a: ARROZ_DIA }] });
+  assert.equal(elArroz(conDia).noDia, undefined);
+  // Al deshacer.
+  const sinDia = aplicar(conDia, { tipo: "enlaces", cambios: [{ id: "p2", campo: "dia", de: ARROZ_DIA, a: "" }] });
+  assert.deepEqual([elArroz(sinDia).dia, elArroz(sinDia).noDia], ["", [ARROZ_DIA]]);
+  // Al borrarlo en el formulario (que no conoce `noDia`), y se conserva al leer el archivo.
+  const delFormulario = { ...elArroz(conDia), dia: "" };
+  const borrado = aplicar(conDia, { tipo: "producto", producto: delFormulario });
+  assert.deepEqual(elArroz(validarDatos(borrado).datos).noDia, [ARROZ_DIA]);
+  const renombrado = aplicar(borrado, { tipo: "producto", producto: { ...delFormulario, nombre: "Arroz fino" } });
+  assert.deepEqual(elArroz(renombrado).noDia, [ARROZ_DIA]);
+  // Si la persona lo pone a mano, deja de estar descartado.
+  const repuesto = aplicar(renombrado, { tipo: "producto", producto: { ...delFormulario, dia: ARROZ_DIA } });
+  assert.deepEqual([elArroz(repuesto).dia, elArroz(repuesto).noDia], [ARROZ_DIA, undefined]);
+});
+
+test("descartar un parecido de Día", () => {
+  const datos = aplicar(conArroz(), { tipo: "descartarDia", id: "p2", link: ARROZ_DIA });
+  assert.deepEqual(elArroz(datos).noDia, [ARROZ_DIA]);
+  assert.equal(aplicarOperacion(datos, { tipo: "descartarDia", id: "p2", link: "https://evil.example.com/x/p" }).aplicada, false);
+  assert.equal(aplicarOperacion(datos, { tipo: "descartarDia", id: "p99", link: ARROZ_DIA }).aplicada, false);
 });

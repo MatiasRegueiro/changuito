@@ -1,42 +1,45 @@
 // Changuito: arranque de la app y coordinación entre pantalla y datos.
 
+import { guardarPagina } from "./actualizaciones.js";
 import { Lista, Precios } from "./almacen.js";
 import { administrador, esAdministrador, listaDe, nombreVisible, usuariosDe } from "./cifrado.js";
 import { LectorDePrecios } from "./corridas.js";
-import { NOMBRE_TIENDA } from "./enlaces.js";
+import { depurar } from "./depurar.js";
 import { ErrorDeRed, ErrorDeToken, GitHub, rutaDeLista } from "./github.js";
 import {
   comparaConDia,
   descripcion,
   nuevoId,
   ordenAlfabetico,
-  pestaniaDeProducto,
   productosDePestania,
   siguienteCategoria,
   siguienteProducto,
 } from "./modelo.js";
-import { estadoDePrecios, linksDeDiaEncontrados } from "./precios.js";
+import { linksDe, linksEncontrados, parecidosPorRevisar } from "./precios.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
-import { formatearFechaCon, formatearFechaCorta, plural } from "./texto.js";
+import { esDeHoy, plural } from "./texto.js";
 import { mostrarAcceso, mostrarConfiguracion } from "./ui/acceso.js";
 import { DialogoCarrito } from "./ui/carrito.js";
 import { DialogoCategorias } from "./ui/categorias.js";
 import { DialogoCuenta } from "./ui/cuenta.js";
-import { $, $$, avisar, confirmar, crear } from "./ui/dom.js";
+import { $, avisar, confirmar, crear } from "./ui/dom.js";
+import { EstadoDePrecios } from "./ui/estado-precios.js";
 import { VistaLista } from "./ui/lista.js";
+import { DialogoParecidos } from "./ui/parecidos.js";
 import { DialogoPestania } from "./ui/pestanias.js";
 import { DialogoProducto } from "./ui/producto.js";
 
 const REFRESCO = 2 * 60_000;
 const ESPERA_ENTRE_REFRESCOS = 5000;
 
-conectarTema();
 iniciar();
 
 async function iniciar() {
   if (document.documentElement.hasAttribute("data-en-marco")) return;
-  const sesion = leerSesion();
+  guardarPagina((usar) =>
+    avisar("Hay una versión nueva de Changuito.", { accion: usar, etiqueta: "Actualizar", duracion: 20_000 }));
+  const sesion = await leerSesion();
   if (sesion) {
     abrirAplicacion(sesion);
     return;
@@ -52,30 +55,9 @@ async function iniciar() {
   else mostrarConfiguracion(entrar);
 }
 
-function entrar(sesion) {
-  guardarSesion(sesion);
+async function entrar(sesion) {
+  await guardarSesion(sesion); // Antes de seguir: si se recarga enseguida, no hay que volver a entrar.
   abrirAplicacion(sesion);
-}
-
-// --- Tema claro / oscuro -------------------------------------------------------------
-
-function conectarTema() {
-  const raiz = document.documentElement;
-  const pintar = () => {
-    for (const boton of $$(".cambiar-tema")) {
-      const oscuro = raiz.dataset.tema === "oscuro";
-      boton.setAttribute("aria-pressed", String(oscuro));
-      boton.title = oscuro ? "Pasar al modo claro" : "Pasar al modo oscuro";
-    }
-  };
-  for (const boton of $$(".cambiar-tema")) {
-    boton.addEventListener("click", () => {
-      raiz.dataset.tema = raiz.dataset.tema === "oscuro" ? "claro" : "oscuro";
-      guardarPreferencia("tema", raiz.dataset.tema);
-      pintar();
-    });
-  }
-  pintar();
 }
 
 // --- La aplicación ------------------------------------------------------------------
@@ -86,7 +68,7 @@ function abrirAplicacion(sesionInicial) {
   $("#nombre-usuario").textContent = sesion.nombre;
   $("#abrir-cuenta").setAttribute("aria-label", `Ajustes (${sesion.nombre})`);
   const github = new GitHub(sesion.token);
-  /** Copia en esta compu de lo último leído de GitHub, para abrir al instante. */
+  /** Lo último leído de GitHub queda en el dispositivo, para abrir al instante y sin conexión. */
   const memoria = (clave) => ({
     leer: () => leerPreferencia(`copia:${clave}`, null),
     guardar: (valor) => guardarPreferencia(`copia:${clave}`, valor),
@@ -95,13 +77,13 @@ function abrirAplicacion(sesionInicial) {
   precios.usarCopia();
   const lector = new LectorDePrecios({ github, repo: sesion.repoDatos, precios });
   // Si no se pueden leer los precios, la lista se muestra igual (sin precios).
-  const preciosIniciales = precios.cargar().catch(() => false);
-  preciosIniciales.then((cambiaron) => {
-    if (cambiaron && lista?.datos) {
-      vista.redibujar();
-      mostrarEstadoDePrecios();
-    }
-  });
+  const preciosAlDia = precios.cargar().then(
+    (cambiaron) => {
+      if (cambiaron) mostrarPrecios();
+      return true;
+    },
+    () => false,
+  );
   let lista = null; // La lista que se está viendo (la propia o, para quien administra, otra).
   let idListaVista = sesion.lista;
 
@@ -125,11 +107,11 @@ function abrirAplicacion(sesionInicial) {
     agregar: (opciones) => producto.abrir({ ...opciones, pestania: pestaniaActual().id }),
     categorias: () => categorias.abrir(pestaniaActual().id),
     editarPestania: (id) => dialogoPestania.abrir(id),
-    pestaniaElegida: () => mostrarEstadoDePrecios(),
+    pestaniaElegida: () => actualizarTotales(),
     desmarcarTodo: () => desmarcar(false),
     desmarcarUrgentes: () => desmarcar(true),
-    // Primero se cargan los que el lector ya encontró; el resto se busca al actualizar.
-    buscarEnDia: () => actualizarPrecios(completarLinksDeDia()),
+    buscarEnDia: () => actualizarPrecios(),
+    revisarParecidos: () => parecidos.abrir(),
     mover(id, categoria, antesDe = null) {
       const antes = lista.datos.productos.find((p) => p.id === id);
       const siguiente = siguienteProducto(lista.datos, id);
@@ -219,7 +201,7 @@ function abrirAplicacion(sesionInicial) {
   const categorias = new DialogoCategorias({ lista });
   const carrito = new DialogoCarrito({
     obtener: () => (lista?.datos ? { datos: lista.datos, pestania: pestaniaActual(), precios: precios.actual } : null),
-    // Las cantidades son de cada compu, por lista (no se guardan en la lista).
+    // Las cantidades son de cada dispositivo, por lista (no se guardan en la lista).
     cantidades: {
       leer() {
         const todas = leerPreferencia("carrito", {});
@@ -233,18 +215,36 @@ function abrirAplicacion(sesionInicial) {
       },
     },
   });
+  const parecidos = new DialogoParecidos({
+    obtener: parecidosDeLaLista,
+    al: {
+      aceptar: (id, link) => hacer({ tipo: "enlaces", cambios: [{ id, campo: "dia", de: "", a: link }] }),
+      descartar: (id, link) => hacer({ tipo: "descartarDia", id, link }),
+    },
+  });
+  const estadoDePrecios = new EstadoDePrecios({
+    actualizar: () => actualizarPrecios(),
+    elegir: (id) => vista.senalar(id),
+  });
   const dialogoPestania = new DialogoPestania({ lista, al: { elegir: (id) => vista.elegirPestania(id) } });
   const cuenta = new DialogoCuenta({
     sesion,
     github,
     al: {
       tokenNuevo(token) {
-        // Lo más simple y seguro: guardar la sesión con el token nuevo y recargar.
-        sesion = { ...sesion, token };
-        guardarSesion(sesion);
+        github.ponerToken(token);
+        cambiarSesion({ token });
+        ocultarBanda(bandaActual);
+        verLista(idListaVista);
+      },
+      async salir() {
+        await lista?.guardarAhora();
+        const sinGuardar = "Hay cambios que no se llegaron a guardar (¿hay Internet?). Si salís ahora, se pierden.";
+        if (lista?.hayCambiosSinGuardar && !(await confirmar(sinGuardar, "Salir igual"))) return;
+        await cerrarSesion();
         location.reload();
       },
-      rol: (admin, adminNombre) => actualizarRol(admin, adminNombre),
+      rol: (admin, adminNombre) => cambiarSesion({ admin, adminNombre }),
       personas: (acceso) => mostrarPersonas(acceso),
       orden() {
         if (!lista?.datos) return null;
@@ -267,7 +267,10 @@ function abrirAplicacion(sesionInicial) {
 
   // --- Ver una lista (la propia o la de otra persona) --------------------------------
 
-  /** Muestra la lista `idLista`. Antes guarda lo pendiente de la anterior. */
+  /**
+   * Muestra la lista `idLista`. Antes guarda lo pendiente de la anterior.
+   * Devuelve true si quedó al día con GitHub.
+   */
   async function verLista(idLista) {
     const anterior = lista;
     if (anterior) {
@@ -275,7 +278,7 @@ function abrirAplicacion(sesionInicial) {
       if (anterior.hayCambiosSinGuardar) {
         avisar("Los últimos cambios todavía no se guardaron: revisá la conexión y probá de nuevo.");
         $("#ver-lista").value = idListaVista;
-        return;
+        return false;
       }
     }
     idListaVista = idLista;
@@ -286,51 +289,48 @@ function abrirAplicacion(sesionInicial) {
       ruta: rutaDeLista(idLista),
       usuario: sesion.nombre,
       memoria: memoria(idLista),
+      memoriaDePendientes: memoria(`pendientes:${idLista}`),
     });
     conectarLista(nueva);
     lista = nueva;
     for (const dialogo of [producto, categorias, dialogoPestania]) dialogo.ponerLista(nueva);
     vista.ponerLista(idLista);
     $("#ver-lista-caja").classList.toggle("ajena", idLista !== sesion.lista);
-    // Si hay una copia en esta compu, se muestra ya y se puede usar; los cambios
+    // Si hay una copia en el dispositivo, se muestra ya y se puede usar; los cambios
     // de GitHub se suman cuando llegan. Si no, no se puede tocar hasta que cargue.
     const zonas = [$("#contenido"), $(".fila-pestanias"), $(".barra-lista")];
     const conCopia = nueva.usarCopia();
-    if (conCopia) {
-      vista.mostrar(nueva.datos, precios);
-      mostrarEstadoDePrecios();
-    } else {
-      for (const zona of zonas) zona.inert = true;
-      $("#estado-precios").textContent = "Cargando…";
-    }
+    if (conCopia) mostrarLista();
+    else for (const zona of zonas) zona.inert = true;
+    $("#cargando").hidden = conCopia;
     try {
       const { descartados, cambio } = await nueva.cargar();
-      if (lista !== nueva) return; // Mientras cargaba, se eligió otra lista.
+      if (lista !== nueva) return false; // Mientras cargaba, se eligió otra lista.
       if (descartados) avisar(`Se ignoraron ${plural(descartados, "dato dañado", "datos dañados")} de la lista.`);
-      if (!cambio && conCopia) {
-        ocultarBanda("cargar");
-        return;
-      }
+      if (cambio || !conCopia) mostrarLista();
     } catch (error) {
-      if (lista !== nueva) return;
-      if (!conCopia) $("#estado-precios").textContent = "";
-      mostrarErrorDeGitHub(error, "cargar");
-      return;
+      if (lista === nueva) mostrarErrorDeGitHub(error, "cargar");
+      return false;
+    } finally {
+      if (lista === nueva) $("#cargando").hidden = true;
     }
     for (const zona of zonas) zona.inert = false;
     ocultarBanda("cargar");
-    vista.mostrar(nueva.datos, precios);
-    mostrarEstadoDePrecios();
+    return true;
+  }
+
+  function mostrarLista() {
+    vista.mostrar(lista.datos, precios);
+    actualizarTotales();
   }
 
   function conectarLista(observada) {
     const esLaActual = () => observada === lista;
     observada.addEventListener("cambio", (evento) => {
       if (!esLaActual()) return;
-      vista.mostrar(observada.datos, precios);
+      mostrarLista();
       if (categorias.abierto) categorias.actualizar();
-      if (evento.detail.origen === "remoto") avisar("La lista se actualizó con cambios de otra compu.");
-      mostrarEstadoDePrecios();
+      if (evento.detail.origen === "remoto") avisar("La lista se actualizó con cambios de otro dispositivo.");
     });
     observada.addEventListener("rechazadas", (evento) => {
       const [primera] = evento.detail.rechazadas;
@@ -365,140 +365,94 @@ function abrirAplicacion(sesionInicial) {
 
   // --- Precios ---------------------------------------------------------------------
 
-  $("#actualizar-precios").addEventListener("click", () => actualizarPrecios());
+  /** Los productos de la lista que se comparan con Día (los de Carrefour). */
+  function comparables() {
+    const { pestanias } = lista.datos;
+    return pestanias.filter(comparaConDia).flatMap(({ id }) => productosDePestania(lista.datos, id));
+  }
 
-  /**
-   * Actualiza todos los precios; de paso, el lector busca en Día los productos
-   * de Carrefour. `yaCargados`: links de Día que se acaban de cargar (se suman
-   * al aviso del final).
-   */
-  function actualizarPrecios(yaCargados = []) {
-    if (yaCargados.length) avisarLinksDeDia(yaCargados);
-    if (lector.actualizandoTodo) return;
-    lector.actualizarTodo().then(
-      () => {
-        const cargados = [...yaCargados, ...completarLinksDeDia()];
-        if (cargados.length) avisarLinksDeDia(cargados, "Precios actualizados. ");
-        else avisar("Precios actualizados.");
-      },
-      (error) => mostrarErrorDeGitHub(error, "precios"),
-    );
+  function parecidosDeLaLista() {
+    return lista?.datos ? parecidosPorRevisar(comparables(), precios.actual) : [];
   }
 
   /**
-   * Carga en la lista los links de Día que encontró el lector (por código de
-   * barras) para productos de Carrefour que no tenían. Devuelve los cambios
-   * hechos: [{ id, dia }].
+   * Actualiza todos los precios (o espera a que termine la actualización en
+   * curso). De paso, el lector busca en Día los productos de Carrefour.
+   * `sola`: no la pidió la persona, así que solo se avisa si hay algo para ver.
    */
-  function completarLinksDeDia() {
-    if (!lista?.datos) return [];
-    const datos = lista.datos;
-    const productos = datos.productos.filter((p) => comparaConDia(pestaniaDeProducto(datos, p)));
-    const cambios = linksDeDiaEncontrados(productos, precios.actual);
-    return cambios.length && hacer({ tipo: "completarDia", cambios }) ? cambios : [];
-  }
-
-  function avisarLinksDeDia(cambios, prefijo = "") {
-    const cuantos = plural(cambios.length, "producto");
-    avisar(`${prefijo}Se encontraron en Día ${cuantos} de Carrefour.`, {
-      // Deshacer quita solo esos links (lo demás del producto queda como está).
-      accion: () => {
-        for (const { id, dia } of cambios) {
-          const producto = lista.datos.productos.find((p) => p.id === id);
-          if (producto?.dia === dia) hacer({ tipo: "producto", producto: { ...producto, dia: "" } });
-        }
-      },
-    });
-  }
-  lector.addEventListener("estado", mostrarEstadoDePrecios);
-  lector.addEventListener("precios", () => {
-    vista.redibujar();
-    mostrarEstadoDePrecios();
-  });
-
-  function mostrarEstadoDePrecios() {
-    const boton = $("#actualizar-precios");
-    const actualizando = lector.actualizandoTodo;
-    boton.disabled = actualizando;
-    boton.classList.toggle("actualizando", actualizando);
-    $("span", boton).textContent = actualizando ? "Actualizando…" : "Actualizar precios";
-    // Resumido debajo del botón; el texto completo, al pasar el mouse.
-    const estado = $("#estado-precios");
-    const poner = (corto, completo = corto) => {
-      estado.textContent = corto;
-      estado.title = completo;
-    };
-    const pestania = lista?.datos && pestaniaActual();
-    let fallidos = [];
-    if (!pestania) {
-      poner("");
-    } else if (actualizando) {
-      poner("Consultando las tiendas…", "Consultando las tiendas: tarda alrededor de un minuto.");
-    } else if (!pestania.tienda) {
-      poner("Sin tienda online", `${pestania.nombre} no tiene tienda online: no muestra precios.`);
-    } else {
-      const resultado = estadoDePrecios(productosDePestania(lista.datos, pestania.id), precios.actual);
-      const actualizado = precios.actual.actualizado;
-      const tienda = NOMBRE_TIENDA[pestania.tienda];
-      if (!resultado.conLink) {
-        poner(`Sin links de ${tienda}`, `Para ver precios, agregá el link de ${tienda} a los productos.`);
-      } else if (!actualizado) {
-        poner("Sin consultar", "Los precios todavía no se consultaron.");
-      } else {
-        const { conError } = resultado;
-        poner(
-          `${formatearFechaCorta(actualizado)}${conError ? ` · ${conError} sin actualizar` : ""}`,
-          `Precios ${formatearFechaCon(actualizado)}` +
-            (conError ? `, ${plural(conError, "no se pudo actualizar", "no se pudieron actualizar")}.` : "."),
-        );
-        fallidos = resultado.fallidos;
-      }
+  async function actualizarPrecios({ sola = false } = {}) {
+    try {
+      await lector.actualizarTodo();
+    } catch (error) {
+      if (sola) depurar("No se pudieron actualizar los precios:", error);
+      else mostrarErrorDeGitHub(error, "precios");
+      return;
     }
-    mostrarFallidos(fallidos);
+    if (!cargarLinksEncontrados() && !ofrecerParecidos() && !sola) avisar("Precios actualizados.");
+  }
+
+  /** La primera vez que se abre Changuito en el día, los precios se actualizan solos. */
+  function actualizarUnaVezPorDia() {
+    const hoy = new Date().toDateString();
+    if (esDeHoy(precios.actual.actualizado) || leerPreferencia("intentoDePrecios", "") === hoy) return;
+    if (!linksDe(lista.datos.productos).size) return;
+    guardarPreferencia("intentoDePrecios", hoy);
+    actualizarPrecios({ sola: true });
+  }
+
+  /**
+   * Carga en la lista los links que encontró el lector: el mismo producto en
+   * Día y la dirección nueva de los que la tienda movió. Devuelve true si avisó.
+   */
+  function cargarLinksEncontrados() {
+    const { productos } = lista.datos;
+    const cambios = linksEncontrados(productos, precios.actual, new Set(comparables().map(({ id }) => id)));
+    if (!cambios.length || !hacer({ tipo: "enlaces", cambios })) return false;
+    const deDia = cambios.filter(({ de }) => !de);
+    if (!deDia.length) {
+      avisar(`Se corrigió el link de ${plural(cambios.length, "producto")} que la tienda cambió de lugar.`);
+      return true;
+    }
+    avisar(`Se encontraron en Día ${plural(deDia.length, "producto")} de Carrefour.`, {
+      accion: () => hacer({ tipo: "enlaces", cambios: deDia.map(({ id, campo, de, a }) => ({ id, campo, de: a, a: de })) }),
+    });
+    return true;
+  }
+
+  /** Avisa si hay productos parecidos de Día nuevos para revisar. Devuelve true si avisó. */
+  function ofrecerParecidos() {
+    const cantidad = parecidosDeLaLista().length;
+    const avisados = leerPreferencia("parecidosAvisados", 0);
+    guardarPreferencia("parecidosAvisados", cantidad);
+    if (cantidad <= avisados) return false;
+    avisar(`Hay ${plural(cantidad, "producto parecido", "productos parecidos")} en Día para revisar.`, {
+      accion: () => parecidos.abrir(),
+      etiqueta: "Revisar",
+      duracion: 12_000,
+    });
+    return true;
+  }
+
+  function mostrarPrecios() {
+    vista.redibujar();
+    precios.cambiados.clear(); // Los que cambiaron se resaltan una sola vez.
+    actualizarTotales();
+  }
+
+  /** Lo que depende de los precios y no está en las filas: el botón, el aviso y el carrito. */
+  function actualizarTotales() {
+    estadoDePrecios.mostrar({
+      fase: lector.fase,
+      precios: precios.actual,
+      datos: lista?.datos ?? null,
+      pestania: pestaniaActual(),
+    });
+    vista.ponerParecidos(parecidosDeLaLista().length);
     carrito.actualizar();
   }
 
-  /** Ícono al lado del estado: al pasar el mouse (o tocarlo), cuáles no se pudieron actualizar. */
-  function mostrarFallidos(fallidos) {
-    const caja = $("#fallidos");
-    caja.hidden = fallidos.length === 0;
-    if (caja.hidden) caja.classList.remove("abierto");
-    const detalle = $("#detalle-fallidos");
-    detalle.replaceChildren(
-      crear("span", { clase: "dp-titulo", texto: "No se pudieron actualizar:" }),
-      ...fallidos.map(({ producto, tienda, error }) => {
-        const item = crear("button", { clase: "fallido", atributos: { type: "button" } });
-        item.dataset.id = producto.id;
-        item.append(
-          crear("span", { clase: "fallido-nombre", texto: `${descripcion(producto)} (${NOMBRE_TIENDA[tienda]})` }),
-          crear("span", { clase: "fallido-error", texto: error }),
-        );
-        return item;
-      }),
-    );
-  }
-
-  function cerrarFallidos() {
-    $("#fallidos").classList.remove("abierto");
-    $(".ver-fallidos").setAttribute("aria-expanded", "false");
-  }
-
-  $(".ver-fallidos").addEventListener("click", () => {
-    const abierto = $("#fallidos").classList.toggle("abierto");
-    $(".ver-fallidos").setAttribute("aria-expanded", String(abierto));
-  });
-  $("#detalle-fallidos").addEventListener("click", (evento) => {
-    const item = evento.target.closest(".fallido");
-    if (!item) return;
-    cerrarFallidos();
-    vista.senalar(item.dataset.id);
-  });
-  document.addEventListener("click", (evento) => {
-    if (!evento.target.closest?.("#fallidos")) cerrarFallidos();
-  });
-  document.addEventListener("keydown", (evento) => {
-    if (evento.key === "Escape") cerrarFallidos();
-  });
+  lector.addEventListener("estado", actualizarTotales);
+  lector.addEventListener("precios", mostrarPrecios);
 
   // --- Errores de conexión o de token: una banda arriba de la lista -------------------
 
@@ -521,13 +475,15 @@ function abrirAplicacion(sesionInicial) {
       boton.onclick = () => cuenta.abrir({ seccion: "token" });
     } else {
       const prefijo = origen === "guardar" ? "No se pudieron guardar los últimos cambios. " : "";
-      $("p", banda).textContent = `${prefijo}${error.message}`;
+      $("p", banda).textContent = error instanceof ErrorDeRed && lista?.datos
+        ? "Sin conexión. Podés seguir usando la lista: los cambios se guardan cuando vuelva Internet."
+        : `${prefijo}${error.message}`;
       boton.textContent = "Reintentar";
       boton.onclick = () => {
         ocultarBanda(origen);
         if (origen === "guardar") lista.reintentar();
         else if (origen === "cargar") verLista(idListaVista);
-        else $("#actualizar-precios").click();
+        else actualizarPrecios();
       };
     }
     boton.hidden = false;
@@ -550,33 +506,46 @@ function abrirAplicacion(sesionInicial) {
     }
   });
 
-  function actualizarRol(admin, adminNombre) {
-    if (admin === sesion.admin && adminNombre === sesion.adminNombre) return;
-    sesion = { ...sesion, admin, adminNombre };
+  function cambiarSesion(cambios) {
+    if (Object.entries(cambios).every(([campo, valor]) => sesion[campo] === valor)) return;
+    sesion = { ...sesion, ...cambios };
     guardarSesion(sesion);
     cuenta.ponerSesion(sesion);
   }
 
   // Si a esta persona la borraron, se le cierra la sesión; y se repasa su rol.
   leerAccesoPublicado()
-    .then((acceso) => {
+    .then(async (acceso) => {
       const usuarios = usuariosDe(acceso);
       if (!usuarios.length) return;
       if (!usuarios.some((usuario) => usuario.clave === sesion.clave)) {
-        cerrarSesion(`${sesion.nombre} ya no está en Changuito: pedile a ${nombreVisible(administrador(acceso))} que te vuelva a sumar.`);
+        await cerrarSesion(`${sesion.nombre} ya no está en Changuito: pedile a ${nombreVisible(administrador(acceso))} que te vuelva a sumar.`);
         location.reload();
         return;
       }
-      actualizarRol(esAdministrador(acceso, sesion.clave), nombreVisible(administrador(acceso)));
+      cambiarSesion({
+        admin: esAdministrador(acceso, sesion.clave),
+        adminNombre: nombreVisible(administrador(acceso)),
+      });
       mostrarPersonas(acceso);
     })
     .catch(() => {
       // Sin conexión: se revisa la próxima vez.
     });
 
-  // --- Carga inicial y mantenerse al día con otras compus -----------------------------
+  // --- Carga inicial y mantenerse al día ---------------------------------------------
 
-  verLista(sesion.lista).then(() => lector.reanudar());
+  Promise.all([verLista(sesion.lista), preciosAlDia]).then((alDia) => {
+    lector.reanudar();
+    if (lector.actualizandoTodo) actualizarPrecios({ sola: true }); // La pidió antes de recargar.
+    if (alDia.every(Boolean)) alEstarAlDia();
+  });
+
+  function alEstarAlDia() {
+    if (idListaVista !== sesion.lista) return; // La lista de otra persona se completa en su dispositivo.
+    cargarLinksEncontrados();
+    actualizarUnaVezPorDia();
+  }
 
   let ultimoRefresco = Date.now();
   async function refrescar() {
@@ -584,29 +553,20 @@ function abrirAplicacion(sesionInicial) {
     if (producto.abierto || !lista?.datos) return;
     ultimoRefresco = Date.now();
     try {
-      await lista.refrescar();
-      if (await precios.cargar()) {
-        vista.redibujar();
-        mostrarEstadoDePrecios();
-      }
+      if (lista.hayCambiosSinGuardar) await lista.reintentar();
+      else await lista.refrescar();
+      if (await precios.cargar()) mostrarPrecios();
       ocultarBanda("cargar");
+      alEstarAlDia();
     } catch (error) {
       if (!(error instanceof ErrorDeRed)) mostrarErrorDeGitHub(error, "cargar");
     }
   }
   window.addEventListener("focus", refrescar);
+  window.addEventListener("online", refrescar);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) lista?.guardarAhora();
     else refrescar();
   });
   setInterval(refrescar, REFRESCO);
-  window.addEventListener("online", () => {
-    if (lista?.error) lista.reintentar();
-  });
-  window.addEventListener("beforeunload", (evento) => {
-    if (lista?.hayCambiosSinGuardar) {
-      lista.guardarAhora();
-      evento.preventDefault();
-    }
-  });
 }

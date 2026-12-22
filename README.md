@@ -1,10 +1,10 @@
 # Changuito
 
 La lista de compras, en **https://changuito.dev.ar**: se abre desde cualquier
-compu (aunque la tuya esté apagada), cada persona tiene su propia lista,
-separada en pestañas por comercio (Carrefour, Farmacity, la verdulería...),
-muestra los precios de Carrefour, Día y Farmacity con sus promociones, y solo
-pueden entrar las personas que tienen usuario y contraseña.
+compu o celular, también sin Internet. Cada persona tiene su propia lista,
+separada en pestañas por comercio (Carrefour, Farmacity, la verdulería...), con
+los precios de Carrefour, Día y Farmacity y sus promociones. Solo pueden entrar
+las personas que tienen usuario y contraseña.
 
 ## Cómo funciona
 
@@ -16,7 +16,8 @@ changuito.dev.ar ──(CNAME)──► GitHub Pages: la página (repositorio p�
                        ├─ listas/       una lista por persona (las escribe la página)
                        ├─ precios.json  los precios (los escribe el lector)
                        └─ lector de precios (GitHub Actions): consulta Carrefour,
-                          Día y Farmacity cuando tocás «Actualizar precios»
+                          Día y Farmacity una vez por día, cuando abrís
+                          Changuito, o al tocar «Actualizar precios»
 ```
 
 - **Sin servidor propio y gratis**: GitHub guarda la página y los datos, y
@@ -24,8 +25,8 @@ changuito.dev.ar ──(CNAME)──► GitHub Pages: la página (repositorio p�
 - **Las listas son privadas**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
 - **Usuario y contraseña**: el token de GitHub se publica *cifrado* en
-  `docs/acceso.json`; solo se abre con la contraseña de alguna de las personas
-  configuradas (PBKDF2-SHA256 con 600.000 iteraciones + AES-GCM).
+  `docs/acceso.json`, por separado para cada persona; cada una lo abre con su
+  contraseña (ver [Seguridad](#seguridad)).
 
 ## Instalación (una sola vez)
 
@@ -49,24 +50,19 @@ Tocá **Create repository** en cada uno.
 
 ### 2. Subir los archivos
 
-Los archivos están en tu compu, en `Changuito\Versión web`.
+Con [git](https://git-scm.com), en la carpeta de cada repositorio (`changuito` y
+`changuito-datos`):
 
-1. Abrí `changuito-datos` en GitHub y tocá el enlace **uploading an existing
-   file**.
-2. Arrastrá **todo el contenido** de la carpeta `changuito-datos` (no la
-   carpeta en sí: lo de adentro) y abajo tocá **Commit changes**.
-3. Todavía en `changuito-datos`: **Add file** → **Create new file**.
-   - En el nombre escribí `.github/workflows/precios.yml` (con cada barra,
-     GitHub arma la carpeta).
-   - Abrí `Versión web\precios.yml` con el Bloc de notas, copiá todo y
-     pegalo en GitHub.
-   - Tocá **Commit changes**. Este archivo es el que corre el lector de
-     precios.
-4. Repetí el punto 1 y 2 con el repositorio `changuito` y el contenido de la
-   carpeta `changuito` (incluidas `docs`, `tests` y los archivos sueltos).
+```
+git init --initial-branch main
+git add .
+git commit -m "Changuito"
+git remote add origin https://github.com/TU-USUARIO/NOMBRE-DEL-REPOSITORIO.git
+git push -u origin main
+```
 
-Para comprobarlo: en `changuito-datos` tenés que ver las carpetas `.github` y
-`changuito_precios`; en `changuito`, la carpeta `docs`. (La carpeta `listas`
+Para comprobarlo: los dos tienen que tener la carpeta `.github`; `changuito`,
+además, `docs`; y `changuito-datos`, `changuito_precios`. (La carpeta `listas`
 aparece sola cuando se guarda la primera lista.)
 
 ### 3. Crear el token
@@ -91,9 +87,14 @@ aparece sola cuando se guarda la primera lista.)
 
 En el repositorio `changuito`: **Settings** → **Pages**.
 
-1. **Source**: `Deploy from a branch`. **Branch**: `main` y carpeta `/docs`
-   → **Save**.
+1. **Source**: `GitHub Actions`.
 2. **Custom domain**: `changuito.dev.ar` → **Save**.
+3. En la pestaña **Actions** del repositorio → **Publicar** → **Run workflow**.
+   Desde ahí se publica sola con cada cambio.
+
+> También funciona con **Source**: `Deploy from a branch`, `main`, `/docs`: es la
+> misma página sin construir, un poco más lenta para abrir y sin la versión que
+> queda guardada en el dispositivo.
 
 ### 5. Apuntar changuito.dev.ar a GitHub
 
@@ -134,22 +135,23 @@ entrar** y listo.
 1. Editá un producto (lápiz al pasar el mouse) y pegá el link de la tienda
    de su pestaña (**Link de Carrefour** o **Link de Farmacity**): la
    dirección de la página del producto, que termina en `/p`.
-2. Tocá **Actualizar precios** (arriba a la derecha). La primera vez tarda
-   alrededor de un minuto.
+2. Tocá **Actualizar precios** (arriba a la derecha): tarda menos de un minuto.
+   Desde el día siguiente se actualizan solos la primera vez que abrís Changuito.
 
-### 8. Sacar la versión vieja de tu compu
+### 8. En el celular, como una app
 
-Cuando ya uses la versión web:
+Abrí https://changuito.dev.ar y, en el menú del navegador, elegí **Agregar a la
+pantalla de inicio** (en iPhone, con el botón Compartir de Safari).
 
-1. En `C:\Users\Matias\OneDrive - UBA\Proyectos\Changuito`, abrí
-   **Desinstalar Changuito.bat** (frena el programa y lo saca del inicio de
-   Windows).
-2. Borrá todo lo de esa carpeta **menos** la carpeta `Versión web`:
-   `.venv`, `backups`, `changuito`, `data`, `tests`, `Claude outputs`,
-   `.gitignore`, `Desinstalar Changuito.bat`, `Instalar Changuito.bat`,
-   `INFORME_CALIDAD.md`, `pyproject.toml`, `README.md` y `requirements.txt`.
+### 9. Proteger los repositorios (recomendado)
 
-Tu lista no se pierde: ya está en la versión web.
+En `changuito`: **Settings** → **Rules** → **Rulesets** → **New ruleset** →
+**New branch ruleset**. Nombre `Proteger main`; **Enforcement status**: `Active`;
+**Target branches** → **Add target** → **Include default branch**; marcá
+**Restrict deletions** y **Block force pushes** → **Create**. Así nadie puede
+borrar la rama ni reescribir el historial.
+
+En los dos: **Settings** → **Advanced Security** → activá **Dependabot alerts**.
 
 ## Uso
 
@@ -160,8 +162,8 @@ Tu lista no se pierde: ya está en la versión web.
   después). El lápiz de la derecha la renombra o la elimina (tiene que estar
   vacía). En el celular, las dos cosas están en **Más**.
 - **Marcar lo que falta**: tocá el producto (queda resaltado). El **!** lo
-  marca como urgente. Debajo del nombre de cada categoría se lee cuánto falta,
-  por ejemplo «Faltan 3, de los cuales 1 es urgente».
+  marca como urgente. Al lado del nombre de cada categoría se lee cuánto falta,
+  por ejemplo «Faltan 3» y «1 urgente».
 - **Más acciones** (al lado de los filtros; en el celular, **Más**): lo que se
   usa de vez en cuando, para la pestaña que estás viendo.
   - **Desmarcar todo / Desmarcar urgentes** (aparecen cuando hay algo marcado
@@ -169,15 +171,16 @@ Tu lista no se pierde: ya está en la versión web.
     urgentes); piden confirmación y, si te arrepentís, tocá **Deshacer**.
   - **Colapsar todo / Expandir todo**: cierra o abre todas las categorías.
   - **Categorías de…**: agregarlas, renombrarlas o eliminarlas.
-  - **Buscar productos en Día** (solo en Carrefour): ver más abajo.
+  - **Buscar productos en Día** y **Revisar parecidos en Día** (solo en
+    Carrefour): ver más abajo.
 - **Carrito**: el botón de arriba a la derecha muestra cuánto suman los
   productos marcados de la pestaña. Al tocarlo, ves cada uno con su cantidad
   (con − y +), su precio y la promo que se le aplica (3x2, 2do al 50%...); si
   te falta poco para una promo, te avisa («Llevando 1 más: 3x2»). Arriba
   elegís si suma **Todos los marcados** o **Solo urgentes**. Las promos con
   tarjeta o con el programa de la tienda (Tu Farmacity...) se suman solo si
-  marcás la casilla. Las cantidades se recuerdan en esa compu hasta que
-  desmarcás el producto.
+  marcás la casilla. Los que no tienen precio quedan al final, plegados. Las
+  cantidades se recuerdan en ese dispositivo hasta que desmarcás el producto.
 - **Mover de categoría o de pestaña**: arrastrá el producto (de la
   agarradera ⋮⋮ que aparece a la izquierda) hasta otra categoría, o hasta otra
   pestaña: ahí va a la categoría del mismo nombre (si no existe, se crea) y se
@@ -191,7 +194,7 @@ Tu lista no se pierde: ya está en la versión web.
 - **Orden**: en **Ajustes** (el botón con tu nombre, arriba) elegís si
   categorías y productos se mantienen en orden alfabético (se ordenan solos) o
   en orden libre: los acomodás arrastrándolos, y una raya azul muestra dónde
-  van a quedar. Se guarda en la lista, así que se ve igual en todas las compus.
+  van a quedar. Se guarda en la lista: se ve igual en todos los dispositivos.
 - **Agregar un producto**: pegá el link de la tienda de la pestaña y tocá
   **Traer datos**: completa nombre, marca, tamaño y precio (tarda alrededor de
   medio minuto) y, si es de Carrefour, también el link de Día. En
@@ -199,49 +202,57 @@ Tu lista no se pierde: ya está en la versión web.
   producto** es el botón azul de abajo a la derecha.
 - **Buscar en Día**: para los productos de Carrefour, Changuito busca en Día
   el mismo producto (con el mismo código de barras, así no se confunde de
-  marca ni de tamaño). Lo hace solo al tocar **Actualizar precios**, para los
-  que no tienen link de Día, y avisa cuántos encontró (con **Deshacer**).
-  También se puede pedir: **Buscar en Día** al lado del link de Día de un
-  producto, o **Más acciones → Buscar productos en Día** para toda la
-  pestaña. Si Día no lo tiene, podés pegar el link a mano.
+  marca ni de tamaño). Lo hace solo al actualizar los precios, para los que no
+  tienen link de Día, y avisa cuántos encontró (con **Deshacer**). También se
+  puede pedir con **Buscar en Día** en un producto. Un link de Día que quitás no
+  vuelve a cargarse solo.
+- **Parecidos en Día**: si Día no tiene el mismo código de barras, busca
+  productos de la misma marca con un tamaño y un nombre parecidos, y te los
+  muestra para que elijas **Usar este** o **No es el mismo**. Nunca se cargan
+  solos.
 - **Precios**: al lado de cada producto con link se ve solo el precio (es un
   link a la página del producto en la tienda). Si tiene rebaja o promociones
   aparece un ícono de etiqueta: pasá el mouse por el precio (o tocá el ícono)
-  para ver el detalle, por ejemplo «3x2: llevando 3, sale $ 1.987 c/u»,
-  «15% pagando con tarjeta» o «40% con Tu Farmacity». Un precio gris con un
-  ícono rojo es el último que se consiguió: el detalle explica por qué no se
-  pudo actualizar. **Actualizar precios** consulta los productos de todas las
-  listas; debajo dice cuándo se consultaron (por ejemplo «Hoy, 14:26 · 2 sin
-  actualizar»; pasando el mouse, la frase completa). Si alguno no se pudo
-  actualizar, al lado aparece un ícono rojo: pasá el mouse (o tocalo) para
-  ver cuáles son y tocá uno para ir hasta él.
+  para ver la más conveniente, por ejemplo «3x2: llevando 3, $ 1.987 c/u». Una
+  promo con tarjeta o programa se muestra solo si conviene más. Los precios que
+  cambiaron se resaltan un momento. Si uno no se pudo actualizar, tiene un ícono
+  rojo; y si pasaron más de tres días, se ve en gris y con su fecha.
+- **Actualizar precios**: se hace solo la primera vez que abrís Changuito en el
+  día, y cuando toques el botón (que cuenta en qué va). Debajo del botón aparece
+  un aviso solo si los precios tienen más de un día o alguno no se pudo
+  actualizar: al tocar el ícono rojo ves cuáles, y tocando uno vas hasta él.
 - **Precios con descuento**: muestra el precio por unidad con la promo más
   conveniente (por cantidad, con tarjeta o con el programa de la tienda) y,
   debajo, cuál es, por ejemplo «3x2» o «15% con tarjeta».
 - **Comparar con Día** (solo en la pestaña de Carrefour): muestra la columna
-  de Día y encierra en un círculo el precio más barato por unidad. Con
-  **Precios con descuento** activado, compara los precios con descuento; si
-  no, el de una unidad sin promos. En el celular, este interruptor y el de
+  de Día y encierra en un círculo el más barato. Si los envases son distintos,
+  compara y muestra el precio por kilo o por litro. Con **Precios con
+  descuento** activado, compara los precios con descuento; si no, el de una
+  unidad sin promos. En el celular, este interruptor y el de
   precios con descuento están en **Más**.
 - **La lista de otra persona** (solo quien administra): arriba aparece
   **Lista de**; elegí a la persona para ver y editar su lista. Mientras no
   sea la tuya, el selector queda resaltado en amarillo.
-- **Modo oscuro**: el botón de la luna (o el sol).
+- **Tema**: en **Ajustes**, claro, oscuro o como el dispositivo.
 - **Buscar**: tecla `/` (busca en la pestaña que estás viendo).
 
-Los cambios se guardan solos en unos segundos y se ven en otra compu al volver
-a la pestaña del navegador. Si dos compus cambian la misma lista a la vez (por
-ejemplo, dos personas que entran con el mismo usuario), se combinan: no se
-pisa nada.
+Los cambios se guardan solos en unos segundos y se ven en otro dispositivo al
+volver a Changuito. Si dos cambian la misma lista a la vez, se combinan: no se
+pisa nada. Sin Internet podés seguir usando la lista: los cambios quedan en el
+dispositivo y se guardan cuando vuelve la conexión, aunque hayas cerrado la
+página.
+
+Cuando hay una versión nueva de la página, aparece un aviso con **Actualizar**.
 
 ## Si algo falla
 
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
   otro (paso 3) y lo carga en **Ajustes → Token de GitHub** con su contraseña.
-  Las contraseñas de todos siguen igual.
-- **Un precio aparece en gris con un ícono rojo**: la última consulta falló
-  (pasá el mouse para ver el motivo) y se muestra el último precio conocido.
-  Si sigue así, revisá que el link del producto siga funcionando.
+  Las contraseñas de todos siguen igual. (Si avisa que a alguien hay que ponerle
+  una contraseña nueva, es porque no entró desde que cambió el cifrado.)
+- **Un precio tiene un ícono rojo**: la última consulta falló y se muestra el
+  último precio conocido. El motivo está en el ícono rojo de debajo de
+  **Actualizar precios**. Si la tienda cambió el link, se corrige solo.
 - **«El lector de precios terminó con un error»**: en `changuito-datos` →
   **Actions** se ve el detalle de cada consulta.
 - **Alguien se olvidó la contraseña**: quien administra entra a **Ajustes →
@@ -260,30 +271,34 @@ pisa nada.
   administra). Se borra también su lista (queda en el historial de
   `changuito-datos` por si hiciera falta recuperarla). Si esa persona tenía
   Changuito abierto, se le cierra la sesión la próxima vez que lo abra. Como
-  todos usan el mismo token, para cortarle el acceso del todo reemplazá
-  también el token.
+  todos usan el mismo token, para cortarle el acceso del todo creá un token
+  nuevo, cargalo en **Ajustes → Token de GitHub** y borrá el viejo en GitHub.
 
 ## Seguridad
 
 - **Datos privados y permisos mínimos**: las listas están en un repositorio
   privado; el token solo tiene acceso a los dos repositorios de Changuito y
   solo los permisos necesarios.
-- **Contraseñas**: no se guardan en ningún lado. El token se guarda cifrado
-  con cada contraseña (PBKDF2-SHA256 con 600.000 iteraciones y AES-GCM, atado
-  al nombre de cada persona: una entrada copiada a otro nombre no sirve).
+- **Contraseñas**: no se guardan en ningún lado. Cada persona tiene un par de
+  claves: la contraseña abre la privada (PBKDF2-SHA256 con 600.000 iteraciones y
+  AES-GCM) y el token se cifra con la pública (ECDH P-256, HKDF y AES-GCM). Así,
+  al reemplazar el token nadie cambia su contraseña, y quien ya no está no puede
+  leer el nuevo aunque conserve una copia vieja de `acceso.json`.
 - **Listas de cada persona**: la página le muestra a cada una solo la suya,
   pero todas usan el mismo token de GitHub: alguien que sepa usar la API de
   GitHub podría leer las listas de las demás. Separarlas del todo requeriría
   un repositorio de datos y un token por persona.
-- **Sesión**: mientras la sesión está abierta, el token queda guardado en el
-  navegador de esa compu, junto con una copia de la lista y de los precios
-  (para que la página abra al instante) y las cantidades del carrito.
-  **Ajustes → Salir** borra todo eso; en una compu compartida, salí siempre.
+- **Sesión**: mientras está abierta, el token queda guardado en ese navegador,
+  cifrado con una clave que el navegador no deja leer ni copiar. También quedan
+  una copia de la lista y de los precios (para abrir al instante y sin Internet)
+  y las cantidades del carrito. **Ajustes → Salir** borra todo eso; en una compu
+  compartida, salí siempre. Se cierra sola a los 90 días sin usarla.
 - **Contra código inyectado (XSS)**: la página tiene una política de
   seguridad de contenido estricta (solo ejecuta su propio código y solo se
   conecta con GitHub), nunca inserta HTML (todo se escribe como texto; ESLint
-  prohíbe `innerHTML` y parecidos) y los links a las tiendas se abren sin
-  darles acceso a la página (`noopener noreferrer`).
+  prohíbe `innerHTML` y parecidos, y el navegador lo impide con «Trusted
+  Types») y los links a las tiendas se abren sin darles acceso a la página
+  (`noopener noreferrer`).
 - **Contra el «clickjacking»**: no se puede mostrar dentro de otra página.
 - **Solo los archivos de Changuito**: la página solo lee y escribe una lista
   cerrada de archivos; las listas se nombran con códigos que genera la app,
@@ -297,15 +312,29 @@ pisa nada.
   README de `changuito-datos`).
 - **Dependencias**: la página no usa bibliotecas externas y el lector solo la
   biblioteca estándar de Python; las herramientas de desarrollo tienen la
-  versión fijada y se revisan con `npm audit` y `pip-audit`.
+  versión fijada y se revisan con `npm audit` y `pip-audit`. GitHub revisa el
+  código con CodeQL y rechaza los cambios que incluyan un token por error.
 
 ## Para desarrollar
 
+El código está en `docs/` y funciona tal cual, sin construir nada: alcanza con
+servir esa carpeta (`npx http-server docs`). `npm run construir` arma en `sitio/`
+lo que se publica: un solo archivo de JavaScript y uno de CSS, achicados, y
+`sw.js`, que guarda la página en el dispositivo.
+
 ```
-npm install
-npm test        # pruebas de la página (Node 22 o más nuevo)
-npm run lint    # ESLint
+npm ci                # herramientas (Node 24)
+npm test              # pruebas unitarias
+npm run lint          # ESLint
+npm run construir     # arma sitio/
 ```
+
+| Carpeta | Qué tiene |
+|---|---|
+| `docs/js/` | La lógica: lista (`modelo.js`), guardado (`almacen.js`, `github.js`), precios, cifrado y sesión |
+| `docs/js/ui/` | La pantalla: la lista, los diálogos y las animaciones |
+| `herramientas/` | Lo que arma la página (`construir.mjs`, `sw.js`) y dibuja los íconos |
+| `tests/` | Pruebas unitarias y, en `e2e/`, la de punta a punta |
 
 Prueba de punta a punta (en Chrome, con GitHub y el lector simulados, en la
 compu y en un celular), con [uv](https://docs.astral.sh/uv/), que instala
@@ -314,14 +343,16 @@ Python y Playwright con las versiones exactas de `uv.lock`:
 ```
 uv run playwright install chromium     # solo la primera vez
 uv run tests/e2e/prueba_completa.py
+SITIO=sitio uv run tests/e2e/prueba_completa.py   # la página construida
 ```
 
 Usa una lista inventada (`tests/e2e/lista-de-ejemplo.json`) y deja capturas
 de pantalla en una carpeta temporal (o en `$CAPTURAS`).
 
-El flujo **Pruebas** corre todo esto en GitHub con cada cambio de código, y si
-la prueba en Chrome falla, guarda las capturas. Dependabot propone las
-versiones nuevas de las herramientas una vez por mes.
+En GitHub, el flujo **Pruebas** corre todo esto con cada cambio de código (si la
+prueba en Chrome falla, guarda las capturas), **Seguridad** lo revisa con CodeQL
+y **Publicar** arma la página y la publica. Dependabot propone las versiones
+nuevas de las herramientas una vez por mes.
 
 Para depurar en el navegador, abrí la página con `#depurar` al final de la
 dirección (o escribí `localStorage.setItem("changuito:depurar", "1")` en la
@@ -331,4 +362,4 @@ consultas a GitHub (nunca el token). Se apaga con
 
 Las pruebas del lector de precios están en el repositorio `changuito-datos`.
 
-Fuentes: Atkinson Hyperlegible Next y Kalam (licencia SIL OFL, en `docs/fuentes`).
+Fuentes: Atkinson Hyperlegible Next y Kalam (SIL OFL, en `docs/fuentes/LICENCIAS`).

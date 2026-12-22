@@ -18,7 +18,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      eslint:
+      node:
         patterns: ["*"]
 
   - package-ecosystem: uv

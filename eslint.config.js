@@ -12,7 +12,11 @@ export default [
     languageOptions: { sourceType: "script" },
   },
   {
-    files: ["tests/**/*.js", "eslint.config.js"],
+    files: ["docs/sw.js", "herramientas/sw.js"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: globals.serviceworker },
+  },
+  {
+    files: ["tests/**/*.js", "herramientas/*.mjs", "eslint.config.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.node } },
   },
   {

@@ -207,3 +207,50 @@ test("con una copia en la compu, se muestra al instante y GitHub solo se relee s
   assert.equal(cuarta.usarCopia(), true);
   assert.equal(cuarta.datos.productos.length, 0);
 });
+
+test("los cambios que no se llegaron a guardar sobreviven a cerrar la página", async () => {
+  const github = new GitHubFalso();
+  github.poner(RUTA, DATOS);
+  const caja = () => ({ valor: undefined, leer() { return this.valor; }, guardar(v) { this.valor = structuredClone(v); } });
+  const [memoria, memoriaDePendientes] = [caja(), caja()];
+  const abrir = () => new Lista({ github, repo: "yo/changuito-datos", ruta: RUTA, usuario: "Matías", memoria, memoriaDePendientes });
+  const primera = abrir();
+  await primera.cargar();
+  github.fallarProximo = new ErrorDeRed("Sin Internet");
+  primera.hacer({ tipo: "estado", id: "p1", estado: "falta" });
+  await primera.guardarAhora();
+  assert.equal(memoriaDePendientes.valor.length, 1);
+
+  // Se cerró la página; mientras tanto, otro dispositivo marcó la leche.
+  const otra = structuredClone(DATOS);
+  otra.productos[1].estado = "urgente";
+  github.poner(RUTA, otra);
+  const segunda = abrir();
+  assert.ok(segunda.usarCopia());
+  assert.equal(segunda.datos.productos[0].estado, "falta", "el cambio se ve aunque no se haya guardado");
+  await segunda.cargar();
+  await segunda.guardarAhora();
+  assert.equal(estadoEnGitHub(github, "p1"), "falta");
+  assert.equal(estadoEnGitHub(github, "p2"), "urgente");
+  assert.equal(memoriaDePendientes.valor, undefined, "ya no queda nada pendiente");
+
+  memoriaDePendientes.valor = [{ sin: "tipo" }, null, "basura"];
+  const tercera = abrir();
+  tercera.usarCopia();
+  assert.ok(!tercera.hayCambiosSinGuardar);
+});
+
+test("precios: cuáles cambiaron en la última lectura", async () => {
+  const github = new GitHubFalso();
+  const [arroz, leche] = ["arroz-1-kg", "leche-1-l"].map((slug) => `https://www.carrefour.com.ar/${slug}/p`);
+  const con = (precioArroz, precioLeche) => ({
+    links: { [arroz]: { tienda: "carrefour", precio: precioArroz }, [leche]: { tienda: "carrefour", precio: precioLeche } },
+  });
+  const precios = new Precios({ github, repo: "yo/changuito-datos" });
+  github.poner("precios.json", con(1000, 2000));
+  await precios.cargar();
+  assert.equal(precios.cambiados.size, 0, "la primera vez no hay con qué comparar");
+  github.poner("precios.json", con(1100, 2000));
+  await precios.cargar();
+  assert.deepEqual([...precios.cambiados], [arroz]);
+});

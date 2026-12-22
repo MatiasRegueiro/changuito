@@ -1,15 +1,21 @@
 // Acceso con usuario y contraseña, sin servidor propio.
 //
 // La app guarda los datos en un repositorio privado de GitHub y necesita un
-// token para leerlo. Ese token se publica en acceso.json, pero cifrado:
+// token para leerlo. Ese token se publica en acceso.json, cifrado por separado
+// para cada persona, que tiene su propio par de claves (ECDH P-256):
 //
-//   token  --AES-GCM con la clave de datos-->  acceso.token
-//   clave de datos  --AES-GCM con la contraseña de cada persona-->  acceso.usuarios[i]
+//   clave privada  --AES-GCM con la contraseña-->  usuarios[i].privada
+//   token  --AES-GCM con la clave pública-->  usuarios[i].token
 //
 // La contraseña nunca se guarda: de ella se deriva una clave con PBKDF2-SHA256
-// (600.000 iteraciones, lo que recomienda OWASP) que solo sirve para abrir la
-// clave de datos. Así, cambiar el token o sumar una persona no obliga a las
-// demás a cambiar su contraseña.
+// (600.000 iteraciones, lo que recomienda OWASP) que solo abre la clave
+// privada. Para cifrar un token nuevo alcanza con las claves públicas: nadie
+// tiene que cambiar su contraseña, y quien ya no está en el archivo no puede
+// leerlo aunque conserve una copia vieja de acceso.json.
+//
+// Hasta diciembre de 2026 (versión 1 del archivo) todas las personas compartían
+// una "clave de datos". Esas entradas se siguen pudiendo leer y se renuevan la
+// próxima vez que la persona escribe su contraseña.
 //
 // Cada persona tiene su lista (listas/<id>.json); el id se guarda acá.
 //
@@ -20,6 +26,7 @@
 
 import { ErrorDeValidacion, LARGO, limpiar, sinTildes, validarTexto } from "./texto.js";
 
+const VERSION = 2;
 const ITERACIONES = 600_000;
 const ITERACIONES_MINIMAS = 100_000;
 const ITERACIONES_MAXIMAS = 5_000_000;
@@ -100,11 +107,8 @@ async function derivarClave(contrasenia, sal, iteraciones) {
   );
 }
 
-function importarClaveDeDatos(bytes) {
-  return crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
-}
-
-async function cifrar(clave, bytes, contexto) {
+/** AES-GCM con un vector nuevo cada vez. `contexto` ata lo cifrado a su uso: con otro, no se abre. */
+export async function cifrar(clave, bytes, contexto) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cifrado = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: codificador.encode(contexto) },
@@ -114,7 +118,7 @@ async function cifrar(clave, bytes, contexto) {
   return { iv: aBase64(iv), datos: aBase64(new Uint8Array(cifrado)) };
 }
 
-async function descifrar(clave, { iv, datos }, contexto) {
+export async function descifrar(clave, { iv, datos }, contexto) {
   const claro = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: deBase64(iv), additionalData: codificador.encode(contexto) },
     clave,
@@ -123,25 +127,46 @@ async function descifrar(clave, { iv, datos }, contexto) {
   return new Uint8Array(claro);
 }
 
-const contextoDeUsuario = (clave) => `changuito:usuario:${clave}`;
-const CONTEXTO_TOKEN = "changuito:token";
+// --- Cifrar para una persona con su clave pública (solo la abre su clave privada) ------
+
+const CURVA = { name: "ECDH", namedCurve: "P-256" };
+
+async function claveCompartida(privada, publica, efimera, uso) {
+  const secreto = await crypto.subtle.deriveBits({ name: "ECDH", public: publica }, privada, 256);
+  const base = await crypto.subtle.importKey("raw", secreto, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: efimera, info: codificador.encode("changuito") },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    [uso],
+  );
+}
+
+async function cifrarPara(publica, bytes, contexto) {
+  const destino = await crypto.subtle.importKey("raw", deBase64(publica), CURVA, false, []);
+  const par = await crypto.subtle.generateKey(CURVA, false, ["deriveBits"]);
+  const efimera = new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey));
+  const clave = await claveCompartida(par.privateKey, destino, efimera, "encrypt");
+  return { efimera: aBase64(efimera), ...(await cifrar(clave, bytes, contexto)) };
+}
+
+async function descifrarCon(privada, cifrado, contexto) {
+  const efimera = deBase64(cifrado.efimera);
+  const origen = await crypto.subtle.importKey("raw", efimera, CURVA, false, []);
+  return descifrar(await claveCompartida(privada, origen, efimera, "decrypt"), cifrado, contexto);
+}
+
+// --- acceso.json -------------------------------------------------------------------------
+
+const contextoDePrivada = (clave) => `changuito:privada:${clave}`;
+const contextoDeToken = (clave) => `changuito:token:${clave}`;
 
 /** Crea acceso.json con el token y las personas indicadas. */
 export async function crearAcceso({ token, repoDatos, repoSitio, usuarios }) {
-  const claveDeDatos = crypto.getRandomValues(new Uint8Array(32));
-  const acceso = {
-    version: 1,
-    repo_datos: repoDatos,
-    repo_sitio: repoSitio,
-    token: await cifrar(
-      await importarClaveDeDatos(claveDeDatos),
-      codificador.encode(validarToken(token)),
-      CONTEXTO_TOKEN,
-    ),
-    usuarios: [],
-  };
+  const acceso = { version: VERSION, repo_datos: repoDatos, repo_sitio: repoSitio, usuarios: [] };
   for (const [indice, { nombre, contrasenia, lista }] of usuarios.entries()) {
-    await agregarUsuario(acceso, claveDeDatos, nombre, contrasenia, { admin: indice === 0, lista: lista ?? undefined });
+    await agregarUsuario(acceso, token, nombre, contrasenia, { admin: indice === 0, lista: lista ?? undefined });
   }
   return acceso;
 }
@@ -159,7 +184,7 @@ export function listaDe(usuario) {
 
 export async function agregarUsuario(
   acceso,
-  claveDeDatos,
+  token,
   nombre,
   contrasenia,
   { admin = false, lista = nuevoIdDeLista() } = {},
@@ -174,26 +199,48 @@ export async function agregarUsuario(
     nombre: limpio,
     lista,
     ...(admin ? { admin: true } : {}),
-    ...(await entradaDeContrasenia(clave, claveDeDatos, contrasenia)),
+    ...(await entradaDeContrasenia(clave, token, contrasenia)),
   });
 }
 
-async function entradaDeContrasenia(clave, claveDeDatos, contrasenia) {
+/** Lo que depende de la contraseña: un par de claves nuevo y el token cifrado para él. */
+async function entradaDeContrasenia(clave, token, contrasenia) {
   const sal = crypto.getRandomValues(new Uint8Array(16));
   const claveDeContrasenia = await derivarClave(validarContrasenia(contrasenia), sal, ITERACIONES);
+  const par = await crypto.subtle.generateKey(CURVA, true, ["deriveBits"]);
+  const privada = new Uint8Array(await crypto.subtle.exportKey("pkcs8", par.privateKey));
+  const publica = aBase64(new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey)));
   return {
     sal: aBase64(sal),
     iteraciones: ITERACIONES,
-    ...(await cifrar(claveDeContrasenia, claveDeDatos, contextoDeUsuario(clave))),
+    privada: await cifrar(claveDeContrasenia, privada, contextoDePrivada(clave)),
+    publica,
+    token: await tokenPara(clave, publica, token),
   };
 }
 
-/** Cambia la contraseña de una persona sin tocar su nombre ni su rol. */
-export async function cambiarContrasenia(acceso, claveDeDatos, clave, contrasenia) {
+function tokenPara(clave, publica, token) {
+  return cifrarPara(publica, codificador.encode(validarToken(token)), contextoDeToken(clave));
+}
+
+/** Cambia la contraseña de una persona sin tocar su nombre, su lista ni su rol. */
+export async function cambiarContrasenia(acceso, token, clave, contrasenia) {
   const usuario = usuariosDe(acceso).find((u) => u.clave === clave);
   if (!usuario) throw new ErrorDeAcceso("Esa persona ya no está en Changuito.");
-  Object.assign(usuario, await entradaDeContrasenia(clave, claveDeDatos, contrasenia));
+  Object.assign(usuario, await entradaDeContrasenia(clave, token, contrasenia));
+  delete usuario.iv; // Clave de datos de la versión 1.
+  delete usuario.datos;
+  ponerAlDia(acceso);
 }
+
+/** Cuando ya nadie usa la versión 1 del archivo, borra el token compartido. */
+function ponerAlDia(acceso) {
+  if (usuariosDe(acceso).some(esDeVersion1)) return;
+  acceso.version = VERSION;
+  delete acceso.token;
+}
+
+const esDeVersion1 = (usuario) => !usuario.publica;
 
 /**
  * La persona administradora. En archivos de antes de que existieran los roles,
@@ -216,10 +263,13 @@ export function fijarAdministrador(acceso) {
 
 export function quitarUsuario(acceso, clave) {
   acceso.usuarios = acceso.usuarios.filter((usuario) => usuario.clave !== clave);
+  ponerAlDia(acceso);
 }
 
 /**
- * Comprueba usuario y contraseña. Devuelve { usuario: {clave, nombre, lista}, token, claveDeDatos }.
+ * Comprueba usuario y contraseña. Devuelve { usuario: {clave, nombre, lista},
+ * token, renovar }: `renovar` es true si conviene volver a cifrar su entrada
+ * (con `cambiarContrasenia`, aunque la contraseña sea la misma).
  * Lanza ErrorDeAcceso si no coinciden.
  */
 export async function abrirAcceso(acceso, nombre, contrasenia) {
@@ -230,32 +280,51 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
   if (!Number.isInteger(iteraciones) || iteraciones < ITERACIONES_MINIMAS || iteraciones > ITERACIONES_MAXIMAS) {
     throw new ErrorDeAcceso("El archivo de acceso está dañado.");
   }
-  let claveDeDatos;
+  const renovar = esDeVersion1(usuario);
+  let abierta; // La clave privada (o, en la versión 1, la clave de datos).
   try {
     const claveDeContrasenia = await derivarClave(contrasenia, deBase64(usuario.sal), iteraciones);
-    claveDeDatos = await descifrar(claveDeContrasenia, usuario, contextoDeUsuario(clave));
+    abierta = renovar
+      ? await descifrar(claveDeContrasenia, usuario, `changuito:usuario:${clave}`)
+      : await descifrar(claveDeContrasenia, usuario.privada, contextoDePrivada(clave));
   } catch {
     throw new ErrorDeAcceso("Usuario o contraseña incorrectos.");
   }
   try {
-    const bytes = await descifrar(await importarClaveDeDatos(claveDeDatos), acceso.token, CONTEXTO_TOKEN);
+    const token = renovar
+      ? await tokenDeVersion1(acceso, abierta)
+      : await descifrarCon(
+          await crypto.subtle.importKey("pkcs8", abierta, CURVA, false, ["deriveBits"]),
+          usuario.token,
+          contextoDeToken(clave),
+        );
     return {
       usuario: { clave, nombre: usuario.nombre, lista: listaDe(usuario) },
-      token: validarToken(decodificador.decode(bytes)),
-      claveDeDatos,
+      token: validarToken(decodificador.decode(token)),
+      renovar,
     };
   } catch {
     throw new ErrorDeAcceso("El archivo de acceso está dañado: hay que volver a cargar el token.");
   }
 }
 
-/** Reemplaza el token (por ejemplo, cuando vence). */
-export async function cambiarToken(acceso, claveDeDatos, token) {
-  acceso.token = await cifrar(
-    await importarClaveDeDatos(claveDeDatos),
-    codificador.encode(validarToken(token)),
-    CONTEXTO_TOKEN,
-  );
+async function tokenDeVersion1(acceso, claveDeDatos) {
+  const clave = await crypto.subtle.importKey("raw", claveDeDatos, "AES-GCM", false, ["decrypt"]);
+  return descifrar(clave, acceso.token, "changuito:token");
+}
+
+/**
+ * Reemplaza el token (por ejemplo, cuando vence). Devuelve las personas que se
+ * quedan sin el token nuevo: las que todavía tienen una entrada de la versión 1
+ * (hay que ponerles una contraseña nueva).
+ */
+export async function cambiarToken(acceso, token) {
+  const sinToken = [];
+  for (const usuario of usuariosDe(acceso)) {
+    if (esDeVersion1(usuario)) sinToken.push(usuario);
+    else usuario.token = await tokenPara(usuario.clave, usuario.publica, token);
+  }
+  return sinToken;
 }
 
 /** Lista de personas de acceso.json (vacía si el archivo no es válido). */

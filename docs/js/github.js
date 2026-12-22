@@ -90,6 +90,11 @@ export class GitHub {
     this.#fetch = fetch;
   }
 
+  /** Desde ahora usa este token (al reemplazar el que venció). */
+  ponerToken(token) {
+    this.#token = token;
+  }
+
   async #pedir(metodo, ruta, { cuerpo, encabezados = {} } = {}) {
     let respuesta;
     try {
@@ -220,13 +225,18 @@ export class GitHub {
     return null;
   }
 
-  /** { terminada, exito } de una corrida del lector de precios. */
+  /** { enCola, terminada, exito } de una corrida del lector de precios. */
   async estadoCorrida(repo, id) {
     const { datos } = await this.#pedir(
       "GET",
       `/repos/${validarRepo(repo)}/actions/runs/${encodeURIComponent(id)}`,
     );
-    return { terminada: datos?.status === "completed", exito: datos?.conclusion === "success" };
+    const estado = datos?.status;
+    return {
+      enCola: estado !== "in_progress" && estado !== "completed",
+      terminada: estado === "completed",
+      exito: datos?.conclusion === "success",
+    };
   }
 }
 

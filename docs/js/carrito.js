@@ -3,7 +3,7 @@
 // rebajas valen siempre; las que piden pagar con una tarjeta o tener el
 // programa de la tienda (Tu Farmacity, Mi Carrefour...), solo si se eligen.
 //
-// Las cantidades no son parte de la lista: las guarda cada compu (ver
+// Las cantidades no son parte de la lista: las guarda cada dispositivo (ver
 // app.js) hasta que el producto se desmarca.
 
 import { resumir } from "./precios.js";
@@ -61,14 +61,14 @@ export function costoEnCarrito(resumen, cantidad, { conCondicion = false } = {})
 /**
  * El carrito de una pestaña: los productos marcados de `productos` (en el
  * orden en que se ven), o solo los urgentes, con su cantidad y su costo.
- * { items: [{ producto, cantidad, costo }], total, sinPromo, ahorro, sinPrecio }.
+ * { items: [{ producto, cantidad, costo }], total, sinPromo, ahorro }; `costo`
+ * es null si no hay precio o stock (no se suma).
  * `opciones`: { conCondicion, soloUrgentes }.
  */
 export function armarCarrito(productos, precios, cantidades, opciones = {}) {
   const items = [];
   let total = 0;
   let sinPromo = 0;
-  let sinPrecio = 0;
   for (const producto of productos) {
     if (producto.estado === "no_falta" || (opciones.soloUrgentes && producto.estado !== "urgente")) continue;
     const cantidad = cantidadValida(cantidades[producto.id] ?? 1);
@@ -78,11 +78,9 @@ export function armarCarrito(productos, precios, cantidades, opciones = {}) {
     if (costo) {
       total += costo.total;
       sinPromo += costo.sinPromo;
-    } else {
-      sinPrecio += 1;
     }
   }
-  return { items, total: redondear(total), sinPromo: redondear(sinPromo), ahorro: redondear(sinPromo - total), sinPrecio };
+  return { items, total: redondear(total), sinPromo: redondear(sinPromo), ahorro: redondear(sinPromo - total) };
 }
 
 /** Deja solo las cantidades de productos que siguen marcados (al desmarcar, se olvida). */

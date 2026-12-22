@@ -6,6 +6,7 @@ Uso (uv instala Playwright; hace falta tener Chrome)::
 
 Sirve ``docs/`` en 127.0.0.1, simula la API de GitHub y el lector de precios,
 y recorre la app como una persona: en la compu y en un celular (con el dedo).
+Con ``SITIO=sitio`` prueba la página ya construida (``npm run construir``).
 Las capturas quedan en ``$CAPTURAS`` (por omisión, una carpeta temporal).
 Sin ``CHROME``, usa el navegador de ``uv run playwright install chromium``.
 """
@@ -19,6 +20,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -27,15 +29,25 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from playwright.sync_api import FloatRect, Locator, Page, Route, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    FloatRect,
+    Locator,
+    Page,
+    Route,
+    expect,
+    sync_playwright,
+)
 
-SITIO = Path(__file__).resolve().parents[2] / "docs"
+SITIO = Path(__file__).resolve().parents[2] / os.environ.get("SITIO", "docs")
 # Lista inventada (140 productos, 37 marcados y 6 urgentes), como la de una persona real.
 LISTA_DE_EJEMPLO = Path(__file__).with_name("lista-de-ejemplo.json")
 CAPTURAS = Path(os.environ.get("CAPTURAS") or Path(tempfile.gettempdir()) / "changuito-capturas")
 CAPTURAS.mkdir(parents=True, exist_ok=True)
+PUBLICADO = Path(tempfile.mkdtemp(prefix="changuito-")) / "sitio"
 PUERTO = 8123
-TOKEN = "github_pat_" + "A1b2C3d4E5" * 8
+TOKEN = "github_pat_" + "A1b2C3d4E5" * 8  # Inventados.
+TOKEN_NUEVO = "github_pat_" + "Z9y8X7w6V5" * 8
 DATOS = "matias/changuito-datos"
 ACCESO = "matias/changuito/docs/acceso.json"
 LECHE_C = "https://www.carrefour.com.ar/leche-descremada-larga-vida-las-tres-ninas-1-l/p"
@@ -49,6 +61,27 @@ FIDEOS_C = "https://www.carrefour.com.ar/fideos-tirabuzon-matarazzo-500-g/p"
 FIDEOS_D = "https://diaonline.supermercadosdia.com.ar/fideos-tirabuzon-matarazzo-500-gr-67890/p"
 # Lo que encuentra el lector al buscar en Día el código de barras de un producto de Carrefour.
 EQUIVALENTES = {LECHE_C: LECHE_D, NUEVO_C: NUEVO_D, FIDEOS_C: FIDEOS_D, ARROZ_C: ""}
+# Un producto que Día tiene con otro código de barras: hay que confirmarlo.
+PARECIDOS = {
+    ARROZ_C: [
+        {
+            "link": "https://diaonline.supermercadosdia.com.ar/arroz-parboil-gallo-oro-1-kg-111/p",
+            "nombre": "Arroz Parboil Gallo Oro 1 Kg.",
+            "marca": "Gallo Oro",
+            "cantidad": 1,
+            "unidad": "kg",
+            "precio": 1750,
+        },
+        {
+            "link": "https://diaonline.supermercadosdia.com.ar/arroz-integral-gallo-oro-1-kg-222/p",
+            "nombre": "Arroz Integral Gallo Oro 1 Kg.",
+            "marca": "Gallo Oro",
+            "cantidad": 1,
+            "unidad": "kg",
+            "precio": 1990,
+        },
+    ]
+}
 IBU_F = "https://www.farmacity.com/actron-ibuprofeno-400-mg-x-20-caps/p"
 CORS = {
     "Access-Control-Allow-Origin": "*",
@@ -223,6 +256,7 @@ class GitHubSimulado:
 
     def __init__(self) -> None:
         self.archivos: dict[str, dict] = {}
+        self.token = TOKEN  # El único que vale: con otro, responde 401.
         self.contador = 0
         self.poner(ACCESO, {"version": 1, "usuarios": []})
         self.corridas: dict[int, dict] = {}
@@ -286,8 +320,10 @@ class GitHubSimulado:
                     ficha["ean"] = "7790000000000"
                     if enlace in sin_dia:
                         ficha["equivalente_dia"] = EQUIVALENTES[enlace]
+                        ficha["parecidos_dia"] = PARECIDOS.get(enlace, [])
                 precios["links"][enlace] = ficha
-        precios["actualizado"] = ahora()
+        if not link:
+            precios["actualizado"] = ahora()
         self.poner(ruta_precios, precios)
 
     def atender(self, route: Route) -> None:
@@ -297,7 +333,8 @@ class GitHubSimulado:
         ruta = urlsplit(pedido.url).path
         consulta = urlsplit(pedido.url).query
         self.pedidos.append(f"{pedido.method} {ruta}")
-        assert pedido.headers.get("authorization") == f"Bearer {TOKEN}", pedido.headers
+        if pedido.headers.get("authorization") != f"Bearer {self.token}":
+            return self.responder(route, 401, {"message": "Bad credentials"})
         if m := re.fullmatch(r"/repos/(\w+/[\w.-]+)/contents/(.+)", ruta):
             clave = f"{m[1]}/{unquote(m[2])}"
             archivo = self.archivos.get(clave)
@@ -346,11 +383,12 @@ class GitHubSimulado:
         if m := re.fullmatch(r"/repos/(\w+/[\w.-]+)/actions/runs/(\d+)", ruta):
             corrida = self.corridas[int(m[2])]
             corrida["consultas"] += 1
-            if corrida["consultas"] >= 2:
-                if corrida["consultas"] == 2:
-                    self.correr(corrida["link"])
-                return self.responder(route, 200, {"status": "completed", "conclusion": "success"})
-            return self.responder(route, 200, {"status": "in_progress", "conclusion": None})
+            if corrida["consultas"] < 3:
+                estado = ["queued", "in_progress"][corrida["consultas"] - 1]
+                return self.responder(route, 200, {"status": estado, "conclusion": None})
+            if corrida["consultas"] == 3:
+                self.correr(corrida["link"])
+            return self.responder(route, 200, {"status": "completed", "conclusion": "success"})
         if m := re.fullmatch(r"/repos/(\w+)/([\w.-]+)", ruta):
             return self.responder(
                 route, 200, {"default_branch": "main", "private": m[2].endswith("datos")}
@@ -378,7 +416,9 @@ class Silencioso(http.server.SimpleHTTPRequestHandler):
 
 
 def servir() -> None:
-    manejador = functools.partial(Silencioso, directory=str(SITIO))
+    # Una copia: la prueba publica «otra versión» para ver cómo se actualiza.
+    shutil.copytree(SITIO, PUBLICADO)
+    manejador = functools.partial(Silencioso, directory=str(PUBLICADO))
     servidor = http.server.ThreadingHTTPServer(("127.0.0.1", PUERTO), manejador)
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
 
@@ -440,10 +480,7 @@ def arrastrar_con_el_dedo(
     cdp.detach()
 
 
-RESUMEN = re.compile(
-    r"^(Falta 1(, que es urgente)?|Faltan \d+(, de los cuales (1 es urgente|\d+ son urgentes)"
-    r"| y (los dos|todos) son urgentes)?)$"
-)
+RESUMEN = re.compile(r"^((Falta 1|Faltan \d+)(\d+ urgentes?)?)?\d+ productos?$")
 
 
 def pestania(page: Page, nombre: str) -> Locator:
@@ -465,6 +502,13 @@ def menu(page: Page, opcion: str | None = None) -> Locator:
     return elegida
 
 
+def elegir_tema(page: Page, tema: str) -> None:
+    page.click("#abrir-cuenta")
+    page.select_option("#tema", label=tema)
+    page.keyboard.press("Escape")
+    expect(page.locator("#dialogo-cuenta")).to_be_hidden()
+
+
 def lista_guardada(github: GitHubSimulado, page: Page, nombre: str = "Matías") -> dict:
     """La lista de `nombre` en GitHub, una vez guardados los cambios pendientes."""
     page.wait_for_timeout(1200)
@@ -484,6 +528,7 @@ def entrar(page: Page, usuario: str, contrasenia: str) -> None:
 
 def contexto_nuevo(navegador, github: GitHubSimulado, errores: list[str], **opciones):
     opciones.setdefault("viewport", {"width": 1440, "height": 900})
+    opciones.setdefault("service_workers", "block")  # Se prueba aparte (en `sin_conexion`).
     contexto = navegador.new_context(
         locale="es-AR", timezone_id="America/Argentina/Buenos_Aires", **opciones
     )
@@ -499,13 +544,79 @@ def contexto_nuevo(navegador, github: GitHubSimulado, errores: list[str], **opci
     return contexto, page
 
 
+def sin_conexion(navegador: Browser, github: GitHubSimulado, errores: list[str]) -> None:
+    """Usa la lista sin Internet; en la página construida, además, la abre y la actualiza."""
+    construida = SITIO.name == "sitio"
+    contexto, page = contexto_nuevo(
+        navegador,
+        github,
+        errores,
+        service_workers="allow" if construida else "block",
+    )
+    page.goto(f"http://127.0.0.1:{PUERTO}/")
+    entrar(page, "matías", "mate con tostadas")
+    pestania(page, "Carrefour").click()
+    banana = producto(page, "Banana")
+    expect(banana).to_be_visible(timeout=10000)
+    antes = banana.get_attribute("data-estado")
+    if construida:
+        page.evaluate("async () => { await navigator.serviceWorker.ready; }")
+        page.reload()  # Desde ahora la página sale del dispositivo.
+        expect(banana).to_be_visible(timeout=10000)
+        page.wait_for_timeout(1000)
+
+    contexto.set_offline(True)
+    contexto.unroute("https://api.github.com/**")
+    contexto.route("https://api.github.com/**", lambda ruta: ruta.abort())
+    banana.locator(".tilde").click()
+    expect(page.locator("#banda")).to_contain_text("Sin conexión", timeout=10000)
+    captura(page, "12-sin-conexion")
+    if construida:
+        page.reload()
+        expect(banana).to_be_visible(timeout=10000)
+        expect(banana).not_to_have_attribute("data-estado", antes or "")
+    assert (
+        next(p for p in github.lista("Matías")["productos"] if p["nombre"] == "Banana")["estado"]
+        == antes
+    ), "sin conexión no se pudo haber guardado"
+
+    contexto.unroute("https://api.github.com/**")
+    contexto.route("https://api.github.com/**", github.atender)
+    contexto.set_offline(False)
+    page.wait_for_timeout(5200)  # Lo mínimo entre una consulta a GitHub y otra.
+    page.evaluate("() => { window.dispatchEvent(new Event('online')); }")
+    assert producto_guardado(github, page, "Banana")["estado"] != antes
+    expect(page.locator("#banda")).to_be_hidden()
+
+    if construida:
+        # Se publica otra versión: se baja sola y se ofrece usarla.
+        version = page.locator("html").get_attribute("data-version")
+        assert version, "la página construida no dice su versión"
+        for nombre in ("sw.js", "index.html"):
+            archivo = PUBLICADO / nombre
+            archivo.write_text(archivo.read_text("utf-8").replace(version, "otra-version"), "utf-8")
+        page.evaluate("""async () => {
+          const registro = await navigator.serviceWorker.getRegistration();
+          await registro.update();
+        }""")
+        aviso = page.locator("#notificacion")
+        expect(aviso).to_contain_text("Hay una versión nueva de Changuito.", timeout=10000)
+        captura(page, "12-version-nueva")
+        aviso.locator("button").click()
+        expect(page.locator("html")).to_have_attribute(
+            "data-version", "otra-version", timeout=10000
+        )
+        expect(banana).to_be_visible(timeout=10000)
+    contexto.close()
+
+
 def main() -> int:
     servir()
     github = GitHubSimulado()
     errores: list[str] = []
     with sync_playwright() as p:
         navegador = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
-        contexto, page = contexto_nuevo(navegador, github, errores)
+        _, page = contexto_nuevo(navegador, github, errores)
 
         # 1. Configuración inicial: cada persona recibe su lista (vacía, con Carrefour y Farmacity).
         page.goto(f"http://127.0.0.1:{PUERTO}/")
@@ -545,34 +656,58 @@ def main() -> int:
         expect(page.locator(".producto")).to_have_count(140, timeout=10000)
         expect(pestania(page, "Carrefour")).to_have_attribute("aria-selected", "true")
         expect(pestania(page, "Carrefour").locator(".faltan-pestania")).to_have_text("37")
-        expect(page.locator("#estado-precios")).to_have_text("Sin consultar")
-        expect(page.locator("#estado-precios")).to_have_attribute(
-            "title", "Los precios todavía no se consultaron."
-        )
         expect(
             page.locator("#ver-lista-caja")
         ).to_be_visible()  # Matías administra y hay dos personas.
         expect(page.locator("#ver-lista option")).to_have_text(["Matías (vos)", "Sofi"])
 
-        # 3. Actualizar precios (y, de paso, se busca en Día lo de Carrefour).
-        page.click("#actualizar-precios")
-        expect(page.locator("#actualizar-precios")).to_be_disabled()
-        expect(page.locator("#actualizar-precios")).to_be_enabled(timeout=30000)
+        # 3. La primera vez en el día, los precios se actualizan solos (y se busca en Día).
+        boton_precios = page.locator("#actualizar-precios")
+        expect(boton_precios).to_have_text("En cola…", timeout=10000)
+        expect(boton_precios).to_be_disabled()
+        expect(boton_precios).to_have_text("Consultando 4 precios…", timeout=10000)
+        expect(boton_precios).to_have_text("Actualizar precios", timeout=10000)
         expect(page.locator("#notificacion")).to_contain_text(
-            "Precios actualizados. Se encontraron en Día 1 producto de Carrefour."
+            "Se encontraron en Día 1 producto de Carrefour."
         )
         assert producto_guardado(github, page, "Fideos tirabuzón")["dia"] == FIDEOS_D
-        assert (
-            producto_guardado(github, page, "Arroz parboil en bolsa")["dia"] == ""
-        )  # Día no lo tiene.
-        page.click("#notificacion button")  # Deshacer: se quita solo ese link.
+        page.click("#notificacion button")  # Deshacer: se quita solo ese link (y no vuelve).
         fideos = producto_guardado(github, page, "Fideos tirabuzón")
         assert fideos["dia"] == "" and fideos["link"] == FIDEOS_C, fideos
-        expect(page.locator("#estado-precios")).to_have_text(
-            re.compile(r"^Hoy, \d\d:\d\d · 1 sin actualizar$")
+        assert fideos["noDia"] == [FIDEOS_D], fideos
+        # Una sola vez por día, aunque se vuelva a abrir.
+        page.reload()
+        expect(page.locator(".producto")).to_have_count(140, timeout=10000)
+        page.wait_for_timeout(1000)
+        expect(boton_precios).to_be_enabled()
+        assert len(github.corridas) == 1, github.corridas
+        # Al actualizar a mano: lo parecido de Día se ofrece, y no se carga sin confirmar.
+        boton_precios.click()
+        expect(boton_precios).to_be_disabled()
+        expect(boton_precios).to_be_enabled(timeout=30000)
+        expect(page.locator("#notificacion")).to_contain_text(
+            "Hay 1 producto parecido en Día para revisar."
         )
-        expect(page.locator("#estado-precios")).to_have_attribute(
-            "title", re.compile(r"^Precios de hoy a las \d\d:\d\d, 1 no se pudo actualizar\.$")
+        assert producto_guardado(github, page, "Arroz parboil en bolsa")["dia"] == ""
+        page.click("#notificacion button")
+        parecidos = page.locator("#dialogo-parecidos")
+        expect(parecidos.locator(".parecido-tuyo")).to_have_text(
+            "Arroz parboil en bolsa Gallo Oro 1 kg"
+        )
+        expect(parecidos.locator("li a")).to_have_text("Arroz Parboil Gallo Oro 1 Kg.")
+        page.wait_for_timeout(200)  # Que termine de aparecer.
+        captura(page, "02a-parecidos")
+        parecidos.locator('[data-respuesta="descartar"]').click()
+        expect(parecidos.locator("li a")).to_have_text("Arroz Integral Gallo Oro 1 Kg.")
+        parecidos.locator('[data-respuesta="aceptar"]').click()
+        expect(parecidos.locator("#parecidos-listo")).to_be_visible()
+        page.keyboard.press("Escape")
+        arroz_guardado = producto_guardado(github, page, "Arroz parboil en bolsa")
+        assert arroz_guardado["dia"] == PARECIDOS[ARROZ_C][1]["link"], arroz_guardado
+        assert arroz_guardado["noDia"] == [PARECIDOS[ARROZ_C][0]["link"]], arroz_guardado
+        expect(page.locator("#estado-precios")).to_have_text("1 sin actualizar")
+        expect(boton_precios).to_have_attribute(
+            "title", re.compile(r"^Precios de hoy a las \d\d:\d\d$")
         )
         # Debajo de "Actualizar precios" (no en la barra de la lista).
         caja_boton = caja_de(page.locator("#actualizar-precios"))
@@ -586,10 +721,10 @@ def main() -> int:
         page.locator(".ver-fallidos").hover()
         expect(page.locator("#detalle-fallidos")).to_be_visible()
         expect(page.locator("#detalle-fallidos .fallido")).to_have_count(1)
-        expect(page.locator("#detalle-fallidos .fallido-nombre")).to_have_text(
+        expect(page.locator("#detalle-fallidos .fallido strong")).to_have_text(
             "Arroz parboil en bolsa Gallo Oro 1 kg (Carrefour)"
         )
-        expect(page.locator("#detalle-fallidos .fallido-error")).to_contain_text("no respondió")
+        expect(page.locator("#detalle-fallidos .fallido span")).to_contain_text("no respondió")
         page.locator(".encabezado").screenshot(path=str(CAPTURAS / "02b-fallidos.png"))
         page.locator("#detalle-fallidos .fallido").click()
         expect(producto(page, "Arroz parboil en bolsa")).to_have_class(re.compile("recien-movido"))
@@ -598,20 +733,26 @@ def main() -> int:
         leche = producto(page, "Leche descremada")
         celda = leche.locator('.precio[data-columna="principal"]')
         expect(celda.locator(".monto")).to_have_text(re.compile(r"\$\s2\.980"))
-        expect(celda.locator(".detalle-precio")).to_be_hidden()
+        detalle_precio = page.locator("#detalle-precio")
+        expect(detalle_precio).to_be_hidden()
         celda.locator(".monto").hover()
-        expect(celda.locator(".detalle-precio")).to_be_visible()
-        expect(celda.locator(".detalle-precio")).to_contain_text(
-            "3x2: llevando 3, sale $ 1.987 c/u (máximo 24 u)"
+        expect(detalle_precio).to_be_visible()
+        # Solo la mejor promo: el 15% con tarjeta no conviene más que el 3x2.
+        expect(detalle_precio.locator("span")).to_have_text(
+            [re.compile(r"^3x2: llevando 3, \$\s1\.987 c/u \(máximo 24\)$")]
         )
-        expect(celda.locator(".detalle-precio")).to_contain_text("15% pagando con tarjeta: $ 2.533")
         page.mouse.move(5, 5)
+        expect(detalle_precio).to_be_hidden()
         expect(leche.locator('.precio[data-columna="dia"]')).to_be_hidden()
         arroz = producto(page, "Arroz parboil en bolsa")
         expect(arroz.locator(".precio-viejo")).to_have_count(1)
         arroz.locator(".ver-precio").click()
-        expect(arroz.locator(".detalle-precio")).to_contain_text("No se pudo actualizar")
+        expect(detalle_precio).to_have_text(
+            re.compile(r"antes \$\s2\.100No se pudo actualizar: es el precio del 28/11$")
+        )
+        expect(arroz.locator(".nota-precio")).to_have_text("del 28/11")
         page.keyboard.press("Escape")
+        expect(detalle_precio).to_be_hidden()
         assert arroz.locator(".monto").get_attribute("rel") == "noopener noreferrer"
         captura(page, "02-carrefour-con-precios")
 
@@ -630,15 +771,19 @@ def main() -> int:
         captura(page, "02c-menu")
         page.keyboard.press("Escape")
         expect(page.locator("#abrir-acciones")).to_be_focused()
+        # El link que se deshizo no se vuelve a cargar solo; a mano, sí.
         menu(page, "buscar-dia")
+        expect(boton_precios).to_be_disabled()
         expect(page.locator("#notificacion")).to_contain_text(
-            "Se encontraron en Día 1 producto de Carrefour."
+            "Precios actualizados.", timeout=30000
         )
-        expect(page.locator("#actualizar-precios")).to_be_enabled(timeout=30000)
-        expect(page.locator("#notificacion")).to_contain_text(
-            "Precios actualizados. Se encontraron en Día 1 producto"
-        )
-        assert producto_guardado(github, page, "Fideos tirabuzón")["dia"] == FIDEOS_D
+        assert producto_guardado(github, page, "Fideos tirabuzón")["dia"] == ""
+        producto(page, "Fideos tirabuzón").hover()
+        producto(page, "Fideos tirabuzón").locator(".editar").click()
+        page.fill("#producto-dia", FIDEOS_D)
+        page.locator("#dialogo-producto button[type=submit]").click()
+        fideos = producto_guardado(github, page, "Fideos tirabuzón")
+        assert fideos["dia"] == FIDEOS_D and "noDia" not in fideos, fideos
 
         # 4. Comparar con Día (solo en Carrefour).
         page.click("#comparar-dia")
@@ -653,7 +798,7 @@ def main() -> int:
         page.keyboard.press("Escape")
         expect(page.locator(".producto")).to_have_count(0)
         expect(page.locator("#buscar")).to_have_attribute("placeholder", "Buscar en Farmacity")
-        expect(page.locator("#estado-precios")).to_have_text("Sin links de Farmacity")
+        expect(page.locator("#estado-precios")).to_have_text("")
         captura(page, "03-farmacity-vacia")
 
         # 5. Agregar un producto en Farmacity, con categoría nueva y "Traer datos".
@@ -681,8 +826,8 @@ def main() -> int:
         ibu = producto(page, "Ibuprofeno 400 mg")
         expect(ibu.locator(".detalle")).to_have_text("Actron · 20 u")
         expect(page.locator(".categoria h2", has_text="Remedios")).to_have_count(1)
-        expect(ibu.locator('.precio[data-columna="principal"] .detalle-precio')).to_contain_text(
-            "40% con Tu Farmacity: $ 4.404"
+        expect(ibu.locator(".ver-precio")).to_have_attribute(
+            "aria-label", re.compile(r"^Farmacity\. 40% con Tu Farmacity: \$\s4\.404\.$")
         )
         expect(pestania(page, "Farmacity").locator(".faltan-pestania")).to_have_text("1")
         guardado = producto_guardado(github, page, "Ibuprofeno 400 mg")
@@ -769,12 +914,14 @@ def main() -> int:
         expect(page.locator('[data-cuenta="urgentes"]')).to_have_text("6")
 
         # 8b. Resumen de cada categoría, colapsar/expandir todo.
-        textos = [x for x in page.locator(".resumen-estado").all_text_contents() if x]
+        textos = page.locator(".resumen").all_text_contents()
         assert textos and all(RESUMEN.match(x) for x in textos), textos
         assert any("urgente" in x for x in textos), textos
+        expect(page.locator(".resumen-total").first).to_be_hidden()
         expect(menu(page).locator('[data-menu="plegar"]')).to_have_text("Colapsar todo")
         page.click('#menu-acciones [data-menu="plegar"]')
         expect(page.locator(".categoria details[open]")).to_have_count(0)
+        expect(page.locator(".resumen-total").first).to_be_visible()
         expect(menu(page).locator('[data-menu="plegar"]')).to_have_text("Expandir todo")
         page.keyboard.press("Escape")
         captura(page, "05b-colapsado")
@@ -878,18 +1025,18 @@ def main() -> int:
         page.click("#con-descuento")
         celda = leche.locator('.precio[data-columna="principal"]')
         expect(celda.locator(".monto")).to_have_text(re.compile(r"\$\s1\.987$"))
-        expect(celda.locator(".promo-elegida")).to_have_text("3x2")
+        expect(celda.locator(".nota-precio")).to_have_text("3x2")
         # Día, con su 2do al 50%, sale 1.676 por unidad: sigue siendo más barato.
         dia = leche.locator('.precio[data-columna="dia"]')
         expect(dia.locator(".monto")).to_have_text(re.compile(r"\$\s1\.676$"))
-        expect(dia.locator(".promo-elegida")).to_have_text("2do al 50%")
+        expect(dia.locator(".nota-precio")).to_have_text("2do al 50%")
         expect(dia).to_have_class(re.compile("mas-barato"))
         expect(celda).not_to_have_class(re.compile("mas-barato"))
         leche.scroll_into_view_if_needed()
         captura(page, "05e-con-descuento")
         page.click("#con-descuento")
         expect(celda.locator(".monto")).to_have_text(re.compile(r"\$\s2\.980"))
-        expect(celda.locator(".promo-elegida")).to_have_count(0)
+        expect(celda.locator(".nota-precio")).to_have_count(0)
 
         # 9. Cambios desde otra compu (conflicto al guardar).
         page.wait_for_timeout(1200)
@@ -954,7 +1101,12 @@ def main() -> int:
         fila_yerba.locator("input").fill("2")
         fila_yerba.locator("input").press("Enter")
         expect(fila_yerba.locator(".item-subtotal")).to_have_text(re.compile(r"\$\s7\.020$"))
-        expect(page.locator("#carrito-sin-precio")).to_contain_text("no tienen precio")
+        # Los que no tienen precio, al final y plegados.
+        expect(page.locator("#carrito-sin-precio summary")).to_have_text(
+            re.compile(r"^\d+ productos sin precio \(no se suman\)$")
+        )
+        expect(page.locator("#carrito-sin-precio li").first).to_be_hidden()
+        expect(page.locator("#carrito-fecha")).to_contain_text("Precios de hoy a las")
         # Una sola barra: el diálogo no se desplaza más allá de su contenido,
         # y los totales se ven siempre.
         dialogo_carrito = page.locator("#dialogo-carrito")
@@ -975,7 +1127,7 @@ def main() -> int:
         expect(page.locator('[data-cuales="urgentes"]')).to_have_attribute("aria-pressed", "true")
         # Los 6 urgentes de la lista y el Pionono (que se marcó urgente desde otra compu).
         expect(page.locator('[data-cuenta-carrito="urgentes"]')).to_have_text("7")
-        expect(page.locator(".item-carrito")).to_have_count(7)
+        expect(page.locator("#carrito-sin-precio li")).to_have_count(7)
         expect(page.locator("#carrito-total")).not_to_have_text(total_todos)
         expect(page.locator("#abrir-carrito")).to_have_attribute(
             "title", "Carrito de Carrefour (solo urgentes)"
@@ -1044,10 +1196,7 @@ def main() -> int:
         page.fill("#pestania-nombre", "Verdulería")
         page.locator("#dialogo-pestania button[type=submit]").click()
         expect(pestania(page, "Verdulería")).to_have_attribute("aria-selected", "true")
-        expect(page.locator("#estado-precios")).to_have_text("Sin tienda online")
-        expect(page.locator("#estado-precios")).to_have_attribute(
-            "title", re.compile("^Verdulería no tiene tienda online")
-        )
+        expect(page.locator("#estado-precios")).to_have_text("")
         page.click("#editar-pestania")
         expect(page.locator("#campo-pestania-tienda")).to_be_hidden()
         expect(page.locator("#pestania-tienda-fija")).to_have_text("No muestra precios.")
@@ -1167,8 +1316,22 @@ def main() -> int:
         for seccion in sofi.locator("#dialogo-cuenta details[data-solo-admin]").all():
             expect(seccion).to_be_hidden()
         sofi.keyboard.press("Escape")
-        sesion_sofi = sofi.evaluate("localStorage.getItem('changuito:sesion')")
-        assert json.loads(sesion_sofi)["lista"] == listas[1]
+        # La sesión queda cifrada en el dispositivo.
+        guardada = json.loads(sofi.evaluate("localStorage.getItem('changuito:sesion')"))
+        assert set(guardada) == {"iv", "datos"}, guardada
+        # Una sesión de antes de cifrarlas (se usa más abajo).
+        sesion_sofi = json.dumps(
+            {
+                "nombre": "Sofi",
+                "clave": "sofi",
+                "lista": listas[1],
+                "token": TOKEN,
+                "repoDatos": DATOS,
+                "repoSitio": "matias/changuito",
+                "admin": False,
+                "adminNombre": "Matías",
+            }
+        )
         # Al salir se borran de la compu la sesión y las copias de las listas.
         assert sofi.evaluate(
             "Object.keys(localStorage).some((k) => k.startsWith('changuito:copia:'))"
@@ -1184,7 +1347,7 @@ def main() -> int:
         sofi_ctx.close()
 
         # 17. Modo oscuro, recarga y pantalla chica.
-        page.click("#pantalla-lista .cambiar-tema")
+        elegir_tema(page, "Oscuro")
         captura(page, "08-oscuro")
         page.reload()
         expect(page.locator(".producto")).to_have_count(141, timeout=10000)
@@ -1204,7 +1367,8 @@ def main() -> int:
         page.set_viewport_size({"width": 400, "height": 860})
         captura(page, "09-celular")
         page.set_viewport_size({"width": 1440, "height": 900})
-        page.click("#pantalla-lista .cambiar-tema")
+        elegir_tema(page, "Como el dispositivo")
+        expect(page.locator("html")).to_have_attribute("data-tema", "claro")
 
         # 17b. En un celular: todo entra a lo ancho, menú, botón flotante y arrastrar con el dedo.
         cel_ctx, cel = contexto_nuevo(
@@ -1225,7 +1389,9 @@ def main() -> int:
         pestania(cel, "Carrefour").click()
         for ancho in (320, 360, 390):
             cel.set_viewport_size({"width": ancho, "height": 844})
-            desborde = cel.evaluate("document.documentElement.scrollWidth - innerWidth")
+            desborde = cel.evaluate(
+                "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+            )
             assert desborde <= 0, f"a {ancho} px la página se desborda {desborde} px"
         captura(cel, "11-celular-lista")
         # Lo que se toca mide al menos 44 px de alto (2,75rem).
@@ -1368,7 +1534,7 @@ def main() -> int:
         page.locator("#lista-personas li", has_text="Sofi").locator("button").click()
         expect(page.locator("#confirmar-texto")).to_contain_text("Se borra también su lista")
         page.click('#dialogo-confirmar [data-valor="si"]')
-        expect(page.locator("#dialogo-cuenta .aviso-ok")).to_have_text("Listo: se borró a Sofi.")
+        expect(page.locator("#dialogo-cuenta .aviso-ok")).to_contain_text("Listo: se borró a Sofi.")
         assert [u["nombre"] for u in github.usuarios()] == ["Matías", "Abuela"]
         assert f"{DATOS}/listas/{listas[1]}.json" not in github.archivos
         page.keyboard.press("Escape")
@@ -1388,7 +1554,7 @@ def main() -> int:
 
         # 19. Una sesión de la versión anterior (sin lista) pide volver a entrar.
         antigua, pagina = contexto_nuevo(navegador, github, errores)
-        sesion_vieja = json.loads(page.evaluate("localStorage.getItem('changuito:sesion')"))
+        sesion_vieja = json.loads(sesion_sofi)
         del sesion_vieja["lista"]
         antigua.add_init_script(
             f"localStorage.setItem('changuito:sesion', JSON.stringify({json.dumps(sesion_vieja)}))"
@@ -1397,31 +1563,38 @@ def main() -> int:
         expect(pagina.locator("#pantalla-acceso")).to_be_visible(timeout=15000)
         antigua.close()
 
-        # 20. Token vencido.
-        contexto.unroute("https://api.github.com/**")
-        contexto.route(
-            "https://api.github.com/**",
-            lambda r: (
-                r.fulfill(status=204, headers=CORS)
-                if r.request.method == "OPTIONS"
-                else r.fulfill(
-                    status=401,
-                    body='{"message":"Bad credentials"}',
-                    headers={**CORS, "Content-Type": "application/json"},
-                )
-            ),
-        )
+        # 20. El token venció: se carga uno nuevo sin salir, y le sirve a todas las personas.
+        github.token = TOKEN_NUEVO
         page.reload()
-        expect(page.locator("#banda")).to_contain_text("venció")
-        expect(page.locator("#banda button")).to_have_text("Cargar token nuevo")
+        expect(page.locator("#banda")).to_contain_text("venció", timeout=10000)
         captura(page, "10-token-vencido")
+        page.click("#banda button")
+        page.fill("#token-nuevo", TOKEN_NUEVO)
+        page.fill("#token-mia", "mate con tostadas")
+        page.locator("#form-token button[type=submit]").click()
+        expect(page.locator("#dialogo-cuenta .aviso-ok")).to_have_text(
+            "Listo: se guardó el token nuevo.", timeout=15000
+        )
+        page.keyboard.press("Escape")
+        expect(page.locator("#banda")).to_be_hidden()
+        acceso = github.archivos[ACCESO]["contenido"]
+        assert TOKEN_NUEVO not in json.dumps(acceso) and "token" not in acceso
+        abuela_ctx, pagina = contexto_nuevo(navegador, github, errores)
+        pagina.goto(f"http://127.0.0.1:{PUERTO}/")
+        entrar(pagina, "abuela", "la contraseña de la abuela")
+        expect(pagina.locator(".producto").first).to_be_visible(timeout=10000)
+        expect(pagina.locator("#banda")).to_be_hidden()
+        abuela_ctx.close()
+
+        # 21. Sin conexión: los cambios quedan en el dispositivo y se guardan después.
+        sin_conexion(navegador, github, errores)
 
         navegador.close()
 
     # 404 (archivos que todavía no existen), 409 (conflicto simulado), 503
-    # (GitHub caído, simulado) y 401
-    # (token vencido simulado) son respuestas esperadas.
-    esperados = re.compile(r"status of (401|404|409|503)|Bad credentials")
+    # (GitHub caído, simulado), 401 (token vencido, simulado) y los pedidos sin
+    # conexión son respuestas esperadas.
+    esperados = re.compile(r"status of (401|404|409|503)|ERR_FAILED|ERR_INTERNET_DISCONNECTED")
     ruidos = [e for e in errores if not esperados.search(e)]
     if ruidos:
         print("Errores en la consola:", *ruidos, sep="\n  ")

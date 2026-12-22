@@ -127,5 +127,5 @@ test("pedir precios y seguir la corrida", async () => {
   assert.equal(await github.pedirPrecios("yo/changuito-datos", link), 42);
   const disparo = pedidos.find((p) => p.method === "POST");
   assert.deepEqual(disparo.body, { ref: "main", inputs: { link }, return_run_details: true });
-  assert.deepEqual(await github.estadoCorrida("yo/changuito-datos", 42), { terminada: true, exito: true });
+  assert.deepEqual(await github.estadoCorrida("yo/changuito-datos", 42), { enCola: false, terminada: true, exito: true });
 });

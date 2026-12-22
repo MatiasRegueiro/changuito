@@ -53,11 +53,13 @@ async function esperarConReloj(promesa) {
 }
 
 test("actualizar todo: pide la corrida, la sigue y recarga los precios", async () => {
-  const github = githubSimulado([{ terminada: false }, { terminada: true, exito: true }]);
+  const github = githubSimulado([{ enCola: true }, { enCola: false }, { terminada: true, exito: true }]);
   const precios = preciosSimulados();
   const lector = new LectorDePrecios({ github, repo: "matias/changuito-datos", precios });
   const eventos = [];
   lector.addEventListener("precios", () => eventos.push("precios"));
+  const fases = [];
+  lector.addEventListener("estado", () => fases.push(lector.fase));
   const promesa = lector.actualizarTodo();
   assert.equal(lector.actualizandoTodo, true);
   assert.equal(lector.actualizarTodo(), promesa, "un segundo pedido espera al primero");
@@ -65,6 +67,7 @@ test("actualizar todo: pide la corrida, la sigue y recarga los precios", async (
   assert.deepEqual(github.pedidos, [{ repo: "matias/changuito-datos", link: "" }]);
   assert.equal(precios.cargas, 1);
   assert.deepEqual(eventos, ["precios"]);
+  assert.deepEqual(fases, ["en cola", "consultando", ""]);
   assert.equal(lector.actualizandoTodo, false);
   assert.deepEqual(leerPreferencia("corridas", null), [], "ya no queda nada en curso");
 });

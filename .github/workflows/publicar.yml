@@ -1,0 +1,85 @@
+# Arma la página (npm run construir) y la publica en GitHub Pages. También al
+# cambiar docs/acceso.json (una contraseña o una persona nueva).
+#
+# Hace falta que en Settings → Pages → Source diga «GitHub Actions». Mientras
+# diga «Deploy from a branch», GitHub publica docs/ tal cual y esto no hace nada.
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - herramientas/**
+      - package-lock.json
+      - .github/workflows/publicar.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publicar
+
+jobs:
+  construir:
+    name: Construir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      tipo: ${{ steps.pages.outputs.tipo }}
+    steps:
+      - name: ¿Quién publica la página?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tipo="$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .build_type)"
+          echo "tipo=${tipo}" >> "${GITHUB_OUTPUT}"
+          if [ "${tipo}" != workflow ]; then
+            echo "::notice::La página se publica desde la rama. Para usar la versión construida, elegí «GitHub Actions» en Settings → Pages → Source."
+          fi
+
+      - name: Descargar el repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Instalar las herramientas
+        run: npm ci --ignore-scripts
+
+      - name: Pruebas unitarias
+        run: npm test
+
+      - name: Construir la página
+        run: npm run construir
+
+      - name: Preparar la publicación
+        if: steps.pages.outputs.tipo == 'workflow'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: sitio
+
+  publicar:
+    name: Publicar
+    needs: construir
+    if: needs.construir.outputs.tipo == 'workflow'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write # Demuestra a GitHub Pages que lo publica este repositorio.
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - name: Publicar en GitHub Pages
+        id: publicar
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

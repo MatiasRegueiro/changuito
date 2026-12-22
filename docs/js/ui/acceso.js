@@ -12,7 +12,7 @@ import {
   validarToken,
 } from "../cifrado.js";
 import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "../github.js";
-import { guardarAcceso } from "../sesion.js";
+import { guardarAcceso, renovarAcceso } from "../sesion.js";
 import { ErrorDeValidacion, limpiar } from "../texto.js";
 import { $, mostrarError } from "./dom.js";
 
@@ -33,15 +33,14 @@ export function mostrarAcceso(acceso, alEntrar, mensaje = "") {
     boton.disabled = true;
     boton.textContent = "Entrando…";
     try {
-      const { usuario, token } = await abrirAcceso(acceso, nombre.value, contrasenia.value);
+      const { usuario, token, renovar } = await abrirAcceso(acceso, nombre.value, contrasenia.value);
       const { lista } = usuario;
       if (!lista) {
         throw new ErrorDeValidacion(
           `Tu usuario no tiene una lista asignada: pedile a ${nombreVisible(administrador(acceso))} que te vuelva a sumar.`,
         );
       }
-      pantalla.hidden = true;
-      alEntrar({
+      const sesion = {
         nombre: usuario.nombre,
         clave: usuario.clave,
         lista,
@@ -50,7 +49,11 @@ export function mostrarAcceso(acceso, alEntrar, mensaje = "") {
         repoSitio: validarRepo(acceso.repo_sitio),
         admin: esAdministrador(acceso, usuario.clave),
         adminNombre: nombreVisible(administrador(acceso)),
-      });
+      };
+      if (renovar) renovarAcceso(sesion, contrasenia.value);
+      formulario.reset(); // La contraseña no queda en la página.
+      pantalla.hidden = true;
+      alEntrar(sesion);
     } catch (error) {
       mostrarError(formulario, error.message);
       contrasenia.select();

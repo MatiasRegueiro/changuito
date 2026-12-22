@@ -60,7 +60,7 @@ export class DialogoCategorias {
     $("#nueva-categoria").focus();
   }
 
-  /** Vuelve a dibujar la lista (por ejemplo, si cambió desde otra compu). */
+  /** Vuelve a dibujar la lista (por ejemplo, si cambió desde otro dispositivo). */
   actualizar() {
     const { productos, pestanias } = this.#lista.datos;
     const pestania = pestanias.find((p) => p.id === this.#pestania);

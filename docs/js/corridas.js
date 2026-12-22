@@ -5,7 +5,7 @@ import { depurar } from "./depurar.js";
 import { ErrorDeGitHub, esperar } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
-const INTERVALO = 4000;
+const INTERVALO = 3000;
 const LIMITE = 12 * 60_000;
 const CLAVE = "corridas";
 
@@ -15,6 +15,8 @@ export class LectorDePrecios extends EventTarget {
   #precios;
   #enCurso = new Map(); // link ("" = todos) → promesa
   #corridas = new Map(); // link → { id, link, desde }, para retomar al recargar
+  /** En qué va la actualización de todos los precios: "" | "en cola" | "consultando". */
+  fase = "";
 
   constructor({ github, repo, precios }) {
     super();
@@ -69,7 +71,9 @@ export class LectorDePrecios extends EventTarget {
   }
 
   #registrar(link, promesa) {
+    if (link === "") this.fase = "en cola";
     const seguida = promesa.finally(() => {
+      if (link === "") this.fase = "";
       this.#enCurso.delete(link);
       this.#corridas.delete(link);
       this.#recordar();
@@ -89,7 +93,11 @@ export class LectorDePrecios extends EventTarget {
       this.#recordar();
       for (;;) {
         await esperar(INTERVALO);
-        const { terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
+        const { enCola, terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
+        if (link === "" && !enCola && this.fase === "en cola") {
+          this.fase = "consultando";
+          this.#avisar();
+        }
         depurar("Lector de precios: corrida", id, terminada ? (exito ? "terminó bien" : "falló") : "en curso");
         if (terminada) {
           await this.#precios.cargar();

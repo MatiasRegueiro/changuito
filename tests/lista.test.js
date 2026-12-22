@@ -2,18 +2,36 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { textoDeFaltantes } from "../docs/js/ui/lista.js";
+import { lineasDeDetalle } from "../docs/js/ui/precio.js";
+import { resumir, validarPrecios } from "../docs/js/precios.js";
 
-const frase = (faltan, urgentes) => textoDeFaltantes(faltan, urgentes).map(([texto]) => texto).join("");
+test("lo que falta de una categoría", () => {
+  assert.deepEqual(textoDeFaltantes(0, 0), []);
+  assert.deepEqual(textoDeFaltantes(1, 0), [["Falta 1", "resumen-faltan"]]);
+  assert.deepEqual(textoDeFaltantes(3, 1), [["Faltan 3", "resumen-faltan"], ["1 urgente", "resumen-urgentes"]]);
+  assert.deepEqual(textoDeFaltantes(4, 4).map(([texto]) => texto), ["Faltan 4", "4 urgentes"]);
+});
 
-test("lo que falta de una categoría, en una frase", () => {
-  assert.equal(frase(0, 0), "");
-  assert.equal(frase(1, 0), "Falta 1");
-  assert.equal(frase(1, 1), "Falta 1, que es urgente");
-  assert.equal(frase(2, 0), "Faltan 2");
-  assert.equal(frase(2, 1), "Faltan 2, de los cuales 1 es urgente");
-  assert.equal(frase(5, 3), "Faltan 5, de los cuales 3 son urgentes");
-  assert.equal(frase(2, 2), "Faltan 2 y los dos son urgentes");
-  assert.equal(frase(4, 4), "Faltan 4 y todos son urgentes");
-  // Los números van resaltados: amarillo lo que falta, rojo lo urgente.
-  assert.deepEqual(textoDeFaltantes(2, 1).map(([, clase]) => clase), ["resumen-faltan", "", "resumen-urgentes"]);
+const LINK = "https://www.carrefour.com.ar/leche-descremada-1-l/p";
+const TARJETA = { etiqueta: "15% off", minimo: 1, factor: 0.85, condicion: "pagando con tarjeta" };
+const TRES_POR_DOS = { etiqueta: "3x2", minimo: 3, factor: 2 / 3, condicion: "", maximo: 24 };
+
+function lineas(entrada, opciones) {
+  const completa = { tienda: "carrefour", precio: 3000, disponible: true, ultimo_ok: "2026-11-28T12:00:00Z", ...entrada };
+  const resumen = resumir(validarPrecios({ links: { [LINK]: completa } }).links.get(LINK));
+  return lineasDeDetalle(resumen, opciones).map((linea) => linea.replaceAll("\u00a0", " "));
+}
+
+test("detalle de un precio: la rebaja y la mejor promo, en una línea cada una", () => {
+  assert.deepEqual(lineas({}), []);
+  assert.deepEqual(lineas({ precio_lista: 4000 }), ["25% de rebaja: antes $ 4.000"]);
+  // La promo con tarjeta no conviene más que el 3x2: no se muestra.
+  assert.deepEqual(lineas({ promos: [TARJETA, TRES_POR_DOS] }), ["3x2: llevando 3, $ 2.000 c/u (máximo 24)"]);
+  assert.deepEqual(lineas({ promos: [TARJETA] }), ["15% pagando con tarjeta: $ 2.550"]);
+  assert.deepEqual(lineas({ promos: [TRES_POR_DOS] }, { conDescuento: true })[0], "Sin promos: $ 3.000");
+});
+
+test("detalle de un precio que no se pudo actualizar", () => {
+  assert.deepEqual(lineas({ error: "La tienda no respondió." }), ["No se pudo actualizar: es el precio del 28/11"]);
+  assert.deepEqual(lineas({ error: "No existe.", precio: 0, ultimo_ok: null }), ["No se pudo actualizar"]);
 });

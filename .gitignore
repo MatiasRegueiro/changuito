@@ -1,4 +1,5 @@
 node_modules/
+sitio/
 .venv/
 __pycache__/
 .ruff_cache/

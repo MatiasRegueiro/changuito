@@ -1,5 +1,5 @@
 // Modo de depuración: con «#depurar» al final de la dirección (queda guardado
-// en esta compu), la consola muestra los cambios, los guardados, los
+// en este dispositivo), la consola muestra los cambios, los guardados, los
 // conflictos y las consultas a GitHub. Nunca muestra el token.
 // Se apaga con: localStorage.removeItem("changuito:depurar")
 

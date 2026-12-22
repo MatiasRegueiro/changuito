@@ -9,7 +9,7 @@
 // Cada acción se guarda como una operación ({tipo, ...}). Las operaciones se
 // aplican sobre la última versión guardada en GitHub; si alguien guardó antes,
 // se vuelven a aplicar sobre su versión. Así nunca se pisan los cambios
-// hechos desde dos compus.
+// hechos desde dos dispositivos.
 
 import { esEnlaceNormalizado, normalizarEnlace, TIENDAS } from "./enlaces.js";
 import {
@@ -41,6 +41,7 @@ const MAXIMO = Object.freeze({ pestanias: 20, categorias: 300, productos: 3000 }
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const CANTIDAD_MAXIMA = 999_999;
 const SIN_CATEGORIA = "Sin categoría";
+const MAXIMO_DESCARTADOS = 10; // Links de Día que la persona dijo que no son el mismo producto.
 
 /** Identificador nuevo, por ejemplo "p-k3j9x0a1". */
 export function nuevoId(prefijo) {
@@ -227,7 +228,26 @@ function productoValido(producto) {
     estado: ESTADOS.includes(producto.estado) ? producto.estado : "no_falta",
     link: typeof producto.link === "string" ? producto.link : "",
     dia: typeof producto.dia === "string" ? producto.dia : "",
+    ...conDescartados(producto.noDia),
   };
+}
+
+/** { noDia } con los links de Día descartados; nada si no hay (así no ocupa lugar en el archivo). */
+function conDescartados(links) {
+  const validos = lista(links, 100).filter((link) => esEnlaceNormalizado(link, "dia"));
+  return validos.length ? { noDia: [...new Set(validos)].slice(-MAXIMO_DESCARTADOS) } : {};
+}
+
+/**
+ * Al cambiar el link de Día de `producto` por `nuevo`: si se quita el que
+ * tenía, queda descartado (el lector no lo vuelve a proponer); si se pone uno
+ * que estaba descartado, deja de estarlo.
+ */
+function ponerDia(producto, nuevo) {
+  const descartados = (producto.noDia ?? []).filter((link) => link !== nuevo);
+  if (producto.dia && !nuevo) descartados.push(producto.dia);
+  delete producto.noDia;
+  Object.assign(producto, { dia: nuevo }, conDescartados(descartados));
 }
 
 /**
@@ -326,7 +346,7 @@ export function armarPestania({ nombre: nombreEscrito, tienda }, datos, id = nue
 /**
  * Aplica una operación sobre una copia de `datos`.
  * Devuelve { datos, aplicada, motivo, avisos }: si no se puede aplicar (por
- * ejemplo, porque el producto se eliminó desde otra compu), `aplicada` es
+ * ejemplo, porque el producto se eliminó desde otro dispositivo), `aplicada` es
  * false. `avisos` explica efectos secundarios (como quitar un link).
  */
 export function aplicarOperacion(datos, operacion) {
@@ -338,14 +358,15 @@ export function aplicarOperacion(datos, operacion) {
     productos: datos.productos.map((producto) => ({ ...producto })),
   };
   const avisos = [];
-  const motivo = APLICAR[operacion?.tipo]?.(copia, operacion, avisos) ?? "Operación desconocida.";
+  const aplicar = Object.hasOwn(APLICAR, operacion?.tipo) ? APLICAR[operacion.tipo] : () => "Operación desconocida.";
+  const motivo = aplicar(copia, operacion, avisos);
   return motivo === true
     ? { datos: copia, aplicada: true, motivo: "", avisos }
     : { datos, aplicada: false, motivo, avisos: [] };
 }
 
-const YA_NO_EXISTE = "El producto ya no existe (lo eliminaron desde otra compu).";
-const CATEGORIA_NO_EXISTE = "La categoría ya no existe (la eliminaron desde otra compu).";
+const YA_NO_EXISTE = "El producto ya no existe (lo eliminaron desde otro dispositivo).";
+const CATEGORIA_NO_EXISTE = "La categoría ya no existe (la eliminaron desde otro dispositivo).";
 
 function moverACategoria(datos, producto, idCategoria, avisos, antesDe = null) {
   const destino = pestaniaDeCategoria(datos, idCategoria);
@@ -414,7 +435,13 @@ const APLICAR = {
       datos.productos.push(nuevo);
       ubicar(datos.productos, nuevo, delGrupo, null);
     } else {
-      const cambioDeCategoria = datos.productos[indice].categoria !== nuevo.categoria;
+      const anterior = datos.productos[indice];
+      const cambioDeCategoria = anterior.categoria !== nuevo.categoria;
+      // Los formularios no conocen los links descartados: se conservan.
+      const { dia } = nuevo;
+      Object.assign(nuevo, { dia: anterior.dia }, conDescartados([...(anterior.noDia ?? []), ...(nuevo.noDia ?? [])]));
+      if (comparaConDia(pestania)) ponerDia(nuevo, dia);
+      else nuevo.dia = "";
       datos.productos[indice] = nuevo;
       // En otra categoría va al final (en el orden libre); si no, queda donde estaba.
       if (cambioDeCategoria) ubicar(datos.productos, nuevo, delGrupo, null);
@@ -474,16 +501,32 @@ const APLICAR = {
   },
 
   /**
-   * Completa el link de Día de productos de Carrefour que no lo tienen (con el
-   * que encontró el lector de precios). Nunca pisa un link que ya esté.
+   * Cambia links con lo que encontró el lector de precios (el mismo producto
+   * en Día, o la dirección nueva de uno que la tienda movió) o al deshacerlo.
+   * Cada cambio, { id, campo: "link" | "dia", de, a }, se aplica solo si el
+   * producto todavía tiene el link `de`: nunca pisa lo que cargó la persona.
    */
-  completarDia(datos, { cambios }) {
+  enlaces(datos, { cambios }) {
     if (!Array.isArray(cambios)) return "Cambios inválidos.";
-    for (const cambio of cambios) {
-      const producto = datos.productos.find((p) => p.id === cambio?.id);
-      if (!producto || producto.dia || !esEnlaceNormalizado(cambio.dia, "dia")) continue;
-      if (comparaConDia(pestaniaDeProducto(datos, producto))) producto.dia = cambio.dia;
+    const porId = new Map(datos.productos.map((p) => [p.id, p]));
+    for (const { id, campo, de, a } of cambios.filter(Boolean)) {
+      const producto = porId.get(id);
+      if (!producto || !["link", "dia"].includes(campo) || producto[campo] !== de) continue;
+      const pestania = pestaniaDeProducto(datos, producto);
+      const tienda = campo === "dia" ? comparaConDia(pestania) && "dia" : pestania.tienda;
+      if (!tienda || (a !== "" && !esEnlaceNormalizado(a, tienda))) continue;
+      if (campo === "dia") ponerDia(producto, a);
+      else producto.link = a;
     }
+    return true;
+  },
+
+  /** El producto de Día `link` no es el mismo que este: no se vuelve a proponer. */
+  descartarDia(datos, { id, link }) {
+    const producto = datos.productos.find((p) => p.id === id);
+    if (!producto) return YA_NO_EXISTE;
+    if (!esEnlaceNormalizado(link, "dia")) return "El link no es de Día.";
+    Object.assign(producto, conDescartados([...(producto.noDia ?? []), link]));
     return true;
   },
 

@@ -1,0 +1,46 @@
+# Busca errores de seguridad en el código (CodeQL, de GitHub): con cada cambio
+# y una vez por mes, por si se descubren problemas nuevos.
+name: Seguridad
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - docs/acceso.json
+      - README.md
+  pull_request:
+  schedule:
+    - cron: "17 9 3 * *"
+
+permissions: {}
+
+concurrency:
+  group: seguridad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.lenguaje }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # Para mostrar lo que encuentre en la pestaña Security.
+    strategy:
+      fail-fast: false
+      matrix:
+        lenguaje: [javascript-typescript, python, actions]
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.lenguaje }}
+          build-mode: none
+
+      - name: Analizar
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6

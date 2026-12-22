@@ -1,15 +1,17 @@
 // Sincronización con GitHub.
 //
 // `Lista` mantiene la lista de una persona (listas/<id>.json): los cambios se
-// ven al instante y se guardan agrupados (cada ESPERA ms). Si otra compu
+// ven al instante y se guardan agrupados (cada ESPERA ms). Si otro dispositivo
 // guardó antes, se relee el archivo y se vuelven a aplicar los cambios
 // pendientes encima. Si la lista todavía no existe, empieza vacía y el
 // archivo se crea al guardar el primer cambio.
 //
 // `Precios` lee precios.json, que solo escribe el lector de precios.
 //
-// Las dos pueden guardar en la compu (`memoria`) la última versión leída, para
-// mostrarla al instante al abrir la página mientras se consulta GitHub.
+// Las dos pueden guardar en el dispositivo (`memoria`) la última versión leída,
+// para mostrarla al instante al abrir la página mientras se consulta GitHub.
+// `Lista` guarda además los cambios que todavía no llegaron a GitHub: si se
+// cierra la página sin conexión, se mandan la próxima vez.
 
 import { depurar } from "./depurar.js";
 import { ErrorDeConflicto, NoEncontrado } from "./github.js";
@@ -31,17 +33,22 @@ export class Lista extends EventTarget {
   #guardando = null;
   #temporizador = 0;
   #memoria;
+  #memoriaDePendientes;
   error = null;
   datos = null;
 
-  /** `memoria` (opcional): { leer(), guardar(valor) } para la copia en esta compu. */
-  constructor({ github, repo, ruta, usuario, memoria = null }) {
+  /**
+   * `memoria` y `memoriaDePendientes` (opcionales): { leer(), guardar(valor) }
+   * para la copia de la lista y los cambios sin guardar en este dispositivo.
+   */
+  constructor({ github, repo, ruta, usuario, memoria = null, memoriaDePendientes = null }) {
     super();
     this.#github = github;
     this.#repo = repo;
     this.#ruta = ruta;
     this.#usuario = usuario;
     this.#memoria = memoria;
+    this.#memoriaDePendientes = memoriaDePendientes;
   }
 
   async #leer(etag = null) {
@@ -57,10 +64,15 @@ export class Lista extends EventTarget {
     return this.#pendientes.length > 0 || this.#guardando !== null;
   }
 
-  /** Muestra la última copia guardada en esta compu, si hay. Devuelve true si había. */
+  /**
+   * Muestra la última copia guardada en este dispositivo (con los cambios que
+   * no se habían llegado a guardar), si hay. Devuelve true si había.
+   */
   usarCopia() {
     const copia = this.#memoria?.leer();
     if (!copia || typeof copia !== "object" || !copia.datos) return false;
+    const pendientes = this.#memoriaDePendientes?.leer();
+    this.#pendientes = Array.isArray(pendientes) ? pendientes.filter((p) => typeof p?.tipo === "string") : [];
     const texto = (valor) => (typeof valor === "string" ? valor : null);
     this.#ponerServidor(validarDatos(copia.datos).datos, texto(copia.sha), texto(copia.etag), false);
     this.#recalcular();
@@ -73,6 +85,12 @@ export class Lista extends EventTarget {
    * respecto de lo que se estaba mostrando.
    */
   async cargar() {
+    const resultado = await this.#cargar();
+    if (this.#pendientes.length) this.#programar();
+    return resultado;
+  }
+
+  async #cargar() {
     const leido = await this.#leer(this.#servidor?.etag ?? null);
     if (leido.sinCambios) return { descartados: 0, cambio: false };
     if (this.#servidor && leido.sha && leido.sha === this.#servidor.sha) {
@@ -95,7 +113,7 @@ export class Lista extends EventTarget {
     const resultado = aplicarOperacion(this.datos, operacion);
     depurar("Cambio:", operacion, resultado.aplicada ? "aplicado" : `rechazado: ${resultado.motivo}`);
     if (!resultado.aplicada) throw new ErrorDeValidacion(resultado.motivo);
-    this.#pendientes.push(operacion);
+    this.#ponerPendientes([...this.#pendientes, operacion]);
     this.datos = resultado.datos;
     this.#avisar("cambio", { origen: "local" });
     this.#programar();
@@ -146,7 +164,7 @@ export class Lista extends EventTarget {
           );
           depurar(`Guardados ${enviadas.length} cambios`, rechazadas.length ? { rechazadas } : "");
           this.#ponerServidor(datos, sha, null);
-          this.#pendientes.splice(0, enviadas.length);
+          this.#ponerPendientes(this.#pendientes.slice(enviadas.length));
           this.error = null;
           this.#recalcular();
           if (rechazadas.length) this.#avisar("rechazadas", { rechazadas });
@@ -177,7 +195,12 @@ export class Lista extends EventTarget {
     if (recordar) this.#memoria?.guardar({ datos, sha, etag });
   }
 
-  /** Trae los cambios hechos desde la otra compu. Devuelve true si hubo cambios. */
+  #ponerPendientes(pendientes) {
+    this.#pendientes = pendientes;
+    this.#memoriaDePendientes?.guardar(pendientes.length ? pendientes : undefined);
+  }
+
+  /** Trae los cambios hechos desde otro dispositivo. Devuelve true si hubo cambios. */
   async refrescar() {
     if (this.#guardando || this.#pendientes.length) return false;
     const leido = await this.#leer(this.#servidor.etag);
@@ -190,7 +213,7 @@ export class Lista extends EventTarget {
     if (this.#guardando || this.#pendientes.length) return false;
     this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha, leido.etag);
     this.#recalcular();
-    depurar("Cambios desde otra compu:", leido.sha);
+    depurar("Cambios desde otro dispositivo:", leido.sha);
     this.#avisar("cambio", { origen: "remoto" });
     return true;
   }
@@ -205,7 +228,7 @@ export class Lista extends EventTarget {
     const { datos, rechazadas } = aplicarOperaciones(this.#servidor.datos, this.#pendientes);
     if (rechazadas.length) {
       const fallidas = new Set(rechazadas.map((r) => r.operacion));
-      this.#pendientes = this.#pendientes.filter((operacion) => !fallidas.has(operacion));
+      this.#ponerPendientes(this.#pendientes.filter((operacion) => !fallidas.has(operacion)));
       depurar("Cambios que ya no se pueden aplicar:", rechazadas);
       this.#avisar("rechazadas", { rechazadas });
     }
@@ -223,6 +246,8 @@ export class Precios {
   #memoria;
   #etag = null;
   actual = validarPrecios({});
+  /** Links cuyo precio cambió en la última lectura (para resaltarlos). */
+  cambiados = new Set();
 
   constructor({ github, repo, memoria = null }) {
     this.#github = github;
@@ -230,7 +255,7 @@ export class Precios {
     this.#memoria = memoria;
   }
 
-  /** Usa la última copia guardada en esta compu, si hay. Devuelve true si había. */
+  /** Usa la última copia guardada en este dispositivo, si hay. Devuelve true si había. */
   usarCopia() {
     const copia = this.#memoria?.leer();
     if (!copia || typeof copia !== "object" || !copia.contenido) return false;
@@ -245,12 +270,17 @@ export class Precios {
     try {
       leido = await this.#github.leer(this.#repo, "precios.json", this.#etag);
     } catch (error) {
-      if (error.name === "NoEncontrado") return false; // Todavía no se consultó ningún precio.
+      if (error instanceof NoEncontrado) return false; // Todavía no se consultó ningún precio.
       throw error;
     }
     if (leido.sinCambios) return false;
     this.#etag = leido.etag;
+    const anteriores = this.actual.links;
     this.actual = validarPrecios(leido.contenido);
+    this.cambiados = new Set(
+      [...this.actual.links].filter(([link, { precio }]) => (anteriores.get(link)?.precio ?? precio) !== precio)
+        .map(([link]) => link),
+    );
     this.#memoria?.guardar({ etag: leido.etag, contenido: leido.contenido });
     return true;
   }

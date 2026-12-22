@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  estadoDePrecios,
-  linksDeDiaEncontrados,
+  linksDe,
+  linksEncontrados,
   masBarata,
+  parecidosPorRevisar,
+  precioPorMedida,
+  preciosConError,
   resumir,
+  tamaniosDistintos,
   validarPrecios,
 } from "../docs/js/precios.js";
 
@@ -126,16 +130,34 @@ test("promo de Farmacity con su programa de beneficios", () => {
   assert.ok(!resumen.promos[0].aplicada);
 });
 
-test("estadoDePrecios cuenta links y errores", () => {
-  const productos = [
-    { link: CARREFOUR, dia: DIA },
-    { link: "", dia: "" },
-  ];
+test("links de los productos y los que no se pudieron actualizar", () => {
+  const productos = [{ link: CARREFOUR, dia: DIA }, { link: CARREFOUR, dia: "" }, { link: "", dia: "" }];
+  assert.deepEqual([...linksDe(productos)], [CARREFOUR, DIA]);
   const precios = validarPrecios({ links: { [DIA]: { tienda: "dia", precio: 1, error: "falló" } } });
-  const estado = estadoDePrecios(productos, precios);
-  assert.equal(estado.conLink, 2);
-  assert.equal(estado.conError, 1);
-  assert.deepEqual(estado.fallidos, [{ producto: productos[0], tienda: "dia", error: "falló" }]);
+  assert.deepEqual(preciosConError(productos, precios), [{ producto: productos[0], tienda: "dia", error: "falló" }]);
+});
+
+test("compara por kilo o litro cuando los envases son distintos", () => {
+  const resumen = (precio, cantidad, unidad) => ({ mejor: precio, cantidad, unidad });
+  assert.deepEqual(precioPorMedida(1500, { cantidad: 500, unidad: "g" }), { valor: 3000, medida: "kg" });
+  assert.deepEqual(precioPorMedida(1500, { cantidad: 1.5, unidad: "L" }), { valor: 1000, medida: "L" });
+  assert.equal(precioPorMedida(1500, { cantidad: null, unidad: null }), null);
+  assert.equal(precioPorMedida(1500, { cantidad: 1, unidad: "u" }), null, "una sola unidad no aporta nada");
+  // 900 g a $ 1.800 ($ 2.000 el kilo) conviene más que 500 g a $ 1.500 ($ 3.000 el kilo).
+  const [grande, chico] = [resumen(1800, 900, "g"), resumen(1500, 0.5, "kg")];
+  assert.equal(masBarata(grande, chico), "principal");
+  assert.ok(tamaniosDistintos(grande, chico));
+  assert.ok(!tamaniosDistintos(resumen(1, 1, "kg"), resumen(2, 1000, "g")), "el mismo tamaño");
+  assert.ok(!tamaniosDistintos(grande, resumen(1, 1, "L")), "no se pueden comparar");
+  assert.ok(!tamaniosDistintos(grande, null));
+  // Kilos contra litros: se compara el precio.
+  assert.equal(masBarata(grande, resumen(1500, 1, "L")), "dia");
+});
+
+test("un precio de hace más de tres días es viejo", () => {
+  const entrada = validarPrecios(PRECIOS).links.get(CARREFOUR);
+  assert.ok(!resumir(entrada, Date.parse("2026-12-05T09:00:00Z")).viejo);
+  assert.ok(resumir(entrada, Date.parse("2026-12-05T11:00:00Z")).viejo);
 });
 
 test("lo que encontró el lector en Día (por código de barras)", () => {
@@ -166,7 +188,39 @@ test("lo que encontró el lector en Día (por código de barras)", () => {
     { id: "p4", link: FIDEOS, dia: "https://diaonline.supermercadosdia.com.ar/otro-1/p" }, // Ya tiene: no se toca.
     { id: "p5", link: "", dia: "" },
     { id: "p6", link: MALO, dia: "" },
+    { id: "p7", link: CARREFOUR, dia: "", noDia: [DIA] }, // La persona lo descartó.
+    { id: "p8", link: CARREFOUR, dia: "" }, // En una pestaña que no compara con Día.
   ];
-  assert.deepEqual(linksDeDiaEncontrados(productos, precios), [{ id: "p1", dia: DIA }]);
-  assert.deepEqual(linksDeDiaEncontrados(productos, validarPrecios(null)), []);
+  const comparables = new Set(["p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
+  assert.deepEqual(linksEncontrados(productos, precios, comparables), [{ id: "p1", campo: "dia", de: "", a: DIA }]);
+  assert.deepEqual(linksEncontrados(productos, validarPrecios(null), comparables), []);
+});
+
+test("la dirección nueva de un producto que la tienda movió", () => {
+  const NUEVO = "https://www.carrefour.com.ar/leche-descremada-1-l-nueva/p";
+  const precios = validarPrecios({
+    links: {
+      [CARREFOUR]: { tienda: "carrefour", error: "Ya no existe.", reemplazo: NUEVO },
+      [DIA]: { tienda: "dia", error: "Ya no existe.", reemplazo: NUEVO }, // De otra tienda: no se usa.
+    },
+  });
+  assert.deepEqual(linksEncontrados([{ id: "p1", link: CARREFOUR, dia: DIA }], precios, new Set()), [
+    { id: "p1", campo: "link", de: CARREFOUR, a: NUEVO },
+  ]);
+});
+
+test("parecidos de Día para confirmar: el primero que no se descartó", () => {
+  const OTRO = "https://diaonline.supermercadosdia.com.ar/leche-descremada-otra-1-l-1/p";
+  const parecidos = [
+    { link: "https://evil.example.com/x/p", nombre: "Ajeno" },
+    { link: DIA, nombre: "Leche Descremada", marca: "Las Tres Niñas", cantidad: 1, unidad: "L", precio: 2235 },
+    { link: OTRO, nombre: "Otra leche" },
+  ];
+  const precios = validarPrecios({ links: { [CARREFOUR]: { tienda: "carrefour", precio: 1, parecidos_dia: parecidos } } });
+  const revisar = (producto) => parecidosPorRevisar([producto], precios).map(({ parecido }) => parecido.link);
+  assert.deepEqual(revisar({ link: CARREFOUR, dia: "" }), [DIA]);
+  assert.deepEqual(revisar({ link: CARREFOUR, dia: "", noDia: [DIA] }), [OTRO]);
+  assert.deepEqual(revisar({ link: CARREFOUR, dia: "", noDia: [DIA, OTRO] }), []);
+  assert.deepEqual(revisar({ link: CARREFOUR, dia: DIA }), [], "ya tiene link");
+  assert.deepEqual(revisar({ link: "", dia: "" }), []);
 });

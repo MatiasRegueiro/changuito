@@ -58,27 +58,24 @@ export function compararTextos(a, b) {
   return colador.compare(a, b);
 }
 
-const PESOS = new Intl.NumberFormat("es-AR", {
-  style: "currency",
-  currency: "ARS",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
+const PESOS = { style: "currency", currency: "ARS" };
+const PESOS_REDONDOS = new Intl.NumberFormat("es-AR", { ...PESOS, maximumFractionDigits: 0 });
+const PESOS_CON_CENTAVOS = new Intl.NumberFormat("es-AR", PESOS);
 const NUMERO = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 3 });
 
-const PESOS_REDONDOS = new Intl.NumberFormat("es-AR", {
-  style: "currency",
-  currency: "ARS",
-  maximumFractionDigits: 0,
-});
-
+/** "$ 1.250"; con centavos solo si los tiene: "$ 1.250,50". */
 export function formatearPrecio(valor) {
-  return PESOS.format(valor);
+  return (Number.isInteger(valor) ? PESOS_REDONDOS : PESOS_CON_CENTAVOS).format(valor);
 }
 
 /** Sin centavos: para precios calculados, como "3x2: $ 1.987 c/u". */
 export function formatearPrecioRedondo(valor) {
   return PESOS_REDONDOS.format(valor);
+}
+
+/** "$ 2.979 por L", "$ 1.450 por kg", "$ 210 c/u". */
+export function formatearPorMedida({ valor, medida }) {
+  return `${PESOS_REDONDOS.format(valor)} ${medida === "u" ? "c/u" : `por ${medida}`}`;
 }
 
 export function formatearCantidad(valor) {
@@ -121,14 +118,9 @@ export function formatearFecha(iso, ahora = new Date()) {
   return `el ${DIA_MES_ANIO.format(fecha)}`;
 }
 
-/** Resumida, para debajo de "Actualizar precios": "Hoy, 10:32", "Ayer, 09:05", "El 28/11". */
-export function formatearFechaCorta(iso, ahora = new Date()) {
-  const fecha = new Date(iso);
-  if (Number.isNaN(fecha.getTime())) return "";
-  const dias = Math.round((inicioDelDia(ahora) - inicioDelDia(fecha)) / 86_400_000);
-  if (dias === 0) return `Hoy, ${HORA.format(fecha)}`;
-  if (dias === 1) return `Ayer, ${HORA.format(fecha)}`;
-  return `El ${(fecha.getFullYear() === ahora.getFullYear() ? DIA_MES : DIA_MES_ANIO).format(fecha)}`;
+/** true si la fecha es de hoy (hora local); false si no hay fecha. */
+export function esDeHoy(iso, ahora = new Date()) {
+  return new Date(iso).toDateString() === ahora.toDateString();
 }
 
 /** Para "Precios …": "de hoy a las 10:32", "de ayer a las 9:05", "del 28/11". */
