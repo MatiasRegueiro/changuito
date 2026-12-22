@@ -454,7 +454,8 @@ def arrastrar(page: Page, origen, destino, altura: float = 0.5) -> None:
 
 
 def caja_de(elemento: Locator) -> FloatRect:
-    """Posición y tamaño de un elemento que tiene que estar a la vista."""
+    """Dónde está un elemento, cuando termina de deslizarse hasta su lugar."""
+    elemento.element_handle().wait_for_element_state("stable")
     caja = elemento.bounding_box()
     assert caja is not None, f"no está a la vista: {elemento}"
     return caja
