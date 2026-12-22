@@ -255,12 +255,7 @@ function abrirAplicacion(sesionInicial) {
         };
       },
       ponerOrden(alfabetico) {
-        if (!lista?.datos || !hacer({ tipo: "orden", orden: alfabetico ? "alfabetico" : "libre" })) return;
-        avisar(
-          alfabetico
-            ? "Listo: categorías y productos se ordenan alfabéticamente."
-            : "Orden libre: acomodá categorías y productos arrastrándolos.",
-        );
+        if (lista?.datos) hacer({ tipo: "orden", orden: alfabetico ? "alfabetico" : "libre" });
       },
     },
   });

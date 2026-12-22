@@ -973,7 +973,6 @@ def main() -> int:
         expect(page.locator("#titulo-cuenta")).to_have_text("Ajustes")
         expect(page.locator("#orden-alfabetico")).to_be_checked()
         page.uncheck("#orden-alfabetico")
-        expect(page.locator("#notificacion")).to_contain_text("Orden libre")
         expect(page.locator("#orden-ayuda")).to_contain_text("arrastrándolos")
         captura(page, "05c-ajustes-orden")
         page.keyboard.press("Escape")
