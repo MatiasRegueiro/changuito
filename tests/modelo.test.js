@@ -60,7 +60,7 @@ test("las listas guardadas pasan la validación tal cual", { skip: !existsSync(L
     const crudo = JSON.parse(readFileSync(new URL(archivo, LISTAS), "utf8"));
     const { datos, descartados } = validarDatos(crudo);
     assert.equal(descartados, 0, archivo);
-    // Las listas de antes de los ajustes no los tienen: se usa el orden alfabético.
+    // Si faltan los ajustes, se usa el orden alfabético.
     assert.deepEqual(datos, { ajustes: { orden: "alfabetico" }, ...crudo }, archivo);
   }
 });

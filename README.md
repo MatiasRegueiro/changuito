@@ -283,9 +283,7 @@ abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
   claves: la contraseña abre la privada (Argon2id con 64 MiB y 3 vueltas, y
   AES-GCM) y el token se cifra con la pública (ECDH P-256, HKDF y AES-GCM). Así,
   al reemplazar el token nadie cambia su contraseña, y quien ya no está no puede
-  leer el nuevo aunque conserve una copia vieja de `acceso.json`. Las contraseñas
-  de antes de diciembre de 2026 (con PBKDF2) pasan a Argon2id solas la próxima vez
-  que esa persona escribe la suya.
+  leer el nuevo aunque conserve una copia vieja de `acceso.json`.
 - **Listas de cada persona**: la página le muestra a cada una solo la suya,
   pero todas usan el mismo token de GitHub: alguien que sepa usar la API de
   GitHub podría leer las listas de las demás. Separarlas del todo requeriría

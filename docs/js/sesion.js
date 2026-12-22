@@ -1,9 +1,9 @@
 // Sesión de este dispositivo y archivo de acceso (acceso.json).
 
 import { cifrarEnDispositivo, descifrarEnDispositivo, olvidarClave } from "./boveda.js";
-import { abrirAcceso, cambiarContrasenia, listaDe } from "./cifrado.js";
+import { listaDe } from "./cifrado.js";
 import { depurar } from "./depurar.js";
-import { GitHub, validarRepo } from "./github.js";
+import { validarRepo } from "./github.js";
 import { borrarPreferencias, guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
 const RUTA_ACCESO = "docs/acceso.json";
@@ -34,24 +34,6 @@ export function guardarAcceso(github, repoSitio, acceso, sha, mensaje) {
   return github.guardar(repoSitio, RUTA_ACCESO, acceso, sha, mensaje);
 }
 
-/**
- * Vuelve a cifrar la entrada de una persona con la versión actual de
- * acceso.json (ver cifrado.js), con su misma contraseña. Se hace al entrar, sin
- * esperar: si falla, se intenta la próxima vez.
- */
-export async function renovarAcceso({ token, repoSitio, clave, nombre }, contrasenia) {
-  try {
-    const github = new GitHub(token);
-    const { acceso, sha } = await leerAcceso(github, repoSitio);
-    const abierto = await abrirAcceso(acceso, clave, contrasenia);
-    if (!abierto.renovar) return;
-    await cambiarContrasenia(acceso, abierto.token, clave, contrasenia);
-    await guardarAcceso(github, repoSitio, acceso, sha, `Cifrado al día para ${nombre}`);
-  } catch (error) {
-    depurar("No se pudo renovar el cifrado del acceso:", error);
-  }
-}
-
 function esValida(sesion) {
   try {
     return (
@@ -66,28 +48,26 @@ function esValida(sesion) {
 }
 
 /**
- * La sesión guardada, o null si no hay, está dañada o hace más de DIAS_SIN_USO
- * días que no se usa Changuito en este dispositivo (en ese caso, la cierra).
+ * La sesión guardada, o null si no hay, no se puede leer o hace más de
+ * DIAS_SIN_USO días que no se usa Changuito en este dispositivo.
  */
 export async function leerSesion() {
   const guardada = leerPreferencia("sesion", null);
   if (!guardada) return null;
-  let sesion = guardada; // Las de antes de cifrarlas: se cifran al volver a guardarla.
-  if (typeof guardada.datos === "string") {
-    try {
-      sesion = JSON.parse(await descifrarEnDispositivo(guardada));
-    } catch {
-      return null; // Se borraron los datos del navegador (o parte): hay que volver a entrar.
-    }
+  let sesion;
+  try {
+    sesion = JSON.parse(await descifrarEnDispositivo(guardada));
+  } catch {
+    return null; // Está dañada, o el navegador perdió la clave: hay que volver a entrar.
   }
   if (!esValida(sesion)) return null;
   const { usada, ...resto } = sesion;
-  const sinUso = Date.now() - usada; // NaN si la guardó una versión anterior.
+  const sinUso = Date.now() - usada;
   if (sinUso > DIAS_SIN_USO * UN_DIA) {
     await cerrarSesion(`Pasaron más de ${DIAS_SIN_USO} días sin usar Changuito acá: volvé a entrar.`);
     return null;
   }
-  if (!(sinUso < UN_DIA)) await guardarSesion(resto); // Anota el uso (y cifra las viejas).
+  if (sinUso > UN_DIA) await guardarSesion(resto); // Anota el uso.
   return resto;
 }
 

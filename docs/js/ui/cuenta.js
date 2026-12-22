@@ -187,9 +187,7 @@ export class DialogoCuenta {
     if (soloAdmin && !esAdministrador(acceso, this.#sesion.clave)) {
       throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede hacer esto.`);
     }
-    const { clave } = this.#sesion;
-    const { token, renovar } = await abrirAcceso(acceso, clave, contrasenia);
-    if (renovar) await cambiarContrasenia(acceso, token, clave, contrasenia);
+    const { token } = await abrirAcceso(acceso, this.#sesion.clave, contrasenia);
     await cambio(acceso, token);
     await guardarAcceso(github, this.#sesion.repoSitio, acceso, sha, mensaje);
   }

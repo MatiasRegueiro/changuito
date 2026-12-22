@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 
-import { abrirAcceso } from "../docs/js/cifrado.js";
-import { base64ATexto, json, textoABase64 } from "../docs/js/github.js";
 import {
   cerrarSesion,
   guardarSesion,
   leerAccesoPublicado,
   leerAviso,
   leerSesion,
-  renovarAcceso,
 } from "../docs/js/sesion.js";
-import { accesoConPbkdf2, TOKEN } from "./ayudas.js";
+import { TOKEN } from "./ayudas.js";
 
 const SESION = {
   nombre: "Matías",
@@ -73,19 +70,18 @@ test("la sesión se guarda cifrada, con una clave que no se puede exportar", asy
   assert.deepEqual(await leerSesion(), SESION);
 });
 
-test("una sesión de antes (sin cifrar) sigue sirviendo y queda cifrada", async () => {
-  valores.set("changuito:sesion", JSON.stringify(SESION));
-  assert.deepEqual(await leerSesion(), SESION);
-  assert.ok(!guardada().includes("github_pat"));
-  assert.deepEqual(await leerSesion(), SESION);
-});
-
 test("sin la clave del dispositivo, o con datos dañados, hay que volver a entrar", async () => {
   assert.equal(await leerSesion(), null);
   await guardarSesion(SESION);
   claves.clear();
   assert.equal(await leerSesion(), null);
-  for (const danada of [{ ...SESION, lista: "../acceso" }, { ...SESION, repoDatos: "x" }, { nombre: 3 }, "texto"]) {
+  // Cifradas, pero con datos que no sirven.
+  for (const danada of [{ ...SESION, lista: "../acceso" }, { ...SESION, repoDatos: "x" }, { nombre: 3 }]) {
+    await guardarSesion(danada);
+    assert.equal(await leerSesion(), null, JSON.stringify(danada));
+  }
+  // Sin cifrar, o cifradas en otro lado.
+  for (const danada of [SESION, "texto", { iv: "x", datos: "x" }]) {
     valores.set("changuito:sesion", JSON.stringify(danada));
     assert.equal(await leerSesion(), null, JSON.stringify(danada));
   }
@@ -137,34 +133,6 @@ test("dos pestañas que guardan a la vez usan la misma clave", async () => {
   ]);
   const cifrados = await Promise.all([a.cifrarEnDispositivo("uno"), b.cifrarEnDispositivo("dos")]);
   assert.deepEqual(await Promise.all(cifrados.map(b.descifrarEnDispositivo)), ["uno", "dos"]);
-});
-
-test("al entrar, el cifrado del acceso queda al día (una sola vez)", async () => {
-  let archivo = accesoConPbkdf2();
-  const guardados = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (_direccion, { method, body }) => {
-    if (method === "PUT") {
-      const { content, message } = JSON.parse(body);
-      archivo = JSON.parse(base64ATexto(content));
-      guardados.push(message);
-      return Response.json({ content: { sha: "nuevo" } });
-    }
-    return Response.json({ encoding: "base64", content: textoABase64(json(archivo)), sha: "viejo" });
-  };
-  try {
-    await renovarAcceso(SESION, "mate con tostadas");
-    await renovarAcceso(SESION, "mate con tostadas");
-    assert.deepEqual(guardados, ["Cifrado al día para Matías"]);
-    assert.equal(archivo.version, 3);
-    const { token, renovar } = await abrirAcceso(archivo, "Matías", "mate con tostadas");
-    assert.deepEqual([token, renovar], [TOKEN, false]);
-    // Si falla (sin conexión, otro cambio a la vez), no molesta.
-    globalThis.fetch = async () => { throw new Error("Sin Internet"); };
-    await renovarAcceso(SESION, "mate con tostadas");
-  } finally {
-    globalThis.fetch = original;
-  }
 });
 
 test("acceso.json publicado: el de ahora, si no existe y si no se puede leer", async () => {

@@ -17,7 +17,7 @@ import {
   validarNombreUsuario,
   validarToken,
 } from "../docs/js/cifrado.js";
-import { accesoConPbkdf2, OTRO_TOKEN, TOKEN, Trabajador } from "./ayudas.js";
+import { OTRO_TOKEN, TOKEN, Trabajador } from "./ayudas.js";
 
 const acceso = await crearAcceso({
   token: TOKEN,
@@ -65,7 +65,6 @@ test("números absurdos en el archivo se rechazan sin hacer la cuenta", async ()
     { argon2: { memoria: 65_536, vueltas: 0 } },
     { argon2: { memoria: "65536", vueltas: 3 } },
     { argon2: {} },
-    { argon2: undefined, iteraciones: 1e12 },
     { argon2: undefined },
   ];
   for (const cambios of casos) {
@@ -166,25 +165,4 @@ test("quien ya no está no puede leer el token nuevo, ni con una copia vieja del
   const mezclado = { ...conSofi, usuarios: [{ ...conSofi.usuarios[1], token: nuevo.usuarios[0].token }] };
   await assert.rejects(abrirAcceso(mezclado, "Sofi", "otra frase larga"), /dañado/);
   assert.equal((await abrirAcceso(nuevo, "Matías", "mate con tostadas")).token, OTRO_TOKEN);
-});
-
-test("las entradas con PBKDF2 se abren y pasan a Argon2id de a una persona", async () => {
-  const viejo = accesoConPbkdf2();
-  const abierto = await abrirAcceso(viejo, "Matías", "mate con tostadas");
-  assert.deepEqual([abierto.token, abierto.renovar], [TOKEN, true]);
-  await assert.rejects(abrirAcceso(viejo, "Matías", "otra frase larga"), /incorrectos/);
-
-  await cambiarContrasenia(viejo, abierto.token, "matias", "mate con tostadas");
-  const [matias, sofi] = viejo.usuarios;
-  assert.equal(viejo.version, 3);
-  assert.deepEqual([matias.iteraciones, matias.argon2, matias.admin], [undefined, { memoria: 65_536, vueltas: 3 }, true]);
-  assert.equal(sofi.iteraciones, 600_000, "a Sofi no se la toca");
-  const renovado = await abrirAcceso(viejo, "Matías", "mate con tostadas");
-  assert.deepEqual([renovado.token, renovado.renovar], [TOKEN, false]);
-
-  // Cambiar el token sirve para las dos.
-  await cambiarToken(viejo, OTRO_TOKEN);
-  for (const [nombre, contrasenia] of [["Matías", "mate con tostadas"], ["Sofi", "otra frase larga"]]) {
-    assert.equal((await abrirAcceso(viejo, nombre, contrasenia)).token, OTRO_TOKEN);
-  }
 });

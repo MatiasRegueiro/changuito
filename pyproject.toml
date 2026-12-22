@@ -2,7 +2,7 @@
 # prueba de punta a punta (tests/e2e) y las revisiones de los flujos de Actions.
 [project]
 name = "changuito-pagina"
-version = "4.1.0"
+version = "4.1.1"
 description = "Herramientas para probar la página de Changuito."
 requires-python = ">=3.12"
 dependencies = []

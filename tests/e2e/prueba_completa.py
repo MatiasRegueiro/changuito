@@ -40,8 +40,6 @@ from playwright.sync_api import (
 )
 
 SITIO = Path(__file__).resolve().parents[2] / "sitio"
-# De antes de Argon2id: Matías («mate con tostadas») y Sofi («otra frase larga»).
-ACCESO_CON_PBKDF2 = Path(__file__).resolve().parents[1] / "acceso-pbkdf2.json"
 # Lista inventada (140 productos, 37 marcados y 6 urgentes), como la de una persona real.
 LISTA_DE_EJEMPLO = Path(__file__).with_name("lista-de-ejemplo.json")
 CAPTURAS = Path(os.environ.get("CAPTURAS") or Path(tempfile.gettempdir()) / "changuito-capturas")
@@ -620,14 +618,18 @@ def sin_conexion(navegador: Browser, github: GitHubSimulado, errores: list[str])
     contexto.close()
 
 
-def acceso_de_antes(navegador: Browser, errores: list[str]) -> None:
-    """Una contraseña guardada con PBKDF2 sirve igual y, al entrar, pasa a Argon2id."""
-    github = GitHubSimulado()
-    github.poner(ACCESO, json.loads(ACCESO_CON_PBKDF2.read_text(encoding="utf-8")))
+def salir(page: Page) -> None:
+    page.click("#abrir-cuenta")
+    page.click("#salir")
+    expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
+
+
+def contrasenia_propia(navegador: Browser, github: GitHubSimulado, errores: list[str]) -> None:
+    """La abuela se equivoca de contraseña, entra, la cambia y vuelve a entrar con la nueva."""
     contexto, page = contexto_nuevo(navegador, github, errores)
     page.goto(f"http://127.0.0.1:{PUERTO}/")
-    page.fill("#acceso-usuario", "Matías")
-    page.fill("#acceso-contrasenia", "mate sin tostadas")
+    page.fill("#acceso-usuario", "Abuela")
+    page.fill("#acceso-contrasenia", "la contraseña de otra abuela")
     page.click("#form-acceso button[type=submit]")
     expect(page.locator("#form-acceso .error")).to_have_text("Nombre o contraseña incorrectos.")
     captura(page, "13-contrasenia-incorrecta")
@@ -636,26 +638,13 @@ def acceso_de_antes(navegador: Browser, errores: list[str]) -> None:
     expect(clave).to_have_attribute("type", "text")
     expect(clave).to_be_focused()
     expect(page.locator("#ver-contrasenia")).to_have_text("Ocultar")
-    entrar(page, "Matías", "mate con tostadas")
-    limite = time.monotonic() + 15
-    while "argon2" not in github.usuarios()[0]:
-        assert time.monotonic() < limite, "el acceso no pasó a Argon2id"
-        page.wait_for_timeout(200)
+    entrar(page, "Abuela", "la contraseña de la abuela")
     expect(clave).to_have_attribute("type", "password")  # Al entrar se vuelve a ocultar.
-    matias, sofi = github.usuarios()
-    assert matias["argon2"] == {"memoria": 65536, "vueltas": 3}, matias
-    assert "iteraciones" not in matias and "argon2" not in sofi
-    page.click("#abrir-cuenta")
-    page.click("#salir")
-    expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
-    entrar(page, "Matías", "mate con tostadas")
-    assert len(github.guardados) == 1, github.guardados  # Una sola vez.
-    # Cambiar la contraseña propia.
     page.click("#abrir-cuenta")
     page.locator("#dialogo-cuenta summary", has_text="Cambiar mi contraseña").click()
     for actual, mensaje in (
-        ("mate sin tostadas", "Nombre o contraseña incorrectos."),
-        ("mate con tostadas", "Listo: la próxima vez entrá con la contraseña nueva."),
+        ("la contraseña de otra abuela", "Nombre o contraseña incorrectos."),
+        ("la contraseña de la abuela", "Listo: la próxima vez entrá con la contraseña nueva."),
     ):
         page.fill("#cuenta-actual", actual)
         page.fill("#cuenta-nueva", "café con medialunas")
@@ -665,15 +654,13 @@ def acceso_de_antes(navegador: Browser, errores: list[str]) -> None:
             mensaje, timeout=15000
         )
     expect(page.locator("#cuenta-nueva")).to_have_value("")
-    page.click("#salir")
-    expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
-    entrar(page, "Matías", "café con medialunas")
+    page.keyboard.press("Escape")
+    salir(page)
+    entrar(page, "Abuela", "café con medialunas")
     # Si argon2.js no se puede usar, no dice que la contraseña está mal.
-    page.click("#abrir-cuenta")
-    page.click("#salir")
-    expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
+    salir(page)
     contexto.route("**/argon2.js", lambda ruta: ruta.abort())
-    page.fill("#acceso-usuario", "Matías")
+    page.fill("#acceso-usuario", "Abuela")
     page.fill("#acceso-contrasenia", "café con medialunas")
     page.click("#form-acceso button[type=submit]")
     expect(page.locator("#form-acceso .error")).to_contain_text("Este navegador no pudo")
@@ -1475,19 +1462,6 @@ def main() -> int:
         # La sesión queda cifrada en el dispositivo.
         guardada = json.loads(sofi.evaluate("localStorage.getItem('changuito:sesion')"))
         assert set(guardada) == {"iv", "datos"}, guardada
-        # Una sesión de antes de cifrarlas (se usa más abajo).
-        sesion_sofi = json.dumps(
-            {
-                "nombre": "Sofi",
-                "clave": "sofi",
-                "lista": listas[1],
-                "token": TOKEN,
-                "repoDatos": DATOS,
-                "repoSitio": "matias/changuito",
-                "admin": False,
-                "adminNombre": "Matías",
-            }
-        )
         # Si otro dispositivo eliminó el producto, se avisa que el cambio no se guardó.
         sin_productos = copy.deepcopy(github.lista("Sofi")) | {"productos": []}
         github.poner(github.ruta_de("Sofi"), sin_productos)
@@ -1500,15 +1474,13 @@ def main() -> int:
         assert sofi.evaluate(
             "Object.keys(localStorage).some((k) => k.startsWith('changuito:copia:'))"
         )
-        sofi.click("#abrir-cuenta")
-        sofi.click("#salir")
-        expect(sofi.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
+        salir(sofi)
         claves = sofi.evaluate("Object.keys(localStorage)")
         assert not any(
             k.startswith(("changuito:copia:", "changuito:sesion", "changuito:carrito"))
             for k in claves
         ), claves
-        sofi_ctx.close()
+        entrar(sofi, "sofi", "una frase nueva de sofi")  # Queda adentro hasta que la borran.
 
         # 17. Modo oscuro, recarga y pantalla chica.
         elegir_tema(page, "Oscuro")
@@ -1704,28 +1676,19 @@ def main() -> int:
         page.keyboard.press("Escape")
         expect(page.locator("#ver-lista option")).to_have_text(["Matías (vos)", "Abuela"])
 
-        vieja, pagina = contexto_nuevo(navegador, github, errores)
-        vieja.add_init_script(
-            "if (!sessionStorage.getItem('ya')) { sessionStorage.setItem('ya', '1');"
-            f" localStorage.setItem('changuito:sesion', {json.dumps(sesion_sofi)}); }}"
-        )
-        pagina.goto(f"http://127.0.0.1:{PUERTO}/")
-        expect(pagina.locator("#pantalla-acceso")).to_be_visible(timeout=15000)
-        expect(pagina.locator("#form-acceso .error")).to_contain_text(
-            "Sofi ya no está en Changuito"
-        )
-        vieja.close()
+        sofi.reload()
+        expect(sofi.locator("#pantalla-acceso")).to_be_visible(timeout=15000)
+        expect(sofi.locator("#form-acceso .error")).to_contain_text("Sofi ya no está en Changuito")
+        sofi_ctx.close()
 
-        # 19. Una sesión dañada (sin lista) pide volver a entrar.
-        daniada, pagina = contexto_nuevo(navegador, github, errores)
-        sesion_daniada = json.loads(sesion_sofi)
-        del sesion_daniada["lista"]
-        daniada.add_init_script(
-            f"localStorage.setItem('changuito:sesion', {json.dumps(json.dumps(sesion_daniada))})"
-        )
-        pagina.goto(f"http://127.0.0.1:{PUERTO}/")
-        expect(pagina.locator("#pantalla-acceso")).to_be_visible(timeout=15000)
-        daniada.close()
+        # 19. Una sesión dañada pide volver a entrar.
+        abuela_ctx, abuela_page = contexto_nuevo(navegador, github, errores)
+        abuela_page.goto(f"http://127.0.0.1:{PUERTO}/")
+        entrar(abuela_page, "abuela", "la contraseña de la abuela")
+        abuela_page.evaluate("localStorage.setItem('changuito:sesion', '{\"iv\":\"x\"}')")
+        abuela_page.reload()
+        expect(abuela_page.locator("#pantalla-acceso")).to_be_visible(timeout=15000)
+        entrar(abuela_page, "abuela", "la contraseña de la abuela")
 
         # 20. El token venció: se carga uno nuevo sin salir, y le sirve a todas las personas.
         github.token = TOKEN_NUEVO
@@ -1743,30 +1706,22 @@ def main() -> int:
         expect(page.locator("#banda")).to_be_hidden()
         acceso = github.archivos[ACCESO]["contenido"]
         assert TOKEN_NUEVO not in json.dumps(acceso)
-        # La abuela había entrado con el token viejo: sale, entra de nuevo y listo.
-        sesion_abuela = json.dumps(
-            json.loads(sesion_sofi)
-            | {"nombre": "Abuela", "clave": "abuela", "lista": github.usuarios()[1]["lista"]}
-        )
-        abuela_ctx, pagina = contexto_nuevo(navegador, github, errores)
-        abuela_ctx.add_init_script(
-            "if (!sessionStorage.getItem('ya')) { sessionStorage.setItem('ya', '1');"
-            f" localStorage.setItem('changuito:sesion', {json.dumps(sesion_abuela)}); }}"
-        )
-        pagina.goto(f"http://127.0.0.1:{PUERTO}/")
-        expect(pagina.locator("#banda")).to_contain_text("Salí y volvé a entrar", timeout=10000)
-        pagina.click("#banda button")
-        expect(pagina.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
-        entrar(pagina, "abuela", "la contraseña de la abuela")
-        expect(pagina.locator(".producto").first).to_be_visible(timeout=10000)
-        expect(pagina.locator("#banda")).to_be_hidden()
+        # La abuela había entrado con el token anterior: sale, entra de nuevo y listo.
+        abuela_page.reload()
+        banda = abuela_page.locator("#banda")
+        expect(banda).to_contain_text("Salí y volvé a entrar", timeout=10000)
+        banda.locator("button").click()
+        expect(abuela_page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
+        entrar(abuela_page, "abuela", "la contraseña de la abuela")
+        expect(abuela_page.locator(".producto").first).to_be_visible(timeout=10000)
+        expect(banda).to_be_hidden()
         abuela_ctx.close()
 
         # 21. Sin conexión: los cambios quedan en el dispositivo y se guardan después.
         sin_conexion(navegador, github, errores)
 
-        # 22. Quien tiene la contraseña guardada como antes de diciembre de 2026.
-        acceso_de_antes(navegador, errores)
+        # 22. Cambiar la contraseña propia.
+        contrasenia_propia(navegador, github, errores)
 
         navegador.close()
 

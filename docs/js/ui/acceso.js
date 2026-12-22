@@ -12,7 +12,7 @@ import {
   validarToken,
 } from "../cifrado.js";
 import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "../github.js";
-import { guardarAcceso, leerAcceso, leerAccesoPublicado, renovarAcceso } from "../sesion.js";
+import { guardarAcceso, leerAcceso, leerAccesoPublicado } from "../sesion.js";
 import { ErrorDeValidacion, limpiar } from "../texto.js";
 import { $, mostrarError } from "./dom.js";
 
@@ -36,7 +36,7 @@ export function mostrarAcceso(alEntrar, mensaje = "") {
     try {
       // Se lee ahora (no al abrir): pueden haber sumado a la persona hace un minuto.
       const acceso = await leerAccesoPublicado();
-      const { usuario, token, renovar } = await abrirAcceso(acceso, nombre.value, contrasenia.value);
+      const { usuario, token } = await abrirAcceso(acceso, nombre.value, contrasenia.value);
       const { lista } = usuario;
       if (!lista) {
         throw new ErrorDeValidacion(
@@ -53,7 +53,6 @@ export function mostrarAcceso(alEntrar, mensaje = "") {
         admin: esAdministrador(acceso, usuario.clave),
         adminNombre: nombreVisible(administrador(acceso)),
       };
-      if (renovar) renovarAcceso(sesion, contrasenia.value);
       formulario.reset(); // La contraseña no queda en la página.
       pantalla.hidden = true;
       alEntrar(sesion);

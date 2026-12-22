@@ -12,9 +12,6 @@
 // con las claves públicas: nadie tiene que cambiar su contraseña, y quien ya no
 // está en el archivo no puede leerlo aunque conserve una copia vieja.
 //
-// Hasta diciembre de 2026 se usaba PBKDF2. Esas entradas se siguen pudiendo
-// abrir y pasan a Argon2id la próxima vez que la persona escribe su contraseña.
-//
 // Cada persona tiene su lista (listas/<id>.json); el id se guarda acá.
 //
 // Una persona es la administradora (la que hizo la configuración inicial):
@@ -30,8 +27,7 @@ const VERSION = 3;
 // 64 MiB y 3 vueltas: bastante más que el mínimo de OWASP (19 MiB y 2 vueltas).
 const ARGON2 = { memoria: 65_536, vueltas: 3 };
 // Un archivo dañado no puede pedir una cuenta que cuelgue el dispositivo.
-const MAXIMOS_ARGON2 = { memoria: 262_144, vueltas: 10 };
-const MAXIMOS_PBKDF2 = { iteraciones: 5_000_000 };
+const MAXIMOS = { memoria: 262_144, vueltas: 10 };
 const LARGO_MINIMO_CONTRASENIA = 10;
 const LARGO_MAXIMO_CONTRASENIA = 200;
 // Los tokens de GitHub son letras, números y guiones bajos ("github_pat_...").
@@ -93,28 +89,17 @@ export function validarToken(token) {
   return limpio;
 }
 
-/** true si `valores` tiene los números de `maximos`: enteros, positivos y sin pasarse. */
-function sonRazonables(valores, maximos) {
-  return Object.entries(maximos).every(([nombre, maximo]) =>
-    Number.isInteger(valores[nombre]) && valores[nombre] > 0 && valores[nombre] <= maximo);
-}
+const esRazonable = (valor, maximo) => Number.isInteger(valor) && valor > 0 && valor <= maximo;
 
-/** Los 32 bytes que salen de la contraseña, según cómo se guardó la entrada de la persona. */
-async function derivarBytes(contrasenia, { sal: salEnBase64, argon2, iteraciones }) {
-  const bytes = codificador.encode(String(contrasenia).normalize("NFC"));
-  const sal = deBase64(salEnBase64);
-  if (argon2) {
-    if (!sonRazonables(argon2, MAXIMOS_ARGON2)) throw new ErrorDeAcceso(ACCESO_DANIADO);
-    return argon2id({ contrasenia: bytes, sal, memoria: argon2.memoria, vueltas: argon2.vueltas });
+/** La clave que sale de la contraseña, con la sal y los parámetros de la entrada de la persona. */
+async function derivarClave(contrasenia, { sal, argon2 }) {
+  const { memoria, vueltas } = argon2 ?? {};
+  if (!esRazonable(memoria, MAXIMOS.memoria) || !esRazonable(vueltas, MAXIMOS.vueltas)) {
+    throw new ErrorDeAcceso(ACCESO_DANIADO);
   }
-  if (!sonRazonables({ iteraciones }, MAXIMOS_PBKDF2)) throw new ErrorDeAcceso(ACCESO_DANIADO);
-  const base = await crypto.subtle.importKey("raw", bytes, "PBKDF2", false, ["deriveBits"]);
-  return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: sal, iterations: iteraciones }, base, 256);
-}
-
-async function derivarClave(contrasenia, entrada) {
-  const bytes = await derivarBytes(contrasenia, entrada);
-  return crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+  const bytes = codificador.encode(String(contrasenia).normalize("NFC"));
+  const clave = await argon2id({ contrasenia: bytes, sal: deBase64(sal), memoria, vueltas });
+  return crypto.subtle.importKey("raw", clave, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
 /** AES-GCM con un vector nuevo cada vez. `contexto` ata lo cifrado a su uso: con otro, no se abre. */
@@ -237,8 +222,6 @@ export async function cambiarContrasenia(acceso, token, clave, contrasenia) {
   const usuario = usuariosDe(acceso).find((u) => u.clave === clave);
   if (!usuario) throw new ErrorDeAcceso("Esa persona ya no está en Changuito.");
   Object.assign(usuario, await entradaDeContrasenia(clave, token, contrasenia));
-  delete usuario.iteraciones; // De cuando se usaba PBKDF2.
-  acceso.version = VERSION;
 }
 
 /** La persona administradora: la que hizo la configuración inicial. */
@@ -256,9 +239,7 @@ export function quitarUsuario(acceso, clave) {
 
 /**
  * Comprueba usuario y contraseña. Devuelve { usuario: {clave, nombre, lista},
- * token, renovar }: `renovar` es true si conviene volver a cifrar su entrada
- * (con `cambiarContrasenia`, aunque la contraseña sea la misma).
- * Lanza ErrorDeAcceso si no coinciden.
+ * token }. Lanza ErrorDeAcceso si no coinciden.
  */
 export async function abrirAcceso(acceso, nombre, contrasenia) {
   if (acceso?.version > VERSION) {
@@ -287,7 +268,6 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
     return {
       usuario: { clave, nombre: usuario.nombre, lista: listaDe(usuario) },
       token: validarToken(decodificador.decode(token)),
-      renovar: !usuario.argon2,
     };
   } catch {
     throw new ErrorDeAcceso(ACCESO_DANIADO);
