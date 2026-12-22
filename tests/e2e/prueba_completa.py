@@ -1578,8 +1578,20 @@ def main() -> int:
         expect(page.locator("#banda")).to_be_hidden()
         acceso = github.archivos[ACCESO]["contenido"]
         assert TOKEN_NUEVO not in json.dumps(acceso) and "token" not in acceso
+        # La abuela había entrado con el token viejo: sale, entra de nuevo y listo.
+        sesion_abuela = json.dumps(
+            json.loads(sesion_sofi)
+            | {"nombre": "Abuela", "clave": "abuela", "lista": github.usuarios()[1]["lista"]}
+        )
         abuela_ctx, pagina = contexto_nuevo(navegador, github, errores)
+        abuela_ctx.add_init_script(
+            "if (!sessionStorage.getItem('ya')) { sessionStorage.setItem('ya', '1');"
+            f" localStorage.setItem('changuito:sesion', {json.dumps(sesion_abuela)}); }}"
+        )
         pagina.goto(f"http://127.0.0.1:{PUERTO}/")
+        expect(pagina.locator("#banda")).to_contain_text("Salí y volvé a entrar", timeout=10000)
+        pagina.click("#banda button")
+        expect(pagina.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
         entrar(pagina, "abuela", "la contraseña de la abuela")
         expect(pagina.locator(".producto").first).to_be_visible(timeout=10000)
         expect(pagina.locator("#banda")).to_be_hidden()

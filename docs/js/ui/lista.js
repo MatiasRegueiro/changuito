@@ -274,7 +274,6 @@ export class VistaLista {
     $(".urgente", fila).setAttribute("aria-label", `Urgente: ${texto}`);
     $(".editar", fila).setAttribute("aria-label", `Editar ${texto}`);
     pintarEstado(fila, producto.estado);
-
     this.#pintarPrecios(fila, producto);
     return fila;
   }
@@ -448,6 +447,7 @@ export class VistaLista {
   }
 
   #recordarApertura(id, abierta) {
+    if (abierta !== this.#cerradas.has(id)) return; // Ya estaba anotado (o recién se dibujó).
     if (sinTildes(this.#buscador.value)) return; // No recordar aperturas automáticas.
     if (abierta) this.#cerradas.delete(id);
     else this.#cerradas.add(id);

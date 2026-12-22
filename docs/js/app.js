@@ -237,13 +237,7 @@ function abrirAplicacion(sesionInicial) {
         ocultarBanda(bandaActual);
         verLista(idListaVista);
       },
-      async salir() {
-        await lista?.guardarAhora();
-        const sinGuardar = "Hay cambios que no se llegaron a guardar (¿hay Internet?). Si salís ahora, se pierden.";
-        if (lista?.hayCambiosSinGuardar && !(await confirmar(sinGuardar, "Salir igual"))) return;
-        await cerrarSesion();
-        location.reload();
-      },
+      salir,
       rol: (admin, adminNombre) => cambiarSesion({ admin, adminNombre }),
       personas: (acceso) => mostrarPersonas(acceso),
       orden() {
@@ -456,21 +450,17 @@ function abrirAplicacion(sesionInicial) {
     const banda = $("#banda");
     const boton = $("button", banda);
     bandaActual = origen;
-    if (error instanceof ErrorDeToken && !sesion.admin) {
-      const quien = sesion.adminNombre || "quien administra Changuito";
-      $("p", banda).textContent = `${error.message} Avisale a ${quien} para que cargue uno nuevo.`;
-      boton.hidden = true;
-      banda.hidden = false;
-      return;
-    }
+    const mensaje = $("p", banda);
     if (error instanceof ErrorDeToken) {
-      $("p", banda).textContent =
-        `${error.message} Creá uno nuevo (paso 3 de la guía) y cargalo en Ajustes → Token de GitHub.`;
-      boton.textContent = "Cargar token nuevo";
-      boton.onclick = () => cuenta.abrir({ seccion: "token" });
+      // Quizás ya hay uno nuevo: se lee al volver a entrar.
+      mensaje.textContent = sesion.admin
+        ? `${error.message} Creá uno nuevo (paso 3 de la guía) y cargalo. Si ya lo cargaste en otro dispositivo, salí y volvé a entrar.`
+        : `${error.message} Salí y volvé a entrar; si sigue igual, avisale a ${sesion.adminNombre || "quien administra Changuito"}.`;
+      boton.textContent = sesion.admin ? "Cargar token nuevo" : "Salir";
+      boton.onclick = sesion.admin ? () => cuenta.abrir({ seccion: "token" }) : salir;
     } else {
       const prefijo = origen === "guardar" ? "No se pudieron guardar los últimos cambios. " : "";
-      $("p", banda).textContent = error instanceof ErrorDeRed && lista?.datos
+      mensaje.textContent = error instanceof ErrorDeRed && lista?.datos
         ? "Sin conexión. Podés seguir usando la lista: los cambios se guardan cuando vuelva Internet."
         : `${prefijo}${error.message}`;
       boton.textContent = "Reintentar";
@@ -500,6 +490,14 @@ function abrirAplicacion(sesionInicial) {
       vista.enfocarBuscador();
     }
   });
+
+  async function salir() {
+    await lista?.guardarAhora();
+    const sinGuardar = "Hay cambios que no se llegaron a guardar. Si salís ahora, se pierden.";
+    if (lista?.hayCambiosSinGuardar && !(await confirmar(sinGuardar, "Salir igual"))) return;
+    await cerrarSesion();
+    location.reload();
+  }
 
   function cambiarSesion(cambios) {
     if (Object.entries(cambios).every(([campo, valor]) => sesion[campo] === valor)) return;
