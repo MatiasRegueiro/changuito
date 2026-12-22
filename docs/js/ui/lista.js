@@ -153,7 +153,10 @@ export class VistaLista {
     if (!fila) return;
     const detalles = fila.closest("details");
     if (detalles && !detalles.open) detalles.open = true;
-    if (fila.hidden) this.#elegirFiltro("todo");
+    if (fila.hidden) { // Por la búsqueda o por el filtro.
+      this.#buscador.value = "";
+      this.#elegirFiltro("todo");
+    }
     fila.classList.remove("recien-movido");
     void fila.offsetWidth; // Reinicia la animación.
     fila.classList.add("recien-movido");
@@ -183,34 +186,23 @@ export class VistaLista {
   // --- Dibujo ---------------------------------------------------------------------
 
   #dibujarPestanias() {
-    const foco = document.activeElement?.closest?.(".pestania")?.dataset.pestania;
-    const botones = this.#datos.pestanias.map((pestania) => {
-      const elegida = pestania.id === this.#pestania;
-      const boton = crear("button", {
-        clase: "pestania",
-        atributos: {
-          type: "button",
-          role: "tab",
-          id: `pestania-${pestania.id}`,
-          "aria-selected": String(elegida),
-          "aria-controls": "hoja",
-          tabindex: elegida ? "0" : "-1",
-        },
-      });
-      boton.dataset.pestania = pestania.id;
-      const faltan = contar(productosDePestania(this.#datos, pestania.id)).faltan;
-      boton.append(crear("span", { texto: pestania.nombre }));
-      if (faltan) {
-        boton.append(crear("span", {
-          clase: "faltan-pestania",
-          texto: String(faltan),
-          atributos: { title: plural(faltan, "producto marcado", "productos marcados") },
-        }));
-      }
-      return boton;
-    });
-    this.#pestanias.replaceChildren(...botones);
-    if (foco) this.#pestanias.querySelector(`[data-pestania="${CSS.escape(foco)}"]`)?.focus();
+    const { pestanias } = this.#datos;
+    const zona = this.#pestanias;
+    // Si son las mismas se actualizan en el lugar: reemplazarlas en medio de un clic lo anularía.
+    const sonLasMismas = pestanias.length === zona.children.length &&
+      pestanias.every(({ id }, indice) => zona.children[indice].dataset.pestania === id);
+    if (!sonLasMismas) zona.replaceChildren(...pestanias.map(botonDePestania));
+    for (const [indice, { id, nombre }] of pestanias.entries()) {
+      const boton = zona.children[indice];
+      const { faltan } = contar(productosDePestania(this.#datos, id));
+      boton.setAttribute("aria-selected", String(id === this.#pestania));
+      boton.tabIndex = id === this.#pestania ? 0 : -1;
+      $("span", boton).textContent = nombre;
+      const cuenta = $(".faltan-pestania", boton);
+      cuenta.hidden = !faltan;
+      cuenta.textContent = faltan ? String(faltan) : "";
+      cuenta.title = plural(faltan, "producto marcado", "productos marcados");
+    }
 
     const actual = this.pestaniaActual;
     this.#hoja.setAttribute("aria-labelledby", `pestania-${actual.id}`);
@@ -551,6 +543,13 @@ export class VistaLista {
       this.#al.editar(id);
     }
   }
+}
+
+function botonDePestania({ id }) {
+  const boton = clonar("plantilla-pestania");
+  boton.id = `pestania-${id}`;
+  boton.dataset.pestania = id;
+  return boton;
 }
 
 /** Lo que falta en una categoría, «Faltan 3» y «1 urgente», como [texto, clase]. */

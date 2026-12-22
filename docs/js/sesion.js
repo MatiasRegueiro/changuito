@@ -12,13 +12,15 @@ const UN_DIA = 24 * 60 * 60_000;
 
 /** Lee acceso.json publicado en la página. Devuelve null si no existe. */
 export async function leerAccesoPublicado() {
-  // El parámetro evita la copia guardada por GitHub Pages (hasta 10 minutos).
-  const respuesta = await fetch(`acceso.json?v=${Date.now()}`, {
-    cache: "no-store",
-    credentials: "omit",
-  });
+  let respuesta;
+  try {
+    // El parámetro evita la copia guardada por GitHub Pages (hasta 10 minutos).
+    respuesta = await fetch(`acceso.json?v=${Date.now()}`, { cache: "no-store", credentials: "omit" });
+  } catch {
+    throw new Error("No hay conexión. Revisá Internet y probá de nuevo.");
+  }
   if (respuesta.status === 404) return null;
-  if (!respuesta.ok) throw new Error(`No se pudo leer acceso.json (${respuesta.status}).`);
+  if (!respuesta.ok) throw new Error(`No se pudo leer acceso.json (${respuesta.status}). Probá en un rato.`);
   return respuesta.json();
 }
 

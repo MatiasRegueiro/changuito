@@ -12,7 +12,6 @@ const CON_RESUMEN = /-[A-Z0-9]{8}\.\w+$/;
 
 self.addEventListener("install", (evento) => evento.waitUntil(guardar()));
 self.addEventListener("activate", (evento) => evento.waitUntil(borrarAnteriores()));
-self.addEventListener("message", ({ data }) => data === "usar" && self.skipWaiting());
 
 async function guardar() {
   const caja = await caches.open(CAJA);
@@ -28,6 +27,9 @@ async function guardar() {
     if (!respuesta.ok) throw new Error(`No se pudo bajar ${archivo} (${respuesta.status}).`);
     await caja.put(archivo, respuesta);
   }));
+  // Reemplaza a la versión anterior sin esperar a que se cierre la página: lo que
+  // está abierto ya tiene todo cargado, y al recargar se usa la nueva.
+  await self.skipWaiting();
 }
 
 async function borrarAnteriores() {

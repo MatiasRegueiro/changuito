@@ -178,8 +178,8 @@ export class DialogoProducto {
     }
     this.#mostrarTienda();
     if (quitados) {
-      const cuales = quitados === 1 ? "un link que no corresponde" : "los links que no corresponden";
-      this.#ayuda(`Se quitó ${cuales} a ${pestania.nombre}.`);
+      const cuales = quitados === 1 ? "Se quitó un link que no corresponde" : "Se quitaron los links que no corresponden";
+      this.#ayuda(`${cuales} a ${pestania.nombre}.`);
     }
   }
 

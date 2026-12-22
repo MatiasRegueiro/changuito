@@ -263,6 +263,22 @@ button {
   color: var(--lapicera);
 }
 
+/* Un campo con un botón adentro, a la derecha («Mostrar» la contraseña). */
+.campo-con-boton {
+  position: relative;
+}
+
+.campo-con-boton input {
+  padding-right: 5.5rem;
+}
+
+.campo-con-boton .enlace {
+  position: absolute;
+  inset: 0 0 0 auto;
+  padding: 0 0.75rem;
+  font-size: var(--chica);
+}
+
 /* --- Pantallas sueltas (entrar y configurar) ------------------------------------- */
 
 .pantalla-suelta {

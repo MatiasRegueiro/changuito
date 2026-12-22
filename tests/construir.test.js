@@ -18,7 +18,6 @@ after(() => rmSync(carpeta, { recursive: true }));
 
 test("la página construida solo usa archivos que están", () => {
   const html = leer("index.html");
-  assert.ok(!html.includes("modulepreload"));
   const propios = [...html.matchAll(/(?:href|src)="([^"#:]+)"/g)].map((m) => m[1]);
   assert.ok(propios.some((ruta) => /^app-\w{8}\.js$/.test(ruta)), propios.join());
   const letras = [...leer(archivos.find((a) => a.endsWith(".css"))).matchAll(/url\(([^)]+)\)/g)];
@@ -30,8 +29,15 @@ test("la página construida solo usa archivos que están", () => {
   }
 });
 
+test("los programas propios están y se guardan en el dispositivo", () => {
+  const permitidos = readFileSync(new URL("../docs/js/confiable.js", import.meta.url), "utf8").match(/new Set\(\[(.+)\]\)/)[1];
+  for (const programa of JSON.parse(`[${permitidos}]`)) assert.ok(archivos.includes(programa), `falta ${programa}`);
+  assert.match(leer("LICENCIAS/hash-wasm.txt"), /MIT/);
+});
+
 test("sw.js guarda la página, pero no quién puede entrar", () => {
   const sw = leer("sw.js");
+  assert.ok(sw.includes('"argon2.js"'));
   assert.ok(sw.includes(version()));
   assert.ok(sw.includes('"index.html"'));
   assert.ok(!sw.includes("acceso.json"));

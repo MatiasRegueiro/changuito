@@ -1,8 +1,9 @@
 // Arma la página que se publica, en sitio/, a partir de docs/:
 //
-//   - un solo archivo de JavaScript y uno de CSS, achicados;
-//   - cada archivo lleva en el nombre un resumen de su contenido, así el
-//     navegador puede guardarlo para siempre y nunca usa uno viejo;
+//   - un solo archivo de JavaScript y uno de CSS, achicados y con un resumen de
+//     su contenido en el nombre: el navegador puede guardarlos para siempre y
+//     nunca usa uno viejo;
+//   - argon2.js, el trabajador que comprueba las contraseñas;
 //   - sw.js, que guarda la página en el dispositivo (ver herramientas/sw.js).
 //
 // Uso: npm run construir
@@ -15,46 +16,48 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url));
-const DOCS = join(RAIZ, "docs");
-const COPIAS = ["icono.svg", "iconos", "changuito.webmanifest", "acceso.json", "fuentes/LICENCIAS"];
-const COMUNES = {
-  bundle: true,
-  minify: true,
-  target: "es2024",
-  entryNames: "[name]-[hash]",
-  assetNames: "[name]-[hash]",
-  metafile: true,
-  absWorkingDir: RAIZ,
+const COPIAS = {
+  "docs/icono.svg": "icono.svg",
+  "docs/iconos": "iconos",
+  "docs/changuito.webmanifest": "changuito.webmanifest",
+  "docs/acceso.json": "acceso.json",
+  "docs/fuentes/LICENCIAS": "LICENCIAS",
+  "node_modules/hash-wasm/LICENSE": "LICENCIAS/hash-wasm.txt",
 };
+const CON_RESUMEN = "[name]-[hash]";
 
 /** Arma la página en la carpeta `destino`. Devuelve los nombres de sus archivos. */
 export async function construir(destino = join(RAIZ, "sitio")) {
   await rm(destino, { recursive: true, force: true });
   await mkdir(destino, { recursive: true });
 
+  const armar = (opciones) =>
+    build({ bundle: true, minify: true, target: "es2024", absWorkingDir: RAIZ, outdir: destino, ...opciones });
   const armados = await Promise.all([
-    build({
-      ...COMUNES,
+    armar({
       entryPoints: ["docs/js/app.js", "docs/css/estilos.css"],
       format: "esm",
       loader: { ".woff2": "file" },
-      outdir: destino,
+      entryNames: CON_RESUMEN,
+      assetNames: CON_RESUMEN,
+      metafile: true,
     }),
     // inicio.js va antes de dibujar la página: no es un módulo.
-    build({ ...COMUNES, entryPoints: ["docs/js/inicio.js"], format: "iife", outdir: destino }),
+    armar({ entryPoints: ["docs/js/inicio.js"], format: "iife", entryNames: CON_RESUMEN, metafile: true }),
+    armar({ entryPoints: { argon2: "docs/js/argon2-trabajador.js" }, format: "iife" }),
   ]);
   const nombres = new Map(); // "css/estilos.css" → "estilos-ABC123.css"
-  for (const { metafile } of armados) {
-    for (const [salida, { inputs, entryPoint }] of Object.entries(metafile.outputs)) {
+  for (const { outputs } of armados.flatMap(({ metafile }) => metafile ?? [])) {
+    for (const [salida, { inputs, entryPoint }] of Object.entries(outputs)) {
       const origen = entryPoint ?? Object.keys(inputs)[0];
       nombres.set(relative("docs", origen), basename(salida));
     }
   }
+  for (const [origen, copia] of Object.entries(COPIAS)) {
+    await cp(join(RAIZ, origen), join(destino, copia), { recursive: true });
+  }
 
-  const copiar = (ruta) => cp(join(DOCS, ruta), join(destino, basename(ruta)), { recursive: true });
-  await Promise.all(COPIAS.map(copiar));
-
-  const html = conNombresNuevos(await readFile(join(DOCS, "index.html"), "utf8"), nombres);
+  const html = conNombresNuevos(await readFile(join(RAIZ, "docs/index.html"), "utf8"), nombres);
   const plantilla = await readFile(join(RAIZ, "herramientas/sw.js"), "utf8");
   // Todo menos acceso.json, que se pide siempre a la red (y las licencias, que no usa la página).
   const guardados = (await readdir(destino, { recursive: true, withFileTypes: true }))
@@ -68,19 +71,18 @@ export async function construir(destino = join(RAIZ, "sitio")) {
   const version = resumen.digest("hex").slice(0, 12);
 
   await writeFile(join(destino, "index.html"), html.replace("<html ", `<html data-version="${version}" `));
-  await build({
-    stdin: { contents: plantilla, resolveDir: RAIZ },
-    minify: true,
+  await armar({
+    stdin: { contents: plantilla, resolveDir: RAIZ, sourcefile: "sw.js" },
     define: { VERSION: JSON.stringify(version), ARCHIVOS: JSON.stringify(["index.html", ...guardados]) },
+    outdir: undefined,
     outfile: join(destino, "sw.js"),
   });
   return ["index.html", "sw.js", ...guardados];
 }
 
-/** index.html con los archivos armados, sin precargas de módulos ni sangrías. */
+/** index.html con los archivos armados y sin sangrías. */
 function conNombresNuevos(html, nombres) {
   return html
-    .replace(/ *<link rel="modulepreload"[^>]*>\n/g, "")
     .replace(/(href|src)="((?:css|js|fuentes)\/[^"]+)"/g, (_, atributo, ruta) => {
       if (!nombres.has(ruta)) throw new Error(`index.html usa ${ruta}, que no se armó.`);
       return `${atributo}="${nombres.get(ruta)}"`;

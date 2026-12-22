@@ -18,36 +18,6 @@
   <link rel="stylesheet" href="css/estilos.css">
   <script src="js/inicio.js"></script>
   <script type="module" src="js/app.js"></script>
-  <!-- Todos los módulos a la vez, sin esperar a descubrirlos de a uno. -->
-  <link rel="modulepreload" href="js/actualizaciones.js">
-  <link rel="modulepreload" href="js/almacen.js">
-  <link rel="modulepreload" href="js/boveda.js">
-  <link rel="modulepreload" href="js/carrito.js">
-  <link rel="modulepreload" href="js/cifrado.js">
-  <link rel="modulepreload" href="js/confiable.js">
-  <link rel="modulepreload" href="js/corridas.js">
-  <link rel="modulepreload" href="js/depurar.js">
-  <link rel="modulepreload" href="js/enlaces.js">
-  <link rel="modulepreload" href="js/github.js">
-  <link rel="modulepreload" href="js/modelo.js">
-  <link rel="modulepreload" href="js/precios.js">
-  <link rel="modulepreload" href="js/preferencias.js">
-  <link rel="modulepreload" href="js/sesion.js">
-  <link rel="modulepreload" href="js/texto.js">
-  <link rel="modulepreload" href="js/ui/acceso.js">
-  <link rel="modulepreload" href="js/ui/animar.js">
-  <link rel="modulepreload" href="js/ui/arrastre.js">
-  <link rel="modulepreload" href="js/ui/carrito.js">
-  <link rel="modulepreload" href="js/ui/categorias.js">
-  <link rel="modulepreload" href="js/ui/cuenta.js">
-  <link rel="modulepreload" href="js/ui/dom.js">
-  <link rel="modulepreload" href="js/ui/estado-precios.js">
-  <link rel="modulepreload" href="js/ui/lista.js">
-  <link rel="modulepreload" href="js/ui/menu.js">
-  <link rel="modulepreload" href="js/ui/parecidos.js">
-  <link rel="modulepreload" href="js/ui/pestanias.js">
-  <link rel="modulepreload" href="js/ui/precio.js">
-  <link rel="modulepreload" href="js/ui/producto.js">
 </head>
 <body>
   <svg class="oculto" aria-hidden="true" focusable="false">
@@ -122,7 +92,10 @@
       </div>
       <div class="campo">
         <label for="acceso-contrasenia">Contraseña</label>
-        <input id="acceso-contrasenia" name="contrasenia" type="password" autocomplete="current-password" maxlength="200" required>
+        <div class="campo-con-boton">
+          <input id="acceso-contrasenia" name="contrasenia" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="200" required>
+          <button type="button" class="enlace" id="ver-contrasenia" aria-label="Mostrar la contraseña">Mostrar</button>
+        </div>
       </div>
       <button class="boton boton-principal boton-ancho" type="submit">Entrar</button>
     </form>
@@ -335,6 +308,13 @@
     </main>
   </div>
 
+  <template id="plantilla-pestania">
+    <button type="button" class="pestania" role="tab" aria-controls="hoja">
+      <span></span>
+      <span class="faltan-pestania" hidden></span>
+    </button>
+  </template>
+
   <template id="plantilla-categoria">
     <section class="categoria">
       <details open>
@@ -433,7 +413,7 @@
           <label for="producto-marca">Marca</label>
           <input id="producto-marca" name="marca" autocomplete="off" maxlength="60">
         </div>
-        <div class="campo campo-tamanio">
+        <div class="campo">
           <label for="producto-cantidad">Tamaño</label>
           <div class="tamanio">
             <input id="producto-cantidad" name="cantidad" inputmode="decimal" autocomplete="off" maxlength="10">
@@ -625,6 +605,7 @@
       <details class="seccion-cuenta">
         <summary>Cambiar mi contraseña</summary>
         <form id="form-contrasenia" class="formulario" novalidate>
+          <input name="usuario" autocomplete="username" hidden>
           <div class="campo">
             <label for="cuenta-actual">Contraseña actual</label>
             <input id="cuenta-actual" type="password" autocomplete="current-password" maxlength="200">
@@ -655,7 +636,7 @@
             </div>
             <div class="campo">
               <label for="persona-clave">Su contraseña</label>
-              <input id="persona-clave" type="password" autocomplete="new-password" maxlength="200">
+              <input id="persona-clave" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
             </div>
           </div>
           <label class="casilla-opcion">
@@ -663,6 +644,7 @@
             Empezar con una copia de mi lista (con todo desmarcado)
           </label>
           <div class="campo">
+            <input name="usuario" autocomplete="username" hidden>
             <label for="persona-mia">Tu contraseña</label>
             <input id="persona-mia" type="password" autocomplete="current-password" maxlength="200">
           </div>
@@ -677,10 +659,11 @@
             </div>
             <div class="campo">
               <label for="ajena-clave">Contraseña nueva</label>
-              <input id="ajena-clave" type="password" autocomplete="new-password" maxlength="200">
+              <input id="ajena-clave" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
             </div>
           </div>
           <div class="campo">
+            <input name="usuario" autocomplete="username" hidden>
             <label for="ajena-mia">Tu contraseña</label>
             <input id="ajena-mia" type="password" autocomplete="current-password" maxlength="200">
           </div>
@@ -691,6 +674,7 @@
       <details class="seccion-cuenta" data-solo-admin hidden>
         <summary>Token de GitHub</summary>
         <form id="form-token" class="formulario" novalidate>
+          <input name="usuario" autocomplete="username" hidden>
           <p class="ayuda">Si GitHub avisa que el token venció, creá uno nuevo (paso 3 de la guía) y pegalo acá.</p>
           <div class="campo">
             <label for="token-nuevo">Token nuevo</label>

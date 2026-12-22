@@ -2,8 +2,8 @@
 
 Uso, para comparar antes y después de un cambio::
 
+    npm run construir
     CHROME=/usr/bin/google-chrome uv run tests/e2e/medir.py
-    SITIO=sitio CHROME=/usr/bin/google-chrome uv run tests/e2e/medir.py
 
 Cada tiempo es la mediana de varias repeticiones, en milisegundos, desde el
 toque hasta que la pantalla muestra el resultado. Menos de 100 se siente

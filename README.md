@@ -92,10 +92,6 @@ En el repositorio `changuito`: **Settings** → **Pages**.
 3. En la pestaña **Actions** del repositorio → **Publicar** → **Run workflow**.
    Desde ahí se publica sola con cada cambio.
 
-> También funciona con **Source**: `Deploy from a branch`, `main`, `/docs`: es la
-> misma página sin construir, un poco más lenta para abrir y sin la versión que
-> queda guardada en el dispositivo.
-
 ### 5. Apuntar changuito.dev.ar a GitHub
 
 1. Entrá a https://home.dev.ar/dashboard (**Ir a mi panel**).
@@ -242,19 +238,22 @@ pisa nada. Sin Internet podés seguir usando la lista: los cambios quedan en el
 dispositivo y se guardan cuando vuelve la conexión, aunque hayas cerrado la
 página.
 
-Cuando hay una versión nueva de la página, aparece un aviso con **Actualizar**.
+Las versiones nuevas de la página se bajan solas y se usan la próxima vez que la
+abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
 
 ## Si algo falla
 
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
   otro (paso 3) y lo carga en **Ajustes → Token de GitHub** con su contraseña.
-  Las contraseñas de todos siguen igual. (Si avisa que a alguien hay que ponerle
-  una contraseña nueva, es porque no entró desde que cambió el cifrado.)
+  Las contraseñas de todos siguen igual.
 - **Un precio tiene un ícono rojo**: la última consulta falló y se muestra el
   último precio conocido. El motivo está en el ícono rojo de debajo de
   **Actualizar precios**. Si la tienda cambió el link, se corrige solo.
 - **«El lector de precios terminó con un error»**: en `changuito-datos` →
   **Actions** se ve el detalle de cada consulta.
+- **«Este navegador no pudo comprobar la contraseña»**: comprobarla usa 64 MB de
+  memoria. Cerrá otras pestañas y probá de nuevo; si sigue igual, actualizá el
+  navegador o usá otro.
 - **Alguien se olvidó la contraseña**: quien administra entra a **Ajustes →
   Personas** y le pone una nueva en «Si alguien se olvidó su contraseña». Su
   lista no cambia.
@@ -265,7 +264,7 @@ Cuando hay una versión nueva de la página, aparece un aviso con **Actualizar**
     después devolvés el `"admin": true,` a tu usuario.
   - Si no hay nadie más: en ese archivo copiá el valor de `"lista"` de tu
     usuario (algo como `l-k3j9x0a1qz`) y dejá el archivo así, con tu valor:
-    `{"version": 1, "usuarios": [], "lista": "l-k3j9x0a1qz"}`. Después
+    `{"usuarios": [], "lista": "l-k3j9x0a1qz"}`. Después
     repetí el paso 6 con un token nuevo: tu lista se conserva.
 - **Borrar a alguien**: **Ajustes → Personas → Borrar** (solo quien
   administra). Se borra también su lista (queda en el historial de
@@ -280,10 +279,12 @@ Cuando hay una versión nueva de la página, aparece un aviso con **Actualizar**
   privado; el token solo tiene acceso a los dos repositorios de Changuito y
   solo los permisos necesarios.
 - **Contraseñas**: no se guardan en ningún lado. Cada persona tiene un par de
-  claves: la contraseña abre la privada (PBKDF2-SHA256 con 600.000 iteraciones y
+  claves: la contraseña abre la privada (Argon2id con 64 MiB y 3 vueltas, y
   AES-GCM) y el token se cifra con la pública (ECDH P-256, HKDF y AES-GCM). Así,
   al reemplazar el token nadie cambia su contraseña, y quien ya no está no puede
-  leer el nuevo aunque conserve una copia vieja de `acceso.json`.
+  leer el nuevo aunque conserve una copia vieja de `acceso.json`. Las contraseñas
+  de antes de diciembre de 2026 (con PBKDF2) pasan a Argon2id solas la próxima vez
+  que esa persona escribe la suya.
 - **Listas de cada persona**: la página le muestra a cada una solo la suya,
   pero todas usan el mismo token de GitHub: alguien que sepa usar la API de
   GitHub podría leer las listas de las demás. Separarlas del todo requeriría
@@ -310,24 +311,28 @@ Cuando hay una versión nueva de la página, aparece un aviso con **Actualizar**
   Farmacity. El lector de precios los vuelve a validar, arma él mismo la
   dirección que consulta y no sigue redirecciones a otros sitios (ver el
   README de `changuito-datos`).
-- **Dependencias**: la página no usa bibliotecas externas y el lector solo la
-  biblioteca estándar de Python; las herramientas de desarrollo tienen la
-  versión fijada y se revisan con `npm audit` y `pip-audit`. GitHub revisa el
+- **Dependencias**: la página usa una sola biblioteca,
+  [hash-wasm](https://github.com/Daninet/hash-wasm), para Argon2id (los
+  navegadores no lo traen), aislada en un trabajador que no ve el resto de la
+  página; el lector usa solo la biblioteca estándar de Python. Todas las versiones
+  están fijadas y se revisan con `npm audit` y `pip-audit`. GitHub revisa el
   código con CodeQL y rechaza los cambios que incluyan un token por error.
 
 ## Para desarrollar
 
-El código está en `docs/` y funciona tal cual, sin construir nada: alcanza con
-servir esa carpeta (`npx http-server docs`). `npm run construir` arma en `sitio/`
-lo que se publica: un solo archivo de JavaScript y uno de CSS, achicados, y
-`sw.js`, que guarda la página en el dispositivo.
+El código está en `docs/`. `npm run construir` arma en `sitio/` lo que se
+publica: un solo archivo de JavaScript y uno de CSS, achicados; `argon2.js`, que
+comprueba las contraseñas; y `sw.js`, que guarda la página en el dispositivo.
 
 ```
-npm ci                # herramientas (Node 24)
-npm test              # pruebas unitarias
-npm run lint          # ESLint
-npm run construir     # arma sitio/
+npm ci --ignore-scripts   # herramientas (Node 24)
+npm test                  # pruebas unitarias
+npm run lint              # ESLint
+npm run construir         # arma sitio/
 ```
+
+Para verla, serví esa carpeta (`python -m http.server --directory sitio`) y abrí
+http://localhost:8000.
 
 | Carpeta | Qué tiene |
 |---|---|
@@ -341,9 +346,10 @@ compu y en un celular), con [uv](https://docs.astral.sh/uv/), que instala
 Python y Playwright con las versiones exactas de `uv.lock`:
 
 ```
-uv run playwright install chromium     # solo la primera vez
+uv run playwright install chromium   # solo la primera vez
+npm run construir                    # prueba la página construida
 uv run tests/e2e/prueba_completa.py
-SITIO=sitio uv run tests/e2e/prueba_completa.py   # la página construida
+uv run tests/e2e/medir.py            # cuánto tarda en un celular lento
 ```
 
 Usa una lista inventada (`tests/e2e/lista-de-ejemplo.json`) y deja capturas
@@ -363,3 +369,4 @@ consultas a GitHub (nunca el token). Se apaga con
 Las pruebas del lector de precios están en el repositorio `changuito-datos`.
 
 Fuentes: Atkinson Hyperlegible Next y Kalam (SIL OFL, en `docs/fuentes/LICENCIAS`).
+Argon2id: hash-wasm (MIT). Las licencias se publican con la página, en `LICENCIAS/`.

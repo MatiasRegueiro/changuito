@@ -96,9 +96,14 @@ export function prepararDialogo(dialogo) {
   for (const boton of $$("[data-cerrar]", dialogo)) {
     boton.addEventListener("click", () => dialogo.close());
   }
-  // Clic fuera del recuadro: cierra.
-  dialogo.addEventListener("click", (evento) => {
-    if (evento.target === dialogo) dialogo.close();
+  // Clic fuera del recuadro: cierra. Tiene que empezar afuera: al seleccionar un
+  // texto y soltar el mouse afuera, no.
+  let empezoAfuera = false;
+  dialogo.addEventListener("pointerdown", ({ target }) => {
+    empezoAfuera = target === dialogo;
+  });
+  dialogo.addEventListener("click", ({ target }) => {
+    if (target === dialogo && empezoAfuera) dialogo.close();
   });
 }
 

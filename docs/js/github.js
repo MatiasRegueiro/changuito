@@ -252,7 +252,8 @@ async function errorDeRespuesta(respuesta) {
     return new ErrorDeToken("GitHub rechazó el token: venció o lo borraron.", estado);
   }
   if (estado === 403 || estado === 429) {
-    if (respuesta.headers.get("x-ratelimit-remaining") === "0" || estado === 429) {
+    const { headers } = respuesta;
+    if (estado === 429 || headers.get("x-ratelimit-remaining") === "0" || headers.has("retry-after")) {
       return new ErrorDeGitHub("GitHub pide esperar un rato antes de seguir. Probá en unos minutos.", estado);
     }
     return new ErrorDeToken("El token no tiene permiso para esto (revisá sus permisos).", estado);

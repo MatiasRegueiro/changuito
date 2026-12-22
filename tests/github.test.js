@@ -89,10 +89,13 @@ test("errores traducidos", async () => {
   }
   const sinRed = new GitHub("t", { fetch: async () => { throw new TypeError("Failed to fetch"); } });
   await assert.rejects(sinRed.leer("yo/changuito-datos", LISTA), ErrorDeRed);
-  const limitado = fetchFalso({
-    [`GET /repos/yo/changuito-datos/contents/${LISTA}`]: { estado: 403, encabezados: { "x-ratelimit-remaining": "0" } },
-  });
-  await assert.rejects(new GitHub("t", limitado).leer("yo/changuito-datos", LISTA), /esperar un rato/);
+  // Pedir demasiado seguido no es un problema del token.
+  for (const encabezados of [{ "x-ratelimit-remaining": "0" }, { "retry-after": "60" }]) {
+    const limitado = fetchFalso({
+      [`GET /repos/yo/changuito-datos/contents/${LISTA}`]: { estado: 403, encabezados },
+    });
+    await assert.rejects(new GitHub("t", limitado).leer("yo/changuito-datos", LISTA), /esperar un rato/);
+  }
 });
 
 test("solo se aceptan repositorios y archivos conocidos", async () => {

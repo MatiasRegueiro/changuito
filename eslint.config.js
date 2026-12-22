@@ -12,7 +12,11 @@ export default [
     languageOptions: { sourceType: "script" },
   },
   {
-    files: ["docs/sw.js", "herramientas/sw.js"],
+    files: ["docs/js/argon2-trabajador.js"],
+    languageOptions: { globals: globals.worker },
+  },
+  {
+    files: ["herramientas/sw.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: globals.serviceworker },
   },
   {

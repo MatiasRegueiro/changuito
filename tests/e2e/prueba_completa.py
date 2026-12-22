@@ -2,11 +2,11 @@
 
 Uso (uv instala Playwright; hace falta tener Chrome)::
 
+    npm run construir
     CHROME=/usr/bin/google-chrome uv run tests/e2e/prueba_completa.py
 
-Sirve ``docs/`` en 127.0.0.1, simula la API de GitHub y el lector de precios,
+Sirve ``sitio/`` en 127.0.0.1, simula la API de GitHub y el lector de precios,
 y recorre la app como una persona: en la compu y en un celular (con el dedo).
-Con ``SITIO=sitio`` prueba la página ya construida (``npm run construir``).
 Las capturas quedan en ``$CAPTURAS`` (por omisión, una carpeta temporal).
 Sin ``CHROME``, usa el navegador de ``uv run playwright install chromium``.
 """
@@ -39,7 +39,9 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-SITIO = Path(__file__).resolve().parents[2] / os.environ.get("SITIO", "docs")
+SITIO = Path(__file__).resolve().parents[2] / "sitio"
+# De antes de Argon2id: Matías («mate con tostadas») y Sofi («otra frase larga»).
+ACCESO_CON_PBKDF2 = Path(__file__).resolve().parents[1] / "acceso-pbkdf2.json"
 # Lista inventada (140 productos, 37 marcados y 6 urgentes), como la de una persona real.
 LISTA_DE_EJEMPLO = Path(__file__).with_name("lista-de-ejemplo.json")
 CAPTURAS = Path(os.environ.get("CAPTURAS") or Path(tempfile.gettempdir()) / "changuito-capturas")
@@ -260,7 +262,7 @@ class GitHubSimulado:
         self.archivos: dict[str, dict] = {}
         self.token = TOKEN  # El único que vale: con otro, responde 401.
         self.contador = 0
-        self.poner(ACCESO, {"version": 1, "usuarios": []})
+        self.poner(ACCESO, {"usuarios": []})
         self.corridas: dict[int, dict] = {}
         self.listas_caidas = False  # Simula que GitHub no responde al leer las listas.
         self.pedidos: list[str] = []
@@ -406,7 +408,7 @@ class GitHubSimulado:
         )
 
     def acceso_publicado(self, route: Route) -> None:
-        contenido = self.archivos["matias/changuito/docs/acceso.json"]["contenido"]
+        contenido = self.archivos[ACCESO]["contenido"]
         route.fulfill(
             status=200, body=json.dumps(contenido), headers={"Content-Type": "application/json"}
         )
@@ -418,6 +420,9 @@ class Silencioso(http.server.SimpleHTTPRequestHandler):
 
 
 def servir() -> None:
+    """Publica una copia de ``sitio/`` en ``PUERTO``."""
+    if not (SITIO / "index.html").exists():
+        sys.exit("Falta construir la página: npm run construir")
     shutil.copytree(SITIO, PUBLICADO)
     manejador = functools.partial(Silencioso, directory=str(PUBLICADO))
     servidor = http.server.ThreadingHTTPServer(("127.0.0.1", PUERTO), manejador)
@@ -545,26 +550,34 @@ def contexto_nuevo(navegador, github: GitHubSimulado, errores: list[str], **opci
     return contexto, page
 
 
+def publicar_otra_version(nombre: str) -> None:
+    """La misma página, con otro número de versión."""
+    version = re.search(r'data-version="([\w-]+)"', (PUBLICADO / "index.html").read_text("utf-8"))
+    assert version, "la página construida no dice su versión"
+    for archivo in (PUBLICADO / "sw.js", PUBLICADO / "index.html"):
+        archivo.write_text(archivo.read_text("utf-8").replace(version[1], nombre), "utf-8")
+
+
+def bajar_version_nueva(page: Page) -> None:
+    """Lo que hace el navegador cada tanto: mirar si cambió sw.js."""
+    page.evaluate("""async () => {
+      const registro = await navigator.serviceWorker.getRegistration();
+      await registro.update();
+    }""")
+
+
 def sin_conexion(navegador: Browser, github: GitHubSimulado, errores: list[str]) -> None:
-    """Usa la lista sin Internet; en la página construida, además, la abre y la actualiza."""
-    construida = SITIO.name == "sitio"
-    contexto, page = contexto_nuevo(
-        navegador,
-        github,
-        errores,
-        service_workers="allow" if construida else "block",
-    )
+    """Abre y usa la lista sin Internet, y pasa a una versión nueva de la página."""
+    contexto, page = contexto_nuevo(navegador, github, errores, service_workers="allow")
     page.goto(f"http://127.0.0.1:{PUERTO}/")
+    page.evaluate("async () => { await navigator.serviceWorker.ready; }")
+    page.reload()  # Desde ahora la página (y argon2.js) salen del dispositivo.
     entrar(page, "matías", "mate con tostadas")
     pestania(page, "Carrefour").click()
     banana = producto(page, "Banana")
     expect(banana).to_be_visible(timeout=10000)
     antes = banana.get_attribute("data-estado")
-    if construida:
-        page.evaluate("async () => { await navigator.serviceWorker.ready; }")
-        page.reload()  # Desde ahora la página sale del dispositivo.
-        expect(banana).to_be_visible(timeout=10000)
-        page.wait_for_timeout(1000)
+    page.wait_for_timeout(1000)
 
     contexto.set_offline(True)
     contexto.unroute("https://api.github.com/**")
@@ -572,14 +585,11 @@ def sin_conexion(navegador: Browser, github: GitHubSimulado, errores: list[str])
     banana.locator(".tilde").click()
     expect(page.locator("#banda")).to_contain_text("Sin conexión", timeout=10000)
     captura(page, "12-sin-conexion")
-    if construida:
-        page.reload()
-        expect(banana).to_be_visible(timeout=10000)
-        expect(banana).not_to_have_attribute("data-estado", antes or "")
-    assert (
-        next(p for p in github.lista("Matías")["productos"] if p["nombre"] == "Banana")["estado"]
-        == antes
-    ), "sin conexión no se pudo haber guardado"
+    page.reload()
+    expect(banana).to_be_visible(timeout=10000)
+    expect(banana).not_to_have_attribute("data-estado", antes or "")
+    guardada = next(p for p in github.lista("Matías")["productos"] if p["nombre"] == "Banana")
+    assert guardada["estado"] == antes, "sin conexión no se pudo haber guardado"
 
     contexto.unroute("https://api.github.com/**")
     contexto.route("https://api.github.com/**", github.atender)
@@ -589,25 +599,65 @@ def sin_conexion(navegador: Browser, github: GitHubSimulado, errores: list[str])
     assert producto_guardado(github, page, "Banana")["estado"] != antes
     expect(page.locator("#banda")).to_be_hidden()
 
-    if construida:
-        # Se publica otra versión: se baja sola y se ofrece usarla.
-        version = page.locator("html").get_attribute("data-version")
-        assert version, "la página construida no dice su versión"
-        for nombre in ("sw.js", "index.html"):
-            archivo = PUBLICADO / nombre
-            archivo.write_text(archivo.read_text("utf-8").replace(version, "otra-version"), "utf-8")
-        page.evaluate("""async () => {
-          const registro = await navigator.serviceWorker.getRegistration();
-          await registro.update();
-        }""")
-        aviso = page.locator("#notificacion")
-        expect(aviso).to_contain_text("Hay una versión nueva de Changuito.", timeout=10000)
-        captura(page, "12-version-nueva")
-        aviso.locator("button").click()
-        expect(page.locator("html")).to_have_attribute(
-            "data-version", "otra-version", timeout=10000
-        )
-        expect(banana).to_be_visible(timeout=10000)
+    # Se publica otra versión mientras se usa la página: se baja sola y se ofrece.
+    html = page.locator("html")
+    aviso = page.locator("#notificacion")
+    publicar_otra_version("segunda-version")
+    bajar_version_nueva(page)
+    expect(aviso).to_contain_text("Hay una versión nueva de Changuito.", timeout=10000)
+    captura(page, "12-version-nueva")
+    aviso.locator("button").click()
+    expect(html).to_have_attribute("data-version", "segunda-version", timeout=10000)
+    expect(banana).to_be_visible(timeout=10000)
+    # Si no se toca «Actualizar», se usa sola la próxima vez que se abre la página.
+    publicar_otra_version("tercera-version")
+    bajar_version_nueva(page)
+    expect(aviso).to_contain_text("Hay una versión nueva de Changuito.", timeout=10000)
+    page.reload()
+    expect(html).to_have_attribute("data-version", "tercera-version", timeout=10000)
+    expect(banana).to_be_visible(timeout=10000)
+    contexto.close()
+
+
+def acceso_de_antes(navegador: Browser, errores: list[str]) -> None:
+    """Una contraseña guardada con PBKDF2 sirve igual y, al entrar, pasa a Argon2id."""
+    github = GitHubSimulado()
+    github.poner(ACCESO, json.loads(ACCESO_CON_PBKDF2.read_text(encoding="utf-8")))
+    contexto, page = contexto_nuevo(navegador, github, errores)
+    page.goto(f"http://127.0.0.1:{PUERTO}/")
+    page.fill("#acceso-usuario", "Matías")
+    page.fill("#acceso-contrasenia", "mate sin tostadas")
+    page.click("#form-acceso button[type=submit]")
+    expect(page.locator("#form-acceso .error")).to_have_text("Usuario o contraseña incorrectos.")
+    captura(page, "13-contrasenia-incorrecta")
+    clave = page.locator("#acceso-contrasenia")
+    page.click("#ver-contrasenia")
+    expect(clave).to_have_attribute("type", "text")
+    expect(clave).to_be_focused()
+    expect(page.locator("#ver-contrasenia")).to_have_text("Ocultar")
+    entrar(page, "Matías", "mate con tostadas")
+    limite = time.monotonic() + 15
+    while "argon2" not in github.usuarios()[0]:
+        assert time.monotonic() < limite, "el acceso no pasó a Argon2id"
+        page.wait_for_timeout(200)
+    expect(clave).to_have_attribute("type", "password")  # Al entrar se vuelve a ocultar.
+    matias, sofi = github.usuarios()
+    assert matias["argon2"] == {"memoria": 65536, "vueltas": 3}, matias
+    assert "iteraciones" not in matias and "argon2" not in sofi
+    page.click("#abrir-cuenta")
+    page.click("#salir")
+    expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
+    entrar(page, "Matías", "mate con tostadas")
+    assert len(github.guardados) == 1, github.guardados  # Una sola vez.
+    # Si argon2.js no se puede usar, no dice que la contraseña está mal.
+    page.click("#abrir-cuenta")
+    page.click("#salir")
+    expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
+    contexto.route("**/argon2.js", lambda ruta: ruta.abort())
+    page.fill("#acceso-usuario", "Matías")
+    page.fill("#acceso-contrasenia", "mate con tostadas")
+    page.click("#form-acceso button[type=submit]")
+    expect(page.locator("#form-acceso .error")).to_contain_text("Este navegador no pudo")
     contexto.close()
 
 
@@ -644,6 +694,7 @@ def main() -> int:
         acceso = github.archivos[ACCESO]["contenido"]
         assert [u["nombre"] for u in acceso["usuarios"]] == ["Matías", "Sofi"], acceso
         assert TOKEN not in json.dumps(acceso)
+        assert all(u["argon2"] for u in acceso["usuarios"]), acceso
         listas = [u["lista"] for u in acceso["usuarios"]]
         assert len(set(listas)) == 2 and all(re.fullmatch(r"l-[a-z0-9]{10}", x) for x in listas), (
             listas
@@ -855,7 +906,16 @@ def main() -> int:
         expect(page.locator("#ayuda-tiendas")).to_contain_text(
             "Se quitó un link que no corresponde a Farmacity."
         )
-        page.keyboard.press("Escape")
+        # Seleccionar un texto y soltar el mouse afuera no cierra el diálogo; un clic afuera, sí.
+        caja = caja_de(page.locator("#producto-nombre"))
+        page.mouse.move(caja["x"] + 20, caja["y"] + caja["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(20, caja["y"], steps=4)
+        page.mouse.up()
+        expect(page.locator("#producto-nombre")).to_have_value("Algo")
+        expect(dialogo).to_be_visible()
+        page.mouse.click(20, 400)
+        expect(dialogo).to_be_hidden()
 
         # 7. Arrastrar un producto de Carrefour a la pestaña Farmacity.
         pestania(page, "Carrefour").click()
@@ -1254,7 +1314,23 @@ def main() -> int:
         expect(page.locator("#sin-resultados button")).to_contain_text("Agregar «ibuprofeno»")
         page.fill("#buscar", "")
 
-        # 14. Matías suma a la abuela con una copia de su lista.
+        # 13b. Si lo que se agrega no coincide con la búsqueda, la búsqueda se borra para mostrarlo.
+        page.fill("#buscar", "yerba")
+        page.click("#agregar-producto")
+        page.fill("#producto-nombre", "Zapallo")
+        dialogo.locator("button[type=submit]").click()
+        expect(producto(page, "Zapallo")).to_be_visible()
+        expect(page.locator("#buscar")).to_have_value("")
+        producto(page, "Zapallo").hover()
+        producto(page, "Zapallo").locator(".editar").click()
+        page.click("#eliminar-producto")
+        page.click('#dialogo-confirmar [data-valor="si"]')
+        expect(producto(page, "Zapallo")).to_have_count(0)
+
+        # 14. Matías suma a la abuela con una copia de su lista (ella ya tiene la página abierta).
+        abuela_ctx, pagina = contexto_nuevo(navegador, github, errores)
+        pagina.goto(f"http://127.0.0.1:{PUERTO}/")
+        expect(pagina.locator("#pantalla-acceso")).to_be_visible(timeout=15000)
         page.click("#abrir-cuenta")
         page.locator("#dialogo-cuenta summary", has_text="Personas").click()
         page.fill("#persona-nombre", "Abuela")
@@ -1271,6 +1347,9 @@ def main() -> int:
         assert len(abuela["productos"]) == 142 and all(
             x["estado"] == "no_falta" for x in abuela["productos"]
         )
+        entrar(pagina, "abuela", "la contraseña de la abuela")  # Sin recargar.
+        expect(pagina.locator(".producto")).to_have_count(141, timeout=10000)
+        abuela_ctx.close()
         # Sofi se olvidó la contraseña: Matías le pone una nueva (su lista no cambia).
         page.select_option("#ajena-persona", label="Sofi")
         page.fill("#ajena-clave", "una frase nueva de sofi")
@@ -1552,16 +1631,16 @@ def main() -> int:
         )
         vieja.close()
 
-        # 19. Una sesión de la versión anterior (sin lista) pide volver a entrar.
-        antigua, pagina = contexto_nuevo(navegador, github, errores)
-        sesion_vieja = json.loads(sesion_sofi)
-        del sesion_vieja["lista"]
-        antigua.add_init_script(
-            f"localStorage.setItem('changuito:sesion', JSON.stringify({json.dumps(sesion_vieja)}))"
+        # 19. Una sesión dañada (sin lista) pide volver a entrar.
+        daniada, pagina = contexto_nuevo(navegador, github, errores)
+        sesion_daniada = json.loads(sesion_sofi)
+        del sesion_daniada["lista"]
+        daniada.add_init_script(
+            f"localStorage.setItem('changuito:sesion', {json.dumps(json.dumps(sesion_daniada))})"
         )
         pagina.goto(f"http://127.0.0.1:{PUERTO}/")
         expect(pagina.locator("#pantalla-acceso")).to_be_visible(timeout=15000)
-        antigua.close()
+        daniada.close()
 
         # 20. El token venció: se carga uno nuevo sin salir, y le sirve a todas las personas.
         github.token = TOKEN_NUEVO
@@ -1578,7 +1657,7 @@ def main() -> int:
         page.keyboard.press("Escape")
         expect(page.locator("#banda")).to_be_hidden()
         acceso = github.archivos[ACCESO]["contenido"]
-        assert TOKEN_NUEVO not in json.dumps(acceso) and "token" not in acceso
+        assert TOKEN_NUEVO not in json.dumps(acceso)
         # La abuela había entrado con el token viejo: sale, entra de nuevo y listo.
         sesion_abuela = json.dumps(
             json.loads(sesion_sofi)
@@ -1600,6 +1679,9 @@ def main() -> int:
 
         # 21. Sin conexión: los cambios quedan en el dispositivo y se guardan después.
         sin_conexion(navegador, github, errores)
+
+        # 22. Quien tiene la contraseña guardada como antes de diciembre de 2026.
+        acceso_de_antes(navegador, errores)
 
         navegador.close()
 

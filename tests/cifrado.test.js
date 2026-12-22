@@ -9,7 +9,6 @@ import {
   cambiarToken,
   esAdministrador,
   crearAcceso,
-  fijarAdministrador,
   listaDe,
   nuevoIdDeLista,
   quitarUsuario,
@@ -18,7 +17,7 @@ import {
   validarNombreUsuario,
   validarToken,
 } from "../docs/js/cifrado.js";
-import { accesoDeVersion1, OTRO_TOKEN, TOKEN } from "./ayudas.js";
+import { accesoConPbkdf2, OTRO_TOKEN, TOKEN, Trabajador } from "./ayudas.js";
 
 const acceso = await crearAcceso({
   token: TOKEN,
@@ -36,7 +35,8 @@ test("acceso.json no contiene el token ni las contraseñas", () => {
   assert.ok(!texto.includes("github_pat_"));
   assert.ok(!texto.includes("tostadas"));
   assert.deepEqual(usuariosDe(acceso).map((u) => [u.clave, u.nombre]), [["matias", "Matías"], ["sofi", "Sofi"]]);
-  assert.equal(acceso.usuarios[0].iteraciones, 600_000);
+  assert.deepEqual(acceso.usuarios[0].argon2, { memoria: 65_536, vueltas: 3 });
+  assert.notEqual(acceso.usuarios[0].sal, acceso.usuarios[1].sal);
 });
 
 test("cada persona entra con su contraseña", async () => {
@@ -59,17 +59,52 @@ test("una entrada copiada a otro nombre no sirve", async () => {
   await assert.rejects(abrirAcceso(trucho, "Intruso", "mate con tostadas"), /incorrectos/);
 });
 
-test("iteraciones fuera de rango se rechazan", async () => {
-  const debil = structuredClone(acceso);
-  debil.usuarios[0].iteraciones = 1;
-  await assert.rejects(abrirAcceso(debil, "Matías", "mate con tostadas"), /dañado/);
+test("números absurdos en el archivo se rechazan sin hacer la cuenta", async () => {
+  const casos = [
+    { argon2: { memoria: 4_000_000, vueltas: 3 } },
+    { argon2: { memoria: 65_536, vueltas: 0 } },
+    { argon2: { memoria: "65536", vueltas: 3 } },
+    { argon2: {} },
+    { argon2: undefined, iteraciones: 1e12 },
+    { argon2: undefined },
+  ];
+  for (const cambios of casos) {
+    const daniado = structuredClone(acceso);
+    Object.assign(daniado.usuarios[0], cambios);
+    await assert.rejects(abrirAcceso(daniado, "Matías", "mate con tostadas"), /dañado/, JSON.stringify(cambios));
+  }
+});
+
+test("si el navegador no puede hacer la cuenta, no dice que la contraseña está mal", async (t) => {
+  t.after(() => {
+    globalThis.Worker = Trabajador;
+  });
+  const casos = {
+    "no pudo reservar la memoria": (trabajador) => trabajador.onmessage({ data: { error: "RangeError: sin memoria" } }),
+    "no se pudo bajar el programa": (trabajador) => trabajador.onerror({}),
+  };
+  for (const [caso, falla] of Object.entries(casos)) {
+    globalThis.Worker = class extends Trabajador {
+      postMessage() {
+        setImmediate(() => falla(this));
+      }
+    };
+    await assert.rejects(abrirAcceso(acceso, "Matías", "mate con tostadas"), /navegador no pudo/, caso);
+  }
+  globalThis.Worker = undefined;
+  await assert.rejects(abrirAcceso(acceso, "Matías", "mate con tostadas"), /navegador no pudo/);
+  assert.equal(Trabajador.abiertos, 0, "se cierran siempre");
+});
+
+test("un archivo de una versión más nueva pide actualizar la página", async () => {
+  await assert.rejects(abrirAcceso({ ...acceso, version: 99 }, "Matías", "mate con tostadas"), /versión nueva/);
 });
 
 test("cambiar el token no obliga a cambiar contraseñas; sumar y quitar personas", async () => {
   const copia = structuredClone(acceso);
   const { token } = await abrirAcceso(copia, "Matías", "mate con tostadas");
   assert.equal(token, TOKEN);
-  assert.deepEqual(await cambiarToken(copia, OTRO_TOKEN), []);
+  await cambiarToken(copia, OTRO_TOKEN);
   assert.equal((await abrirAcceso(copia, "Sofi", "otra frase larga")).token, OTRO_TOKEN);
 
   await agregarUsuario(copia, OTRO_TOKEN, "Abuela", "la contraseña de la abuela");
@@ -109,6 +144,8 @@ test("validaciones de nombre, contraseña y token", () => {
 test("la primera persona administra; cambiar la contraseña no le quita el rol", async () => {
   assert.ok(esAdministrador(acceso, "matias"));
   assert.ok(!esAdministrador(acceso, "sofi"));
+  assert.equal(administrador({ usuarios: [] }), null);
+  assert.ok(!esAdministrador(null, "matias"));
   const copia = structuredClone(acceso);
   const { token } = await abrirAcceso(copia, "Matías", "mate con tostadas");
   await cambiarContrasenia(copia, token, "matias", "otra frase distinta");
@@ -117,17 +154,6 @@ test("la primera persona administra; cambiar la contraseña no le quita el rol",
   await assert.rejects(abrirAcceso(copia, "Matías", "mate con tostadas"), /incorrectos/);
   assert.equal((await abrirAcceso(copia, "Matías", "otra frase distinta")).token, TOKEN);
   await assert.rejects(cambiarContrasenia(copia, token, "nadie", "otra frase distinta"), /ya no está/);
-});
-
-test("archivos de antes de los roles: administra la primera persona", () => {
-  const viejo = structuredClone(acceso);
-  for (const usuario of viejo.usuarios) delete usuario.admin;
-  assert.equal(administrador(viejo).clave, "matias");
-  fijarAdministrador(viejo);
-  assert.equal(viejo.usuarios[0].admin, true);
-  assert.equal(viejo.usuarios[1].admin, undefined);
-  assert.equal(administrador({ usuarios: [] }), null);
-  assert.ok(!esAdministrador(null, "matias"));
 });
 
 test("quien ya no está no puede leer el token nuevo, ni con una copia vieja del archivo", async () => {
@@ -142,22 +168,23 @@ test("quien ya no está no puede leer el token nuevo, ni con una copia vieja del
   assert.equal((await abrirAcceso(nuevo, "Matías", "mate con tostadas")).token, OTRO_TOKEN);
 });
 
-test("los archivos de la versión 1 se leen y se renuevan de a una persona", async () => {
-  const viejo = await accesoDeVersion1([["matias", "Matías", "mate con tostadas"], ["sofi", "Sofi", "otra frase larga"]]);
+test("las entradas con PBKDF2 se abren y pasan a Argon2id de a una persona", async () => {
+  const viejo = accesoConPbkdf2();
   const abierto = await abrirAcceso(viejo, "Matías", "mate con tostadas");
   assert.deepEqual([abierto.token, abierto.renovar], [TOKEN, true]);
   await assert.rejects(abrirAcceso(viejo, "Matías", "otra frase larga"), /incorrectos/);
 
   await cambiarContrasenia(viejo, abierto.token, "matias", "mate con tostadas");
+  const [matias, sofi] = viejo.usuarios;
+  assert.equal(viejo.version, 3);
+  assert.deepEqual([matias.iteraciones, matias.argon2, matias.admin], [undefined, { memoria: 65_536, vueltas: 3 }, true]);
+  assert.equal(sofi.iteraciones, 600_000, "a Sofi no se la toca");
   const renovado = await abrirAcceso(viejo, "Matías", "mate con tostadas");
   assert.deepEqual([renovado.token, renovado.renovar], [TOKEN, false]);
-  assert.ok(viejo.token, "Sofi todavía necesita el token compartido");
-  assert.equal((await abrirAcceso(viejo, "Sofi", "otra frase larga")).token, TOKEN);
-  // Al cambiar el token, a quien no se renovó hay que ponerle una contraseña nueva.
-  assert.deepEqual((await cambiarToken(viejo, OTRO_TOKEN)).map((u) => u.clave), ["sofi"]);
 
-  await cambiarContrasenia(viejo, OTRO_TOKEN, "sofi", "otra frase larga");
-  assert.deepEqual([viejo.version, viejo.token], [2, undefined], "ya nadie usa la versión 1");
-  assert.equal((await abrirAcceso(viejo, "Sofi", "otra frase larga")).token, OTRO_TOKEN);
-  assert.equal(viejo.usuarios[1].datos, undefined);
+  // Cambiar el token sirve para las dos.
+  await cambiarToken(viejo, OTRO_TOKEN);
+  for (const [nombre, contrasenia] of [["Matías", "mate con tostadas"], ["Sofi", "otra frase larga"]]) {
+    assert.equal((await abrirAcceso(viejo, nombre, contrasenia)).token, OTRO_TOKEN);
+  }
 });

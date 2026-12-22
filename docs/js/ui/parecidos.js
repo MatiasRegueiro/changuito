@@ -23,7 +23,7 @@ export class DialogoParecidos {
       const { id, link } = boton.closest("li").dataset;
       al[boton.dataset.respuesta](id, link);
       this.#dibujar();
-      this.#lista.querySelector("button")?.focus();
+      $("button", this.#lista.firstElementChild ? this.#lista : this.#dialogo).focus();
     });
   }
 

@@ -7,15 +7,13 @@
 //   clave privada  --AES-GCM con la contraseña-->  usuarios[i].privada
 //   token  --AES-GCM con la clave pública-->  usuarios[i].token
 //
-// La contraseña nunca se guarda: de ella se deriva una clave con PBKDF2-SHA256
-// (600.000 iteraciones, lo que recomienda OWASP) que solo abre la clave
-// privada. Para cifrar un token nuevo alcanza con las claves públicas: nadie
-// tiene que cambiar su contraseña, y quien ya no está en el archivo no puede
-// leerlo aunque conserve una copia vieja de acceso.json.
+// La contraseña nunca se guarda: de ella se deriva una clave con Argon2id (ver
+// argon2.js) que solo abre la clave privada. Para cifrar un token nuevo alcanza
+// con las claves públicas: nadie tiene que cambiar su contraseña, y quien ya no
+// está en el archivo no puede leerlo aunque conserve una copia vieja.
 //
-// Hasta diciembre de 2026 (versión 1 del archivo) todas las personas compartían
-// una "clave de datos". Esas entradas se siguen pudiendo leer y se renuevan la
-// próxima vez que la persona escribe su contraseña.
+// Hasta diciembre de 2026 se usaba PBKDF2. Esas entradas se siguen pudiendo
+// abrir y pasan a Argon2id la próxima vez que la persona escribe su contraseña.
 //
 // Cada persona tiene su lista (listas/<id>.json); el id se guarda acá.
 //
@@ -24,12 +22,16 @@
 // Sin un servidor propio esto ordena la app pero no es una barrera: todas las
 // personas usan el mismo token.
 
+import { argon2id } from "./argon2.js";
+import { depurar } from "./depurar.js";
 import { ErrorDeValidacion, LARGO, limpiar, sinTildes, validarTexto } from "./texto.js";
 
-const VERSION = 2;
-const ITERACIONES = 600_000;
-const ITERACIONES_MINIMAS = 100_000;
-const ITERACIONES_MAXIMAS = 5_000_000;
+const VERSION = 3;
+// 64 MiB y 3 vueltas: bastante más que el mínimo de OWASP (19 MiB y 2 vueltas).
+const ARGON2 = { memoria: 65_536, vueltas: 3 };
+// Un archivo dañado no puede pedir una cuenta que cuelgue el dispositivo.
+const MAXIMOS_ARGON2 = { memoria: 262_144, vueltas: 10 };
+const MAXIMOS_PBKDF2 = { iteraciones: 5_000_000 };
 const LARGO_MINIMO_CONTRASENIA = 10;
 const LARGO_MAXIMO_CONTRASENIA = 200;
 // Los tokens de GitHub son letras, números y guiones bajos ("github_pat_...").
@@ -41,13 +43,14 @@ class ErrorDeAcceso extends Error {
   name = "ErrorDeAcceso";
 }
 
+const DATOS_INCORRECTOS = "Usuario o contraseña incorrectos.";
+const ACCESO_DANIADO = "El archivo de acceso está dañado: hay que volver a configurar Changuito.";
+
 const codificador = new TextEncoder();
 const decodificador = new TextDecoder();
 
 function aBase64(bytes) {
-  let binario = "";
-  for (const byte of bytes) binario += String.fromCharCode(byte);
-  return btoa(binario);
+  return btoa(String.fromCharCode(...bytes));
 }
 
 function deBase64(texto) {
@@ -90,21 +93,28 @@ export function validarToken(token) {
   return limpio;
 }
 
-async function derivarClave(contrasenia, sal, iteraciones) {
-  const base = await crypto.subtle.importKey(
-    "raw",
-    codificador.encode(String(contrasenia).normalize("NFC")),
-    "PBKDF2",
-    false,
-    ["deriveKey"],
-  );
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", hash: "SHA-256", salt: sal, iterations: iteraciones },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
+/** true si `valores` tiene los números de `maximos`: enteros, positivos y sin pasarse. */
+function sonRazonables(valores, maximos) {
+  return Object.entries(maximos).every(([nombre, maximo]) =>
+    Number.isInteger(valores[nombre]) && valores[nombre] > 0 && valores[nombre] <= maximo);
+}
+
+/** Los 32 bytes que salen de la contraseña, según cómo se guardó la entrada de la persona. */
+async function derivarBytes(contrasenia, { sal: salEnBase64, argon2, iteraciones }) {
+  const bytes = codificador.encode(String(contrasenia).normalize("NFC"));
+  const sal = deBase64(salEnBase64);
+  if (argon2) {
+    if (!sonRazonables(argon2, MAXIMOS_ARGON2)) throw new ErrorDeAcceso(ACCESO_DANIADO);
+    return argon2id({ contrasenia: bytes, sal, memoria: argon2.memoria, vueltas: argon2.vueltas });
+  }
+  if (!sonRazonables({ iteraciones }, MAXIMOS_PBKDF2)) throw new ErrorDeAcceso(ACCESO_DANIADO);
+  const base = await crypto.subtle.importKey("raw", bytes, "PBKDF2", false, ["deriveBits"]);
+  return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: sal, iterations: iteraciones }, base, 256);
+}
+
+async function derivarClave(contrasenia, entrada) {
+  const bytes = await derivarBytes(contrasenia, entrada);
+  return crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
 /** AES-GCM con un vector nuevo cada vez. `contexto` ata lo cifrado a su uso: con otro, no se abre. */
@@ -166,7 +176,7 @@ const contextoDeToken = (clave) => `changuito:token:${clave}`;
 export async function crearAcceso({ token, repoDatos, repoSitio, usuarios }) {
   const acceso = { version: VERSION, repo_datos: repoDatos, repo_sitio: repoSitio, usuarios: [] };
   for (const [indice, { nombre, contrasenia, lista }] of usuarios.entries()) {
-    await agregarUsuario(acceso, token, nombre, contrasenia, { admin: indice === 0, lista: lista ?? undefined });
+    await agregarUsuario(acceso, token, nombre, contrasenia, { admin: indice === 0, lista });
   }
   return acceso;
 }
@@ -187,17 +197,17 @@ export async function agregarUsuario(
   token,
   nombre,
   contrasenia,
-  { admin = false, lista = nuevoIdDeLista() } = {},
+  { admin = false, lista = null } = {},
 ) {
   const limpio = validarNombreUsuario(nombre);
   const clave = claveUsuario(limpio);
-  if (acceso.usuarios.some((usuario) => usuario.clave === clave)) {
+  if (usuariosDe(acceso).some((usuario) => usuario.clave === clave)) {
     throw new ErrorDeValidacion(`Ya hay una persona que se llama «${limpio}».`);
   }
   acceso.usuarios.push({
     clave,
     nombre: limpio,
-    lista,
+    lista: lista ?? nuevoIdDeLista(),
     ...(admin ? { admin: true } : {}),
     ...(await entradaDeContrasenia(clave, token, contrasenia)),
   });
@@ -205,14 +215,13 @@ export async function agregarUsuario(
 
 /** Lo que depende de la contraseña: un par de claves nuevo y el token cifrado para él. */
 async function entradaDeContrasenia(clave, token, contrasenia) {
-  const sal = crypto.getRandomValues(new Uint8Array(16));
-  const claveDeContrasenia = await derivarClave(validarContrasenia(contrasenia), sal, ITERACIONES);
+  const derivacion = { sal: aBase64(crypto.getRandomValues(new Uint8Array(16))), argon2: ARGON2 };
+  const claveDeContrasenia = await derivarClave(validarContrasenia(contrasenia), derivacion);
   const par = await crypto.subtle.generateKey(CURVA, true, ["deriveBits"]);
   const privada = new Uint8Array(await crypto.subtle.exportKey("pkcs8", par.privateKey));
   const publica = aBase64(new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey)));
   return {
-    sal: aBase64(sal),
-    iteraciones: ITERACIONES,
+    ...derivacion,
     privada: await cifrar(claveDeContrasenia, privada, contextoDePrivada(clave)),
     publica,
     token: await tokenPara(clave, publica, token),
@@ -228,42 +237,21 @@ export async function cambiarContrasenia(acceso, token, clave, contrasenia) {
   const usuario = usuariosDe(acceso).find((u) => u.clave === clave);
   if (!usuario) throw new ErrorDeAcceso("Esa persona ya no está en Changuito.");
   Object.assign(usuario, await entradaDeContrasenia(clave, token, contrasenia));
-  delete usuario.iv; // Clave de datos de la versión 1.
-  delete usuario.datos;
-  ponerAlDia(acceso);
-}
-
-/** Cuando ya nadie usa la versión 1 del archivo, borra el token compartido. */
-function ponerAlDia(acceso) {
-  if (usuariosDe(acceso).some(esDeVersion1)) return;
+  delete usuario.iteraciones; // De cuando se usaba PBKDF2.
   acceso.version = VERSION;
-  delete acceso.token;
 }
 
-const esDeVersion1 = (usuario) => !usuario.publica;
-
-/**
- * La persona administradora. En archivos de antes de que existieran los roles,
- * es la primera (la que hizo la configuración inicial).
- */
+/** La persona administradora: la que hizo la configuración inicial. */
 export function administrador(acceso) {
-  const usuarios = usuariosDe(acceso);
-  return usuarios.find((u) => u.admin === true) ?? usuarios[0] ?? null;
+  return usuariosDe(acceso).find((usuario) => usuario.admin === true) ?? null;
 }
 
 export function esAdministrador(acceso, clave) {
   return administrador(acceso)?.clave === clave;
 }
 
-/** Deja el rol anotado en el archivo (para los archivos de antes de los roles). */
-export function fijarAdministrador(acceso) {
-  const admin = administrador(acceso);
-  if (admin && admin.admin !== true) admin.admin = true;
-}
-
 export function quitarUsuario(acceso, clave) {
-  acceso.usuarios = acceso.usuarios.filter((usuario) => usuario.clave !== clave);
-  ponerAlDia(acceso);
+  acceso.usuarios = usuariosDe(acceso).filter((usuario) => usuario.clave !== clave);
 }
 
 /**
@@ -273,64 +261,50 @@ export function quitarUsuario(acceso, clave) {
  * Lanza ErrorDeAcceso si no coinciden.
  */
 export async function abrirAcceso(acceso, nombre, contrasenia) {
+  if (acceso?.version > VERSION) {
+    throw new ErrorDeAcceso("Hay una versión nueva de Changuito: cerrá esta página y volvé a abrirla.");
+  }
   const clave = claveUsuario(nombre);
   const usuario = usuariosDe(acceso).find((u) => u.clave === clave);
-  if (!usuario || !contrasenia) throw new ErrorDeAcceso("Usuario o contraseña incorrectos.");
-  const iteraciones = Number(usuario.iteraciones);
-  if (!Number.isInteger(iteraciones) || iteraciones < ITERACIONES_MINIMAS || iteraciones > ITERACIONES_MAXIMAS) {
-    throw new ErrorDeAcceso("El archivo de acceso está dañado.");
-  }
-  const renovar = esDeVersion1(usuario);
-  let abierta; // La clave privada (o, en la versión 1, la clave de datos).
+  if (!usuario || !contrasenia) throw new ErrorDeAcceso(DATOS_INCORRECTOS);
+  let claveDeContrasenia;
   try {
-    const claveDeContrasenia = await derivarClave(contrasenia, deBase64(usuario.sal), iteraciones);
-    abierta = renovar
-      ? await descifrar(claveDeContrasenia, usuario, `changuito:usuario:${clave}`)
-      : await descifrar(claveDeContrasenia, usuario.privada, contextoDePrivada(clave));
+    claveDeContrasenia = await derivarClave(contrasenia, usuario);
+  } catch (error) {
+    if (error instanceof ErrorDeAcceso) throw error;
+    depurar("No se pudo derivar la clave:", error);
+    throw new ErrorDeAcceso("Este navegador no pudo comprobar la contraseña. Actualizalo o probá con otro.");
+  }
+  let privada;
+  try {
+    privada = await descifrar(claveDeContrasenia, usuario.privada, contextoDePrivada(clave));
   } catch {
-    throw new ErrorDeAcceso("Usuario o contraseña incorrectos.");
+    throw new ErrorDeAcceso(DATOS_INCORRECTOS);
   }
   try {
-    const token = renovar
-      ? await tokenDeVersion1(acceso, abierta)
-      : await descifrarCon(
-          await crypto.subtle.importKey("pkcs8", abierta, CURVA, false, ["deriveBits"]),
-          usuario.token,
-          contextoDeToken(clave),
-        );
+    const clavePrivada = await crypto.subtle.importKey("pkcs8", privada, CURVA, false, ["deriveBits"]);
+    const token = await descifrarCon(clavePrivada, usuario.token, contextoDeToken(clave));
     return {
       usuario: { clave, nombre: usuario.nombre, lista: listaDe(usuario) },
       token: validarToken(decodificador.decode(token)),
-      renovar,
+      renovar: !usuario.argon2,
     };
   } catch {
-    throw new ErrorDeAcceso("El archivo de acceso está dañado: hay que volver a cargar el token.");
+    throw new ErrorDeAcceso(ACCESO_DANIADO);
   }
 }
 
-async function tokenDeVersion1(acceso, claveDeDatos) {
-  const clave = await crypto.subtle.importKey("raw", claveDeDatos, "AES-GCM", false, ["decrypt"]);
-  return descifrar(clave, acceso.token, "changuito:token");
-}
-
-/**
- * Reemplaza el token (por ejemplo, cuando vence). Devuelve las personas que se
- * quedan sin el token nuevo: las que todavía tienen una entrada de la versión 1
- * (hay que ponerles una contraseña nueva).
- */
+/** Reemplaza el token (por ejemplo, cuando vence) para todas las personas. */
 export async function cambiarToken(acceso, token) {
-  const sinToken = [];
   for (const usuario of usuariosDe(acceso)) {
-    if (esDeVersion1(usuario)) sinToken.push(usuario);
-    else usuario.token = await tokenPara(usuario.clave, usuario.publica, token);
+    usuario.token = await tokenPara(usuario.clave, usuario.publica, token);
   }
-  return sinToken;
 }
 
 /** Lista de personas de acceso.json (vacía si el archivo no es válido). */
 export function usuariosDe(acceso) {
   return Array.isArray(acceso?.usuarios)
-    ? acceso.usuarios.filter((u) => u && typeof u.clave === "string" && typeof u.sal === "string")
+    ? acceso.usuarios.filter((u) => typeof u?.clave === "string" && typeof u.publica === "string")
     : [];
 }
 

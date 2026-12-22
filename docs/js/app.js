@@ -37,22 +37,23 @@ iniciar();
 
 async function iniciar() {
   if (document.documentElement.hasAttribute("data-en-marco")) return;
-  guardarPagina((usar) =>
-    avisar("Hay una versión nueva de Changuito.", { accion: usar, etiqueta: "Actualizar", duracion: 20_000 }));
+  guardarPagina(() =>
+    avisar("Hay una versión nueva de Changuito.", {
+      accion: () => location.reload(),
+      etiqueta: "Actualizar",
+      duracion: 20_000,
+    }));
   const sesion = await leerSesion();
   if (sesion) {
     abrirAplicacion(sesion);
     return;
   }
-  let acceso;
   try {
-    acceso = await leerAccesoPublicado();
-  } catch {
-    mostrarAcceso({}, entrar, "No se pudo cargar la página completa. Revisá Internet y recargá.");
-    return;
+    if (usuariosDe(await leerAccesoPublicado()).length) mostrarAcceso(entrar, leerAviso());
+    else mostrarConfiguracion(entrar);
+  } catch (error) {
+    mostrarAcceso(entrar, error.message);
   }
-  if (usuariosDe(acceso).length) mostrarAcceso(acceso, entrar, leerAviso());
-  else mostrarConfiguracion(entrar);
 }
 
 async function entrar(sesion) {
@@ -377,6 +378,7 @@ function abrirAplicacion(sesionInicial) {
       else mostrarErrorDeGitHub(error, "precios");
       return;
     }
+    if (!lista.datos) return;
     if (!cargarLinksEncontrados() && !ofrecerParecidos() && !sola) avisar("Precios actualizados.");
   }
 

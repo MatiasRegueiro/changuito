@@ -10,7 +10,6 @@ import {
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
-  fijarAdministrador,
   listaDe,
   nombreVisible,
   nuevoIdDeLista,
@@ -66,7 +65,7 @@ export class DialogoCuenta {
   abrir({ seccion = null } = {}) {
     $("#cuenta-nombre").textContent = this.#sesion.nombre;
     this.#mensaje("", "");
-    for (const formulario of $$("form", this.#dialogo)) formulario.reset();
+    this.#limpiar();
     for (const detalles of $$("details", this.#dialogo)) {
       detalles.open = detalles.querySelector(`#form-${seccion}`) !== null;
     }
@@ -75,6 +74,12 @@ export class DialogoCuenta {
     $("#tema").value = leerPreferencia("tema", "");
     this.#dialogo.showModal();
     this.#cargarPersonas();
+  }
+
+  #limpiar() {
+    for (const formulario of $$("form", this.#dialogo)) formulario.reset();
+    // Para que el navegador sepa de quién es la contraseña que se escribe.
+    for (const campo of $$('[name="usuario"]', this.#dialogo)) campo.value = this.#sesion.nombre;
   }
 
   #mostrarOrden() {
@@ -106,15 +111,18 @@ export class DialogoCuenta {
 
   async #trabajar(boton, tarea, formulario = null) {
     this.#mensaje("", "");
+    const etiqueta = boton.textContent;
     boton.disabled = true;
+    if (formulario) boton.textContent = "Un momento…"; // Comprobar la contraseña lleva un segundo.
     try {
       const listo = await tarea();
       this.#mensaje("", listo);
-      if (listo) formulario?.reset();
+      if (listo) this.#limpiar();
     } catch (error) {
       this.#mensaje(error.message, "");
     } finally {
       boton.disabled = false;
+      boton.textContent = etiqueta;
     }
   }
 
@@ -172,7 +180,6 @@ export class DialogoCuenta {
   /**
    * Lee acceso.json, comprueba la contraseña (y, si hace falta, que sea la
    * persona administradora), aplica `cambio(acceso, token)` y lo guarda.
-   * Devuelve lo que devuelva `cambio`.
    */
   async #modificarAcceso({ contrasenia, cambio, mensaje, soloAdmin, github = this.#github }) {
     const { acceso, sha } = await leerAcceso(github, this.#sesion.repoSitio);
@@ -181,11 +188,9 @@ export class DialogoCuenta {
     }
     const { clave } = this.#sesion;
     const { token, renovar } = await abrirAcceso(acceso, clave, contrasenia);
-    fijarAdministrador(acceso);
     if (renovar) await cambiarContrasenia(acceso, token, clave, contrasenia);
-    const resultado = await cambio(acceso, token);
+    await cambio(acceso, token);
     await guardarAcceso(github, this.#sesion.repoSitio, acceso, sha, mensaje);
-    return resultado;
   }
 
   async #cambiarContrasenia() {
@@ -269,7 +274,6 @@ export class DialogoCuenta {
       throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede borrar personas.`);
     }
     const lista = listaDe(usuariosDe(acceso).find((u) => u.clave === clave));
-    fijarAdministrador(acceso);
     quitarUsuario(acceso, clave);
     await guardarAcceso(this.#github, this.#sesion.repoSitio, acceso, sha, `${this.#sesion.nombre} borró a ${nombre}`);
     if (lista) await this.#borrarLista(lista, nombre);
@@ -290,7 +294,7 @@ export class DialogoCuenta {
   async #reemplazarToken() {
     const token = validarToken($("#token-nuevo").value);
     // Se usa el token nuevo para todo: el viejo puede haber vencido.
-    const sinToken = await this.#modificarAcceso({
+    await this.#modificarAcceso({
       contrasenia: $("#token-mia").value,
       cambio: (acceso) => cambiarToken(acceso, token),
       mensaje: "Token de GitHub reemplazado",
@@ -298,10 +302,6 @@ export class DialogoCuenta {
       github: new GitHub(token),
     });
     this.#al.tokenNuevo(token);
-    const listo = "Listo: se guardó el token nuevo.";
-    return sinToken.length
-      ? `${listo} Para que ${sinToken.map(nombreVisible).join(" y ")} pueda seguir entrando, ` +
-          "ponele una contraseña nueva en «Personas»."
-      : listo;
+    return "Listo: se guardó el token nuevo.";
   }
 }

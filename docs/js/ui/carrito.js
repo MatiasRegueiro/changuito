@@ -54,10 +54,6 @@ export class DialogoCarrito {
     });
   }
 
-  get abierto() {
-    return this.#dialogo.open;
-  }
-
   abrir() {
     if (!this.#obtener()) return;
     this.#dialogo.showModal();
@@ -141,7 +137,8 @@ export class DialogoCarrito {
   #dibujarSinPrecio(items, tienda) {
     const caja = $("#carrito-sin-precio");
     caja.hidden = items.length === 0;
-    $("summary", caja).textContent = `${plural(items.length, "producto")} sin precio (no se suman)`;
+    const aclaracion = items.length === 1 ? "no se suma" : "no se suman";
+    $("summary", caja).textContent = `${plural(items.length, "producto")} sin precio (${aclaracion})`;
     $("ul", caja).replaceChildren(...items.map(({ producto }) => {
       const fila = crear("li", { texto: `${descripcion(producto)}: ` });
       fila.append(crear("span", { texto: producto.link ? "sin stock o sin precio" : `sin link de ${tienda}` }));

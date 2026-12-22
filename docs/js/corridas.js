@@ -6,6 +6,7 @@ import { ErrorDeGitHub, esperar } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
 const INTERVALO = 3000;
+const SIN_NUMERO = 60_000;
 const LIMITE = 12 * 60_000;
 const CLAVE = "corridas";
 
@@ -84,34 +85,33 @@ export class LectorDePrecios extends EventTarget {
     this.#avisar();
   }
 
+  /** Espera a que termine la corrida y lee los precios (también si falló: pudo consultar algunos). */
   async #esperarCorrida(link, id, desde) {
-    if (id === null) {
-      // GitHub no informó la corrida: se espera un tiempo prudente.
-      await esperar(60_000);
-    } else {
-      this.#corridas.set(link, { id, link, desde });
-      this.#recordar();
-      for (;;) {
-        await esperar(INTERVALO);
-        const { enCola, terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
-        if (link === "" && !enCola && this.fase === "en cola") {
-          this.fase = "consultando";
-          this.#avisar();
-        }
-        depurar("Lector de precios: corrida", id, terminada ? (exito ? "terminó bien" : "falló") : "en curso");
-        if (terminada) {
-          await this.#precios.cargar();
-          this.dispatchEvent(new CustomEvent("precios"));
-          if (!exito) throw new ErrorDeGitHub("El lector de precios terminó con un error.");
-          return;
-        }
-        if (Date.now() - desde > LIMITE) {
-          throw new ErrorDeGitHub("La consulta de precios está tardando demasiado. Probá más tarde.");
-        }
-      }
-    }
+    let exito = true;
+    if (id === null) await esperar(SIN_NUMERO); // GitHub no informó cuál es: un tiempo prudente.
+    else exito = await this.#hastaQueTermine(link, id, desde);
     await this.#precios.cargar();
     this.dispatchEvent(new CustomEvent("precios"));
+    if (!exito) throw new ErrorDeGitHub("El lector de precios terminó con un error.");
+  }
+
+  /** Consulta cada tanto en qué va la corrida. Al terminar, devuelve si salió bien. */
+  async #hastaQueTermine(link, id, desde) {
+    this.#corridas.set(link, { id, link, desde });
+    this.#recordar();
+    for (;;) {
+      await esperar(INTERVALO);
+      const { enCola, terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
+      if (link === "" && !enCola && this.fase === "en cola") {
+        this.fase = "consultando";
+        this.#avisar();
+      }
+      depurar("Lector de precios: corrida", id, terminada ? (exito ? "terminó bien" : "falló") : "en curso");
+      if (terminada) return exito;
+      if (Date.now() - desde > LIMITE) {
+        throw new ErrorDeGitHub("La consulta de precios está tardando demasiado. Probá más tarde.");
+      }
+    }
   }
 
   #recordar() {

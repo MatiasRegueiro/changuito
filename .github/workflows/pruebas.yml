@@ -47,13 +47,9 @@ jobs:
         run: npm audit
 
   navegador:
-    name: Punta a punta (Chrome, compu y celular, ${{ matrix.sitio }})
+    name: Punta a punta (Chrome, compu y celular)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        sitio: [docs, sitio] # El código tal cual y la página construida.
     permissions:
       contents: read
     env:
@@ -80,18 +76,15 @@ jobs:
         run: uv run zizmor --no-online-audits .github
 
       - name: Instalar Node
-        if: matrix.sitio == 'sitio'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
       - name: Construir la página
-        if: matrix.sitio == 'sitio'
         run: npm ci --ignore-scripts && npm run construir
 
       - name: Recorrer la app como una persona
         env:
-          SITIO: ${{ matrix.sitio }}
           CHROME: /usr/bin/google-chrome
           CAPTURAS: ${{ runner.temp }}/capturas
         run: uv run tests/e2e/prueba_completa.py
@@ -100,7 +93,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: capturas-${{ matrix.sitio }}
+          name: capturas
           path: ${{ runner.temp }}/capturas
           if-no-files-found: ignore
           retention-days: 7

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { abrirAcceso } from "../docs/js/cifrado.js";
 import { base64ATexto, json, textoABase64 } from "../docs/js/github.js";
 import { cerrarSesion, guardarSesion, leerAviso, leerSesion, renovarAcceso } from "../docs/js/sesion.js";
-import { accesoDeVersion1, TOKEN } from "./ayudas.js";
+import { accesoConPbkdf2, TOKEN } from "./ayudas.js";
 
 const SESION = {
   nombre: "Matías",
@@ -133,7 +133,7 @@ test("dos pestañas que guardan a la vez usan la misma clave", async () => {
 });
 
 test("al entrar, el cifrado del acceso queda al día (una sola vez)", async () => {
-  let archivo = await accesoDeVersion1([["matias", "Matías", "mate con tostadas"]]);
+  let archivo = accesoConPbkdf2();
   const guardados = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (_direccion, { method, body }) => {
@@ -149,7 +149,7 @@ test("al entrar, el cifrado del acceso queda al día (una sola vez)", async () =
     await renovarAcceso(SESION, "mate con tostadas");
     await renovarAcceso(SESION, "mate con tostadas");
     assert.deepEqual(guardados, ["Cifrado al día para Matías"]);
-    assert.equal(archivo.version, 2);
+    assert.equal(archivo.version, 3);
     const { token, renovar } = await abrirAcceso(archivo, "Matías", "mate con tostadas");
     assert.deepEqual([token, renovar], [TOKEN, false]);
     // Si falla (sin conexión, otro cambio a la vez), no molesta.

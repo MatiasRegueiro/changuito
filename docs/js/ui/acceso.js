@@ -12,27 +12,30 @@ import {
   validarToken,
 } from "../cifrado.js";
 import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "../github.js";
-import { guardarAcceso, renovarAcceso } from "../sesion.js";
+import { guardarAcceso, leerAcceso, leerAccesoPublicado, renovarAcceso } from "../sesion.js";
 import { ErrorDeValidacion, limpiar } from "../texto.js";
 import { $, mostrarError } from "./dom.js";
 
 const USUARIO_GITHUB = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 /** Pantalla "Entrar". Llama a `alEntrar(sesion)` con usuario y contraseña correctos. */
-export function mostrarAcceso(acceso, alEntrar, mensaje = "") {
+export function mostrarAcceso(alEntrar, mensaje = "") {
   const pantalla = $("#pantalla-acceso");
   const formulario = $("#form-acceso");
   pantalla.hidden = false;
   mostrarError(formulario, mensaje);
   const nombre = $("#acceso-usuario");
+  const contrasenia = $("#acceso-contrasenia");
   nombre.focus();
+  conectarVerContrasenia(contrasenia, $("#ver-contrasenia"));
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const boton = $('button[type="submit"]', formulario);
-    const contrasenia = $("#acceso-contrasenia");
     boton.disabled = true;
     boton.textContent = "Entrando…";
     try {
+      // Se lee ahora (no al abrir): pueden haber sumado a la persona hace un minuto.
+      const acceso = await leerAccesoPublicado();
       const { usuario, token, renovar } = await abrirAcceso(acceso, nombre.value, contrasenia.value);
       const { lista } = usuario;
       if (!lista) {
@@ -62,6 +65,21 @@ export function mostrarAcceso(acceso, alEntrar, mensaje = "") {
       boton.textContent = "Entrar";
     }
   });
+}
+
+/** El botón que muestra u oculta lo que se escribe en `campo`. */
+function conectarVerContrasenia(campo, boton) {
+  const mostrar = (visible) => {
+    campo.type = visible ? "text" : "password";
+    boton.textContent = visible ? "Ocultar" : "Mostrar";
+    boton.setAttribute("aria-label", `${boton.textContent} la contraseña`);
+  };
+  boton.addEventListener("click", () => {
+    mostrar(campo.type === "password");
+    campo.focus();
+  });
+  // Al enviar vuelve a ocultarse (y el navegador la reconoce para guardarla).
+  campo.form.addEventListener("submit", () => mostrar(false));
 }
 
 /** Configuración inicial: comprueba el token, crea acceso.json y entra. */
@@ -156,11 +174,11 @@ async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
   let shaAcceso = null;
   let listaAnterior = null;
   try {
-    const anterior = await github.leer(repoSitio, "docs/acceso.json");
+    const anterior = await leerAcceso(github, repoSitio);
     shaAcceso = anterior.sha;
     // Al volver a configurar (por ejemplo, si quien administra se olvidó la
     // contraseña), su lista anterior se puede conservar: ver el README.
-    listaAnterior = listaDe(anterior.contenido);
+    listaAnterior = listaDe(anterior.acceso);
   } catch (error) {
     if (!(error instanceof NoEncontrado)) throw error; // Si no existe, se crea.
   }
