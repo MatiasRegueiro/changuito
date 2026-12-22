@@ -1,13 +1,13 @@
 """Prueba de punta a punta de Changuito en Chrome, con GitHub simulado.
 
-Uso (con Playwright para Python instalado)::
+Uso (uv instala Playwright; hace falta tener Chrome)::
 
-    python tests/e2e/prueba_completa.py
+    CHROME=/usr/bin/google-chrome uv run tests/e2e/prueba_completa.py
 
 Sirve ``docs/`` en 127.0.0.1, simula la API de GitHub y el lector de precios,
 y recorre la app como una persona: en la compu y en un celular (con el dedo).
 Las capturas quedan en ``$CAPTURAS`` (por omisión, una carpeta temporal).
-Para usar un Chrome instalado: ``CHROME=/usr/bin/google-chrome``.
+Sin ``CHROME``, usa el navegador de ``uv run playwright install chromium``.
 """
 
 from __future__ import annotations
@@ -24,9 +24,10 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from playwright.sync_api import Locator, Page, Route, expect, sync_playwright
+from playwright.sync_api import FloatRect, Locator, Page, Route, expect, sync_playwright
 
 SITIO = Path(__file__).resolve().parents[2] / "docs"
 # Lista inventada (140 productos, 37 marcados y 6 urgentes), como la de una persona real.
@@ -56,7 +57,7 @@ CORS = {
     "Access-Control-Expose-Headers": "ETag",
 }
 
-FICHAS = {
+FICHAS: dict[str, dict[str, Any]] = {
     LECHE_C: {
         "tienda": "carrefour",
         "link": LECHE_C,
@@ -260,7 +261,7 @@ class GitHubSimulado:
     def correr(self, link: str) -> None:
         """Lo que hace el lector: precios y, para Carrefour sin Día, el de Día."""
         ruta_precios = f"{DATOS}/precios.json"
-        precios = copy.deepcopy(
+        precios: dict[str, Any] = copy.deepcopy(
             self.archivos.get(ruta_precios, {}).get("contenido") or {"version": 1, "links": {}}
         )
         listas = [
@@ -372,7 +373,7 @@ class GitHubSimulado:
 
 
 class Silencioso(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 
@@ -397,13 +398,20 @@ def arrastrar(page: Page, origen, destino, altura: float = 0.5) -> None:
 
     `altura` es dónde se suelta dentro del destino (0 arriba, 1 abajo).
     """
-    a, b = origen.bounding_box(), destino.bounding_box()
+    a, b = caja_de(origen), caja_de(destino)
     page.mouse.move(a["x"] + 5, a["y"] + a["height"] / 2)
     page.mouse.down()
     page.mouse.move(a["x"] + 15, a["y"] + a["height"] / 2, steps=3)
     page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] * altura, steps=8)
     page.mouse.move(b["x"] + b["width"] / 2 + 2, b["y"] + b["height"] * altura, steps=2)
     page.mouse.up()
+
+
+def caja_de(elemento: Locator) -> FloatRect:
+    """Posición y tamaño de un elemento que tiene que estar a la vista."""
+    caja = elemento.bounding_box()
+    assert caja is not None, f"no está a la vista: {elemento}"
+    return caja
 
 
 def arrastrar_con_el_dedo(
@@ -416,16 +424,16 @@ def arrastrar_con_el_dedo(
         puntos = [] if tipo == "touchEnd" else [{"x": x, "y": y}]
         cdp.send("Input.dispatchTouchEvent", {"type": tipo, "touchPoints": puntos})
 
-    a = origen.bounding_box()
+    a = caja_de(origen)
     x0, y0 = a["x"] + a["width"] / 2, a["y"] + a["height"] / 2
     tocar("touchStart", x0, y0)
     page.wait_for_timeout(espera)
-    b = destino.bounding_box()
+    b = caja_de(destino)
     x1, y1 = b["x"] + b["width"] / 2, b["y"] + b["height"] * altura
     for paso in range(1, 11):
         tocar("touchMove", x0 + (x1 - x0) * paso / 10, y0 + (y1 - y0) * paso / 10)
         page.wait_for_timeout(16)
-    b = destino.bounding_box()  # Por si la página se deslizó.
+    b = caja_de(destino)  # Por si la página se deslizó.
     tocar("touchMove", b["x"] + b["width"] / 2, b["y"] + b["height"] * altura)
     page.wait_for_timeout(60)
     tocar("touchEnd")
@@ -567,8 +575,8 @@ def main() -> int:
             "title", re.compile(r"^Precios de hoy a las \d\d:\d\d, 1 no se pudo actualizar\.$")
         )
         # Debajo de "Actualizar precios" (no en la barra de la lista).
-        caja_boton = page.locator("#actualizar-precios").bounding_box()
-        caja_estado = page.locator("#estado-precios").bounding_box()
+        caja_boton = caja_de(page.locator("#actualizar-precios"))
+        caja_estado = caja_de(page.locator("#estado-precios"))
         assert caja_estado["y"] >= caja_boton["y"] + caja_boton["height"] - 1, (
             caja_boton,
             caja_estado,
@@ -1236,7 +1244,7 @@ def main() -> int:
         assert not partidas, f"filas partidas en el celular: {partidas[:5]}"
         # Agregar: botón flotante abajo a la derecha (siempre a mano).
         agregar = cel.locator("#agregar-producto")
-        caja = agregar.bounding_box()
+        caja = caja_de(agregar)
         assert caja["y"] + caja["height"] > 844 - 40 and caja["x"] + caja["width"] > 390 - 40, caja
         cel.evaluate("scrollTo(0, 1500)")
         expect(agregar).to_be_in_viewport()
@@ -1270,7 +1278,7 @@ def main() -> int:
         cel.evaluate("scrollTo(0, 0)")
         jugo = producto(cel, "Jugo de naranja")
         jugo.scroll_into_view_if_needed()
-        caja = jugo.locator(".tilde").bounding_box()
+        caja = caja_de(jugo.locator(".tilde"))
         cdp = cel_ctx.new_cdp_session(cel)
         punto = {"x": caja["x"] + 20, "y": caja["y"] + caja["height"] / 2}
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [punto]})
@@ -1291,7 +1299,7 @@ def main() -> int:
         assert len(github.guardados) == guardados, github.guardados[guardados:]
         # Mantener apretado y arrastrar a la categoría de abajo (Botiquín).
         botiquin = cel.locator('.categoria:has(h2:text-is("Botiquín"))')
-        cel.evaluate("(y) => scrollBy(0, y)", jugo.bounding_box()["y"] - 300)
+        cel.evaluate("(y) => scrollBy(0, y)", caja_de(jugo)["y"] - 300)
         arrastrar_con_el_dedo(cel, jugo.locator(".principal"), botiquin.locator("h2"))
         expect(cel.locator("#notificacion")).to_contain_text("«Jugo de naranja» pasó a Botiquín.")
         expect(botiquin.locator(".principal", has_text="Jugo de naranja")).to_have_count(1)
@@ -1301,9 +1309,9 @@ def main() -> int:
         cel.click("#notificacion button")
         expect(botiquin.locator(".principal", has_text="Jugo de naranja")).to_have_count(0)
         # Con el dedo quieto cerca del borde de abajo, la lista se desliza sola.
-        cel.evaluate("(y) => scrollBy(0, y)", jugo.bounding_box()["y"] - 300)
+        cel.evaluate("(y) => scrollBy(0, y)", caja_de(jugo)["y"] - 300)
         cdp = cel_ctx.new_cdp_session(cel)
-        caja = jugo.locator(".principal").bounding_box()
+        caja = caja_de(jugo.locator(".principal"))
         punto = {"x": caja["x"] + 30, "y": caja["y"] + caja["height"] / 2}
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [punto]})
         cel.wait_for_timeout(550)
@@ -1342,7 +1350,7 @@ def main() -> int:
         agregar.click()
         dialogo_cel = cel.locator("#dialogo-producto")
         expect(dialogo_cel).to_be_visible()
-        caja = dialogo_cel.bounding_box()
+        caja = caja_de(dialogo_cel)
         assert caja["x"] >= 0 and caja["x"] + caja["width"] <= 390, caja
         cel.wait_for_timeout(300)  # Que termine de aparecer.
         captura(cel, "11-celular-producto")

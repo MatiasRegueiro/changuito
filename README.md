@@ -296,8 +296,8 @@ pisa nada.
   dirección que consulta y no sigue redirecciones a otros sitios (ver el
   README de `changuito-datos`).
 - **Dependencias**: la página no usa bibliotecas externas y el lector solo la
-  biblioteca estándar de Python; las herramientas de desarrollo se revisan con
-  `npm audit` y `pip-audit`.
+  biblioteca estándar de Python; las herramientas de desarrollo tienen la
+  versión fijada y se revisan con `npm audit` y `pip-audit`.
 
 ## Para desarrollar
 
@@ -308,15 +308,20 @@ npm run lint    # ESLint
 ```
 
 Prueba de punta a punta (en Chrome, con GitHub y el lector simulados, en la
-compu y en un celular; necesita Python con Playwright):
+compu y en un celular), con [uv](https://docs.astral.sh/uv/), que instala
+Python y Playwright con las versiones exactas de `uv.lock`:
 
 ```
-pip install playwright && playwright install chromium
-python tests/e2e/prueba_completa.py
+uv run playwright install chromium     # solo la primera vez
+uv run tests/e2e/prueba_completa.py
 ```
 
 Usa una lista inventada (`tests/e2e/lista-de-ejemplo.json`) y deja capturas
 de pantalla en una carpeta temporal (o en `$CAPTURAS`).
+
+El flujo **Pruebas** corre todo esto en GitHub con cada cambio de código, y si
+la prueba en Chrome falla, guarda las capturas. Dependabot propone las
+versiones nuevas de las herramientas una vez por mes.
 
 Para depurar en el navegador, abrí la página con `#depurar` al final de la
 dirección (o escribí `localStorage.setItem("changuito:depurar", "1")` en la

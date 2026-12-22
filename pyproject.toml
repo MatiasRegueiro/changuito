@@ -1,0 +1,36 @@
+# Solo para desarrollar: la página no usa Python. Reúne lo que necesita la
+# prueba de punta a punta (tests/e2e) y las revisiones de los flujos de Actions.
+[project]
+name = "changuito-pagina"
+version = "3.0.0"
+description = "Herramientas para probar la página de Changuito."
+requires-python = ">=3.12"
+dependencies = []
+
+# PEP 735. Se instalan con: uv sync
+[dependency-groups]
+dev = ["playwright>=1.60", "ruff>=0.15", "ty>=1.4", "zizmor>=1.30"]
+
+[tool.uv]
+package = false
+# Una versión publicada con código malicioso suele detectarse en pocos días.
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["docs", "node_modules"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C4", "RET", "PTH", "PL", "RUF", "PIE"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",     # caracteres del español
+    "PLR2004",                        # números en las comprobaciones
+    "PLR0911", "PLR0912", "PLR0915",  # el guion es largo a propósito: recorre toda la app
+]
+
+[tool.ty.src]
+include = ["tests/e2e"]
+
+[tool.ty.terminal]
+error-on-warning = true
