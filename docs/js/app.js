@@ -447,13 +447,18 @@ function abrirAplicacion(sesionInicial) {
 
   // --- Errores de conexión o de token: una banda arriba de la lista -------------------
 
-  let bandaActual = "";
+  let bandaActual = ""; // Qué falló: "cargar", "guardar", "precios" o "conexión".
+
   function mostrarErrorDeGitHub(error, origen) {
     const banda = $("#banda");
-    const boton = $("button", banda);
-    bandaActual = origen;
     const mensaje = $("p", banda);
-    if (error instanceof ErrorDeToken) {
+    const boton = $("button", banda);
+    const sinConexion = error instanceof ErrorDeRed && Boolean(lista?.datos);
+    bandaActual = sinConexion ? "conexión" : origen;
+    boton.hidden = sinConexion; // Se reintenta solo.
+    if (sinConexion) {
+      mensaje.textContent = "Sin conexión: podés seguir usando la lista. Los cambios se guardan cuando vuelva Internet.";
+    } else if (error instanceof ErrorDeToken) {
       // Quizás ya hay uno nuevo: se lee al volver a entrar.
       mensaje.textContent = sesion.admin
         ? `${error.message} Creá uno nuevo (paso 3 de la guía) y cargalo. Si ya lo cargaste en otro dispositivo, salí y volvé a entrar.`
@@ -462,9 +467,7 @@ function abrirAplicacion(sesionInicial) {
       boton.onclick = sesion.admin ? () => cuenta.abrir({ seccion: "token" }) : salir;
     } else {
       const prefijo = origen === "guardar" ? "No se pudieron guardar los últimos cambios. " : "";
-      mensaje.textContent = error instanceof ErrorDeRed && lista?.datos
-        ? "Sin conexión. Podés seguir usando la lista: los cambios se guardan cuando vuelva Internet."
-        : `${prefijo}${error.message}`;
+      mensaje.textContent = `${prefijo}${error.message}`;
       boton.textContent = "Reintentar";
       boton.onclick = () => {
         ocultarBanda(origen);
@@ -473,12 +476,12 @@ function abrirAplicacion(sesionInicial) {
         else actualizarPrecios();
       };
     }
-    boton.hidden = false;
     banda.hidden = false;
   }
 
+  /** Esconde la banda si es por `origen` o por falta de conexión (si algo anduvo, hay conexión). */
   function ocultarBanda(origen) {
-    if (bandaActual === origen) $("#banda").hidden = true;
+    if ([origen, "conexión"].includes(bandaActual)) $("#banda").hidden = true;
   }
 
   // --- Barra superior ----------------------------------------------------------------
@@ -543,8 +546,9 @@ function abrirAplicacion(sesionInicial) {
   }
 
   let ultimoRefresco = Date.now();
-  async function refrescar() {
-    if (document.hidden || Date.now() - ultimoRefresco < ESPERA_ENTRE_REFRESCOS) return;
+  async function refrescar(evento) {
+    const recien = Date.now() - ultimoRefresco < ESPERA_ENTRE_REFRESCOS;
+    if (document.hidden || (recien && evento?.type !== "online")) return;
     if (producto.abierto || !lista?.datos) return;
     ultimoRefresco = Date.now();
     try {
@@ -563,5 +567,5 @@ function abrirAplicacion(sesionInicial) {
     if (document.hidden) lista?.guardarAhora();
     else refrescar();
   });
-  setInterval(refrescar, REFRESCO);
+  setInterval(() => refrescar(), REFRESCO);
 }

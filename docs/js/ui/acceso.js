@@ -103,7 +103,6 @@ export function mostrarConfiguracion(alEntrar) {
       alEntrar(sesion);
     } catch (error) {
       mostrarError(formulario, error.message);
-      formulario.scrollIntoView({ block: "start" });
     } finally {
       boton.disabled = false;
       progreso.textContent = "";

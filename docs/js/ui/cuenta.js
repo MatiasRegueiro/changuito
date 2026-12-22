@@ -131,6 +131,7 @@ export class DialogoCuenta {
     const aviso = $(".aviso-ok", this.#dialogo);
     aviso.textContent = ok;
     aviso.hidden = !ok;
+    if (ok) aviso.scrollIntoView({ block: "nearest" });
   }
 
   /** Lee acceso.json al día: actualiza el rol y la lista de personas. */
@@ -149,7 +150,7 @@ export class DialogoCuenta {
     this.#al.personas(acceso);
     const claveAdmin = administrador(acceso)?.clave;
     const otras = usuariosDe(acceso).filter((usuario) => usuario.clave !== this.#sesion.clave);
-    $("#form-clave-ajena").hidden = otras.length === 0;
+    $("#seccion-clave-ajena").hidden = otras.length === 0;
     $("#ajena-persona").replaceChildren(
       ...otras.map((usuario) => crear("option", { texto: nombreVisible(usuario), atributos: { value: usuario.clave } })),
     );

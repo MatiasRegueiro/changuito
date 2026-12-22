@@ -155,8 +155,9 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   productos; el número amarillo es cuántos productos faltan ahí. **+ Pestaña**
   agrega otra (por ejemplo «Verdulería») y ahí elegís de qué tienda online se
   leen los precios: Carrefour, Día, Farmacity o ninguna (no se puede cambiar
-  después). El lápiz de la derecha la renombra o la elimina (tiene que estar
-  vacía). En el celular, las dos cosas están en **Más**.
+  después). En **Más acciones** se renombra o se elimina la pestaña que estás
+  viendo (para eliminarla tiene que estar vacía). En el celular, **Agregar
+  pestaña** también está en **Más**.
 - **Marcar lo que falta**: tocá el producto (queda resaltado). El **!** lo
   marca como urgente. Al lado del nombre de cada categoría se lee cuánto falta,
   por ejemplo «Faltan 3» y «1 urgente».
@@ -167,6 +168,7 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
     urgentes); piden confirmación y, si te arrepentís, tocá **Deshacer**.
   - **Colapsar todo / Expandir todo**: cierra o abre todas las categorías.
   - **Categorías de…**: agregarlas, renombrarlas o eliminarlas.
+  - **Renombrar o eliminar** la pestaña.
   - **Buscar productos en Día** y **Revisar parecidos en Día** (solo en
     Carrefour): ver más abajo.
 - **Carrito**: el botón de arriba a la derecha muestra cuánto suman los
@@ -255,8 +257,7 @@ abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
   memoria. Cerrá otras pestañas y probá de nuevo; si sigue igual, actualizá el
   navegador o usá otro.
 - **Alguien se olvidó la contraseña**: quien administra entra a **Ajustes →
-  Personas** y le pone una nueva en «Si alguien se olvidó su contraseña». Su
-  lista no cambia.
+  Personas → Alguien se olvidó la contraseña**. Su lista no cambia.
 - **Se la olvidó quien administra**:
   - Si hay otra persona: en GitHub, editá `docs/acceso.json` del repositorio
     `changuito`, borrá `"admin": true,` de tu usuario y escribilo en el de esa

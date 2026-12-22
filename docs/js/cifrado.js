@@ -43,7 +43,7 @@ class ErrorDeAcceso extends Error {
   name = "ErrorDeAcceso";
 }
 
-const DATOS_INCORRECTOS = "Usuario o contraseña incorrectos.";
+const DATOS_INCORRECTOS = "Nombre o contraseña incorrectos.";
 const ACCESO_DANIADO = "El archivo de acceso está dañado: hay que volver a configurar Changuito.";
 
 const codificador = new TextEncoder();

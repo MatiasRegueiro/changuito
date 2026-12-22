@@ -42,6 +42,15 @@ export function mostrarError(contenedor, texto) {
   const caja = contenedor.querySelector(".error");
   caja.textContent = texto;
   caja.hidden = !texto;
+  if (texto) caja.scrollIntoView({ block: "nearest" }); // Está arriba: puede no verse.
+}
+
+/** Señala un elemento que se agregó o cambió: lo muestra y lo resalta un momento. */
+export function senalar(elemento) {
+  elemento.classList.remove("recien-movido");
+  void elemento.offsetWidth; // Reinicia la animación.
+  elemento.classList.add("recien-movido");
+  elemento.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 // --- Notificación al pie ---------------------------------------------------------

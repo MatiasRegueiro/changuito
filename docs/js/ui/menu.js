@@ -14,6 +14,7 @@ export function prepararMenu(boton, menu, { alAbrir, alElegir }) {
   function abrir(foco = 0) {
     alAbrir?.();
     menu.hidden = false;
+    acomodarRayas(menu);
     boton.setAttribute("aria-expanded", "true");
     const lista = opciones();
     lista.at(foco)?.focus();
@@ -61,4 +62,20 @@ export function prepararMenu(boton, menu, { alAbrir, alElegir }) {
     if (!menu.contains(evento.target) && !boton.contains(evento.target)) cerrar();
   });
   return { cerrar };
+}
+
+/** Muestra solo las rayas que separan algo: ni al principio, ni al final, ni dos seguidas. */
+function acomodarRayas(menu) {
+  let hayAntes = false;
+  let raya = null;
+  for (const elemento of menu.children) {
+    if (elemento.matches('[role="separator"]')) {
+      elemento.hidden = true;
+      if (hayAntes) raya = elemento;
+    } else if (elemento.offsetParent !== null) {
+      if (raya) raya.hidden = false;
+      raya = null;
+      hayAntes = true;
+    }
+  }
 }

@@ -302,7 +302,7 @@ button {
   max-width: 46rem;
 }
 
-.panel > p {
+.panel-ancho > p {
   margin: 0 0 1.25rem;
 }
 
@@ -862,12 +862,6 @@ button {
   color: var(--birome);
 }
 
-.editar-pestania {
-  flex: none;
-  margin-left: auto;
-  align-self: center;
-}
-
 /* La barra queda sobre el papel de la pestaña elegida. */
 .fila-pestanias + .barra-lista {
   padding-top: 0.75rem;
@@ -920,10 +914,6 @@ button {
 .boton-carrito .icono {
   width: 1.3rem;
   height: 1.3rem;
-}
-
-.dialogo-carrito {
-  width: min(44rem, calc(100% - 2rem));
 }
 
 /* Explicaciones y listas que se abren solo si interesan. */
@@ -1045,14 +1035,8 @@ button {
 }
 
 .pie-carrito {
-  position: sticky;
-  bottom: -1.5rem; /* Hasta el borde del diálogo, tapando su margen inferior. */
   display: grid;
   gap: 0.6rem;
-  margin: 0 calc(-1 * clamp(1.25rem, 4vw, 1.75rem)) -1.5rem;
-  padding: 0.75rem clamp(1.25rem, 4vw, 1.75rem) 1.5rem;
-  border-top: 1px solid var(--linea);
-  background: var(--superficie);
 }
 
 .filtro-carrito {
@@ -1101,10 +1085,8 @@ button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
-  max-width: 100rem;
-  margin: 1rem auto 0;
-  padding: 0.75rem clamp(1rem, 3vw, 2.5rem);
+  gap: 0.5rem 1rem;
+  padding: 0.6rem clamp(1rem, 3vw, 2.5rem);
   border-left: 4px solid var(--lapicera);
   background: var(--error-fondo);
   color: var(--error-texto);
@@ -1372,7 +1354,7 @@ details[open] .resumen-total {
   box-shadow: 0 4px 0 var(--birome);
 }
 
-.producto.recien-movido {
+.recien-movido {
   animation: senalar 2.2s ease-out;
 }
 
@@ -1719,6 +1701,10 @@ details[open] .resumen-total {
   width: min(26rem, calc(100% - 2rem));
 }
 
+.dialogo-carrito {
+  width: min(44rem, calc(100% - 2rem));
+}
+
 /* Aparecen y se van con suavidad. */
 .dialogo,
 .dialogo::backdrop {
@@ -1753,6 +1739,22 @@ details[open] .resumen-total {
 
 .dialogo > .formulario {
   padding: 1.25rem clamp(1.25rem, 4vw, 1.75rem) 1.5rem;
+}
+
+/* Lo que queda siempre a la vista al pie de un diálogo largo: sus botones o el total. */
+.pie-fijo {
+  position: sticky;
+  bottom: 0;
+  /* Llega a los bordes del diálogo, tapando sus márgenes. */
+  margin: 0 calc(-1 * clamp(1.25rem, 4vw, 1.75rem)) -1.5rem;
+  padding: 0.75rem clamp(1.25rem, 4vw, 1.75rem) 1rem;
+  border-top: 1px solid var(--linea);
+  background: var(--superficie);
+}
+
+/* Al pasar a un campo que quedaría tapado por el pie, se desliza hasta verse. */
+.dialogo:has(.pie-fijo) {
+  scroll-padding-bottom: 5.5rem;
 }
 
 .dialogo-encabezado {
@@ -1960,12 +1962,18 @@ input[aria-invalid="true"] {
   font-weight: 700;
 }
 
+.lista-categorias li {
+  flex-wrap: nowrap;
+}
+
 .lista-categorias .fila-boton {
-  flex: 1 1 16rem;
+  flex: 1;
+  flex-wrap: nowrap;
 }
 
 .lista-categorias .cantidad {
-  min-width: 6.5rem;
+  min-width: 5rem;
+  text-align: right;
 }
 
 .lista-personas li > span:first-child {
@@ -2022,14 +2030,16 @@ input[aria-invalid="true"] {
 }
 
 .seccion-cuenta .lista-personas {
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
-/* Dos formularios en la misma sección: separados por una raya. */
-.seccion-cuenta .formulario + .formulario {
-  margin-top: 1.25rem;
-  padding-top: 1.25rem;
-  border-top: 1px dashed var(--linea);
+/* Una sección adentro de otra (en «Personas»). */
+.seccion-cuenta .seccion-cuenta {
+  padding-block: 0.75rem;
+}
+
+.seccion-cuenta .seccion-cuenta:last-child {
+  padding-bottom: 0;
 }
 
 /* --- Pantallas chicas y dispositivos táctiles --------------------------------------------- */
@@ -2188,6 +2198,10 @@ input[aria-invalid="true"] {
     padding-inline: 0.5rem;
   }
 
+  .filtro-carrito {
+    margin-left: -0.5rem;
+  }
+
   .menu {
     right: 0;
     left: auto;
@@ -2197,7 +2211,6 @@ input[aria-invalid="true"] {
      producto", flotando abajo. */
   .acciones-lista .interruptor,
   .agregar-pestania,
-  .editar-pestania,
   .solo-compu {
     display: none;
   }

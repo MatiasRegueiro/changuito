@@ -224,16 +224,13 @@
       </div>
     </header>
 
-    <!-- Pestañas, filtros y acciones: quedan a la vista al bajar (también en el celular). -->
+    <!-- Pestañas, filtros, acciones y avisos: quedan a la vista al bajar (también en el celular). -->
     <div class="encabezado-lista">
       <div class="fila-pestanias">
         <div class="pestanias" id="pestanias" role="tablist" aria-label="Comercios"></div>
         <button type="button" class="agregar-pestania" id="agregar-pestania" title="Agregar una pestaña para otro comercio">
           <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
           <span>Pestaña</span>
-        </button>
-        <button type="button" class="boton-icono editar-pestania" id="editar-pestania">
-          <svg class="icono" aria-hidden="true"><use href="#i-lapiz"/></svg>
         </button>
       </div>
       <div class="barra-lista">
@@ -258,14 +255,13 @@
             <button type="button" role="menuitem" data-menu="desmarcar-urgentes">Desmarcar urgentes</button>
             <button type="button" role="menuitem" data-menu="plegar">Colapsar todo</button>
             <div class="menu-separador" role="separator"></div>
-            <button type="button" role="menuitem" data-menu="categorias">Categorías</button>
-            <button type="button" role="menuitem" data-menu="buscar-dia">Buscar productos en Día</button>
-            <button type="button" role="menuitem" data-menu="parecidos">Revisar parecidos en Día</button>
-            <div class="menu-separador solo-celular" role="separator"></div>
             <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-celular" data-menu="descuentos">Precios con descuento</button>
             <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-celular" data-menu="comparar">Comparar con Día</button>
-            <div class="menu-separador solo-celular" role="separator"></div>
-            <button type="button" role="menuitem" class="solo-celular" data-menu="editar-pestania">Renombrar o eliminar la pestaña</button>
+            <button type="button" role="menuitem" data-menu="buscar-dia">Buscar productos en Día</button>
+            <button type="button" role="menuitem" data-menu="parecidos">Revisar parecidos en Día</button>
+            <div class="menu-separador" role="separator"></div>
+            <button type="button" role="menuitem" data-menu="categorias">Categorías</button>
+            <button type="button" role="menuitem" data-menu="editar-pestania">Renombrar o eliminar la pestaña</button>
             <button type="button" role="menuitem" class="solo-celular" data-menu="agregar-pestania">Agregar pestaña</button>
           </div>
         </div>
@@ -284,11 +280,11 @@
           </button>
         </div>
       </div>
-    </div>
-
-    <div class="banda" id="banda" role="alert" hidden>
-      <p></p>
-      <button type="button" class="boton" hidden></button>
+      <!-- Sin conexión, token vencido... -->
+      <div class="banda" id="banda" role="alert" hidden>
+        <p></p>
+        <button type="button" class="boton"></button>
+      </div>
     </div>
 
     <main id="contenido" tabindex="-1">
@@ -436,9 +432,9 @@
           <label class="opcion-estado" data-estado="urgente"><input type="radio" name="estado" value="urgente"> Urgente</label>
         </div>
       </fieldset>
-      <div class="acciones">
+      <div class="acciones pie-fijo">
         <button type="submit" class="boton boton-principal">Agregar producto</button>
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
+        <button type="button" class="boton solo-compu" data-cerrar>Cancelar</button>
         <button type="button" class="enlace enlace-peligro" id="eliminar-producto">Eliminar producto</button>
       </div>
     </form>
@@ -468,7 +464,7 @@
         <summary></summary>
         <ul></ul>
       </details>
-      <div class="pie-carrito" id="pie-carrito">
+      <div class="pie-carrito pie-fijo" id="pie-carrito">
         <div class="opcion-explicada">
           <label class="casilla-opcion">
             <input type="checkbox" id="carrito-condicion">
@@ -552,7 +548,7 @@
         <button class="boton boton-principal" type="submit">Agregar</button>
       </form>
       <ul class="lista-categorias" id="lista-categorias"></ul>
-      <p class="ayuda">Solo se pueden eliminar las categorías vacías. Para cambiar un producto de categoría, arrastralo en la lista.</p>
+      <p class="ayuda">Para renombrar una categoría, cambiale el nombre acá arriba. Solo se pueden eliminar las vacías: los productos se pasan a otra arrastrándolos en la lista.</p>
     </div>
   </dialog>
 
@@ -561,7 +557,7 @@
       <form class="fila-boton" novalidate>
         <label class="oculto"></label>
         <input maxlength="60" autocomplete="off">
-        <button class="boton" type="submit">Renombrar</button>
+        <button class="boton" type="submit" hidden>Guardar</button>
       </form>
       <span class="cantidad"></span>
       <button type="button" class="enlace enlace-peligro">Eliminar</button>
@@ -627,48 +623,54 @@
       <details class="seccion-cuenta" data-solo-admin hidden>
         <summary>Personas</summary>
         <ul class="lista-personas" id="lista-personas"></ul>
-        <form id="form-persona" class="formulario" novalidate>
-          <p class="ayuda">Cada persona tiene su propia lista. Para sumar a alguien, elegí su nombre y una contraseña y confirmá con la tuya. Solo vos podés sumar o borrar personas, y ver la lista de cada una con «Lista de», arriba.</p>
-          <div class="fila-campos">
+        <details class="seccion-cuenta">
+          <summary>Sumar a una persona</summary>
+          <form id="form-persona" class="formulario" novalidate>
+            <p class="ayuda">Va a tener su propia lista; vos la vas a poder ver con «Lista de», arriba. Elegí su nombre y una contraseña (mínimo 10 caracteres), pasásela y confirmá con la tuya.</p>
+            <div class="fila-campos">
+              <div class="campo">
+                <label for="persona-nombre">Nombre</label>
+                <input id="persona-nombre" autocomplete="off" maxlength="30">
+              </div>
+              <div class="campo">
+                <label for="persona-clave">Su contraseña</label>
+                <input id="persona-clave" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
+              </div>
+            </div>
+            <label class="casilla-opcion">
+              <input type="checkbox" id="persona-copia">
+              Empezar con una copia de mi lista (con todo desmarcado)
+            </label>
             <div class="campo">
-              <label for="persona-nombre">Nombre</label>
-              <input id="persona-nombre" autocomplete="off" maxlength="30">
+              <input name="usuario" autocomplete="username" hidden>
+              <label for="persona-mia">Tu contraseña</label>
+              <input id="persona-mia" type="password" autocomplete="current-password" maxlength="200">
+            </div>
+            <div class="acciones"><button class="boton" type="submit">Agregar persona</button></div>
+          </form>
+        </details>
+        <details class="seccion-cuenta" id="seccion-clave-ajena">
+          <summary>Alguien se olvidó la contraseña</summary>
+          <form id="form-clave-ajena" class="formulario" novalidate>
+            <p class="ayuda">Ponele una nueva (mínimo 10 caracteres) y pasásela. Su lista no cambia.</p>
+            <div class="fila-campos">
+              <div class="campo">
+                <label for="ajena-persona">Persona</label>
+                <select id="ajena-persona"></select>
+              </div>
+              <div class="campo">
+                <label for="ajena-clave">Contraseña nueva</label>
+                <input id="ajena-clave" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
+              </div>
             </div>
             <div class="campo">
-              <label for="persona-clave">Su contraseña</label>
-              <input id="persona-clave" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
+              <input name="usuario" autocomplete="username" hidden>
+              <label for="ajena-mia">Tu contraseña</label>
+              <input id="ajena-mia" type="password" autocomplete="current-password" maxlength="200">
             </div>
-          </div>
-          <label class="casilla-opcion">
-            <input type="checkbox" id="persona-copia">
-            Empezar con una copia de mi lista (con todo desmarcado)
-          </label>
-          <div class="campo">
-            <input name="usuario" autocomplete="username" hidden>
-            <label for="persona-mia">Tu contraseña</label>
-            <input id="persona-mia" type="password" autocomplete="current-password" maxlength="200">
-          </div>
-          <div class="acciones"><button class="boton" type="submit">Agregar persona</button></div>
-        </form>
-        <form id="form-clave-ajena" class="formulario" novalidate>
-          <p class="ayuda">Si alguien se olvidó su contraseña, ponele una nueva (su lista no cambia).</p>
-          <div class="fila-campos">
-            <div class="campo">
-              <label for="ajena-persona">Persona</label>
-              <select id="ajena-persona"></select>
-            </div>
-            <div class="campo">
-              <label for="ajena-clave">Contraseña nueva</label>
-              <input id="ajena-clave" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
-            </div>
-          </div>
-          <div class="campo">
-            <input name="usuario" autocomplete="username" hidden>
-            <label for="ajena-mia">Tu contraseña</label>
-            <input id="ajena-mia" type="password" autocomplete="current-password" maxlength="200">
-          </div>
-          <div class="acciones"><button class="boton" type="submit">Cambiar su contraseña</button></div>
-        </form>
+            <div class="acciones"><button class="boton" type="submit">Cambiar su contraseña</button></div>
+          </form>
+        </details>
       </details>
 
       <details class="seccion-cuenta" data-solo-admin hidden>

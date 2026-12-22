@@ -18,7 +18,7 @@ import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { plural, sinTildes } from "../texto.js";
 import { deslizarCambio, seVe } from "./animar.js";
 import { Arrastre } from "./arrastre.js";
-import { $, $$, clonar, crear } from "./dom.js";
+import { $, $$, clonar, crear, senalar } from "./dom.js";
 import { prepararMenu } from "./menu.js";
 import { conectarDetalles, pintarPrecio } from "./precio.js";
 
@@ -157,10 +157,7 @@ export class VistaLista {
       this.#buscador.value = "";
       this.#elegirFiltro("todo");
     }
-    fila.classList.remove("recien-movido");
-    void fila.offsetWidth; // Reinicia la animación.
-    fila.classList.add("recien-movido");
-    fila.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    senalar(fila);
   }
 
   enfocarBuscador() {
@@ -206,8 +203,6 @@ export class VistaLista {
 
     const actual = this.pestaniaActual;
     this.#hoja.setAttribute("aria-labelledby", `pestania-${actual.id}`);
-    $("#editar-pestania").setAttribute("aria-label", `Renombrar o eliminar la pestaña ${actual.nombre}`);
-    $("#editar-pestania").title = `Renombrar o eliminar «${actual.nombre}»`;
     this.#buscador.placeholder = `Buscar en ${actual.nombre}`;
     const comparar = $("#comparar-dia");
     comparar.hidden = !comparaConDia(actual);
@@ -521,7 +516,6 @@ export class VistaLista {
       this.elegirPestania(botones[destino].dataset.pestania);
     });
     $("#agregar-pestania").addEventListener("click", () => this.#al.editarPestania(null));
-    $("#editar-pestania").addEventListener("click", () => this.#al.editarPestania(this.#pestania));
   }
 
   #alHacerClic(evento) {
