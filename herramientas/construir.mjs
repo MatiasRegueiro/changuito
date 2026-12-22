@@ -77,11 +77,10 @@ export async function construir(destino = join(RAIZ, "sitio")) {
   return ["index.html", "sw.js", ...guardados];
 }
 
-/** index.html con los archivos armados, sin precargas de módulos, comentarios ni sangrías. */
+/** index.html con los archivos armados, sin precargas de módulos ni sangrías. */
 function conNombresNuevos(html, nombres) {
   return html
     .replace(/ *<link rel="modulepreload"[^>]*>\n/g, "")
-    .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/(href|src)="((?:css|js|fuentes)\/[^"]+)"/g, (_, atributo, ruta) => {
       if (!nombres.has(ruta)) throw new Error(`index.html usa ${ruta}, que no se armó.`);
       return `${atributo}="${nombres.get(ruta)}"`;
