@@ -649,13 +649,31 @@ def acceso_de_antes(navegador: Browser, errores: list[str]) -> None:
     expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
     entrar(page, "Matías", "mate con tostadas")
     assert len(github.guardados) == 1, github.guardados  # Una sola vez.
+    # Cambiar la contraseña propia.
+    page.click("#abrir-cuenta")
+    page.locator("#dialogo-cuenta summary", has_text="Cambiar mi contraseña").click()
+    for actual, mensaje in (
+        ("mate sin tostadas", "Nombre o contraseña incorrectos."),
+        ("mate con tostadas", "Listo: la próxima vez entrá con la contraseña nueva."),
+    ):
+        page.fill("#cuenta-actual", actual)
+        page.fill("#cuenta-nueva", "café con medialunas")
+        page.fill("#cuenta-repetir", "café con medialunas")
+        page.click("#form-contrasenia button[type=submit]")
+        expect(page.locator("#dialogo-cuenta :is(.error, .aviso-ok):not([hidden])")).to_have_text(
+            mensaje, timeout=15000
+        )
+    expect(page.locator("#cuenta-nueva")).to_have_value("")
+    page.click("#salir")
+    expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
+    entrar(page, "Matías", "café con medialunas")
     # Si argon2.js no se puede usar, no dice que la contraseña está mal.
     page.click("#abrir-cuenta")
     page.click("#salir")
     expect(page.locator("#pantalla-acceso")).to_be_visible(timeout=10000)
     contexto.route("**/argon2.js", lambda ruta: ruta.abort())
     page.fill("#acceso-usuario", "Matías")
-    page.fill("#acceso-contrasenia", "mate con tostadas")
+    page.fill("#acceso-contrasenia", "café con medialunas")
     page.click("#form-acceso button[type=submit]")
     expect(page.locator("#form-acceso .error")).to_contain_text("Este navegador no pudo")
     contexto.close()
@@ -684,6 +702,12 @@ def main() -> int:
         expect(page.locator("#form-configurar .error")).to_contain_text("al menos 10")
         page.fill("#conf-clave-2", "otra frase larga")
         page.fill("#conf-repetir-2", "otra frase larga")
+        page.fill("#conf-token", TOKEN_NUEVO)  # Todavía no vale.
+        page.click("#form-configurar button[type=submit]")
+        expect(page.locator("#form-configurar .error")).to_contain_text(
+            "el token no tiene acceso a él"
+        )
+        page.fill("#conf-token", TOKEN)
         page.click("#form-configurar button[type=submit]")
         expect(page.locator("#pantalla-lista")).to_be_visible(timeout=20000)
         expect(page.locator("#pestanias .pestania")).to_have_text(["Carrefour", "Farmacity"])
@@ -823,6 +847,24 @@ def main() -> int:
         captura(page, "02c-menu")
         page.keyboard.press("Escape")
         expect(page.locator("#abrir-acciones")).to_be_focused()
+        # El menú y las pestañas, con el teclado.
+        for tecla, opcion in (
+            ("ArrowDown", "desmarcar-todo"),
+            ("ArrowDown", "desmarcar-urgentes"),
+            ("End", "editar-pestania"),
+            ("ArrowDown", "desmarcar-todo"),
+            ("ArrowUp", "editar-pestania"),
+            ("Home", "desmarcar-todo"),
+        ):
+            page.keyboard.press(tecla)
+            expect(page.locator(f'[data-menu="{opcion}"]')).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.locator("#menu-acciones")).to_be_hidden()
+        pestania(page, "Carrefour").focus()
+        for tecla, nombre in (("ArrowRight", "Farmacity"), ("Home", "Carrefour")):
+            page.keyboard.press(tecla)
+            expect(pestania(page, nombre)).to_be_focused()
+            expect(pestania(page, nombre)).to_have_attribute("aria-selected", "true")
         # El link que se deshizo no se vuelve a cargar solo; a mano, sí.
         menu(page, "buscar-dia")
         expect(boton_precios).to_be_disabled()
@@ -1312,6 +1354,19 @@ def main() -> int:
         fila.locator("button[type=submit]").click()
         expect(page.locator(".categoria h2", has_text="Perfumería")).to_have_count(1)
         expect(fila.locator("button[type=submit]")).to_be_hidden()
+        # Una repetida se rechaza; una vacía se puede eliminar.
+        page.fill("#nueva-categoria", "remedios")
+        page.click("#form-nueva-categoria button")
+        expect(page.locator("#dialogo-categorias .error")).to_have_text(
+            "Ya existe la categoría «Remedios»."
+        )
+        page.fill("#nueva-categoria", "Otra")
+        page.click("#form-nueva-categoria button")
+        expect(page.locator("#dialogo-categorias .error")).to_be_hidden()
+        page.locator("#lista-categorias li").first.locator(".enlace-peligro").click()
+        expect(page.locator("#confirmar-texto")).to_have_text("¿Eliminar la categoría «Otra»?")
+        page.click('#dialogo-confirmar [data-valor="si"]')
+        expect(page.locator("#lista-categorias li")).to_have_count(2)
         page.keyboard.press("Escape")
         pestania(page, "Carrefour").click()
 
@@ -1321,7 +1376,16 @@ def main() -> int:
         expect(page.locator(".producto:visible")).to_have_count(1)
         page.keyboard.press("Escape")
         page.fill("#buscar", "ibuprofeno")
-        expect(page.locator("#sin-resultados button")).to_contain_text("Agregar «ibuprofeno»")
+        expect(page.locator("#sin-resultados button")).to_have_text(
+            re.compile("^\\s*Agregar «ibuprofeno»\\s*$")
+        )
+        page.click("#sin-resultados button")
+        expect(page.locator("#producto-nombre")).to_have_value("ibuprofeno")
+        page.click("#traer-datos")
+        expect(dialogo.locator(".error")).to_have_text(
+            "Pegá primero el link del producto en Carrefour."
+        )
+        page.keyboard.press("Escape")
         page.fill("#buscar", "")
 
         # 13b. Si lo que se agrega no coincide con la búsqueda, la búsqueda se borra para mostrarlo.
@@ -1423,6 +1487,14 @@ def main() -> int:
                 "adminNombre": "Matías",
             }
         )
+        # Si otro dispositivo eliminó el producto, se avisa que el cambio no se guardó.
+        sin_productos = copy.deepcopy(github.lista("Sofi")) | {"productos": []}
+        github.poner(github.ruta_de("Sofi"), sin_productos)
+        producto(sofi, "Protector solar").locator(".tilde").click()
+        expect(sofi.locator("#notificacion")).to_contain_text(
+            "Un cambio no se pudo guardar: El producto ya no existe"
+        )
+        expect(sofi.locator(".producto")).to_have_count(0)
         # Al salir se borran de la compu la sesión y las copias de las listas.
         assert sofi.evaluate(
             "Object.keys(localStorage).some((k) => k.startsWith('changuito:copia:'))"

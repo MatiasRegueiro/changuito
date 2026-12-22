@@ -3,7 +3,14 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 
 import { abrirAcceso } from "../docs/js/cifrado.js";
 import { base64ATexto, json, textoABase64 } from "../docs/js/github.js";
-import { cerrarSesion, guardarSesion, leerAviso, leerSesion, renovarAcceso } from "../docs/js/sesion.js";
+import {
+  cerrarSesion,
+  guardarSesion,
+  leerAccesoPublicado,
+  leerAviso,
+  leerSesion,
+  renovarAcceso,
+} from "../docs/js/sesion.js";
 import { accesoConPbkdf2, TOKEN } from "./ayudas.js";
 
 const SESION = {
@@ -155,6 +162,27 @@ test("al entrar, el cifrado del acceso queda al día (una sola vez)", async () =
     // Si falla (sin conexión, otro cambio a la vez), no molesta.
     globalThis.fetch = async () => { throw new Error("Sin Internet"); };
     await renovarAcceso(SESION, "mate con tostadas");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("acceso.json publicado: el de ahora, si no existe y si no se puede leer", async () => {
+  const original = globalThis.fetch;
+  try {
+    let direccion;
+    globalThis.fetch = async (pedida) => {
+      direccion = pedida;
+      return Response.json({ usuarios: [] });
+    };
+    assert.deepEqual(await leerAccesoPublicado(), { usuarios: [] });
+    assert.match(direccion, /^acceso\.json\?v=\d+$/, "con otra dirección cada vez: nunca una copia vieja");
+    globalThis.fetch = async () => new Response("", { status: 404 });
+    assert.equal(await leerAccesoPublicado(), null);
+    globalThis.fetch = async () => new Response("", { status: 503 });
+    await assert.rejects(leerAccesoPublicado(), /No se pudo leer acceso\.json \(503\)/);
+    globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+    await assert.rejects(leerAccesoPublicado(), /No hay conexión/);
   } finally {
     globalThis.fetch = original;
   }

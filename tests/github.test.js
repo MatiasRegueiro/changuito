@@ -132,3 +132,35 @@ test("pedir precios y seguir la corrida", async () => {
   assert.deepEqual(disparo.body, { ref: "main", inputs: { link }, return_run_details: true });
   assert.deepEqual(await github.estadoCorrida("yo/changuito-datos", 42), { enCola: false, terminada: true, exito: true });
 });
+
+test("si GitHub no dice el número de corrida, se busca la última", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let consultas = 0;
+  const fetch = async (direccion) => {
+    if (direccion.endsWith("/dispatches")) return new Response(null, { status: 204 });
+    if (direccion.includes("/runs?")) {
+      consultas += 1;
+      return Response.json({ workflow_runs: consultas < 3 ? [] : [{ id: 7 }] });
+    }
+    return Response.json({ default_branch: "main" });
+  };
+  const pedido = new GitHub("t", { fetch }).pedirPrecios("yo/changuito-datos");
+  let id;
+  pedido.then((valor) => {
+    id = valor;
+  });
+  for (let vuelta = 0; id === undefined && vuelta < 50; vuelta += 1) {
+    await new Promise(setImmediate);
+    t.mock.timers.tick(2000);
+  }
+  assert.deepEqual([id, consultas], [7, 3]);
+});
+
+test("respuestas raras de GitHub", async () => {
+  const leer = (respuesta) =>
+    new GitHub("t", { fetch: async () => respuesta }).leer("yo/changuito-datos", LISTA);
+  await assert.rejects(leer(Response.json({ encoding: "none", content: "" })), /demasiado grande/);
+  await assert.rejects(leer(Response.json({ encoding: "base64", content: "e30K" + "ew==" })), /dañado/);
+  await assert.rejects(leer(new Response("<html>", { status: 502 })), /GitHub tuvo un problema/);
+  await assert.rejects(leer(Response.json({ message: "raro" }, { status: 418 })), /\(418\): raro/);
+});
