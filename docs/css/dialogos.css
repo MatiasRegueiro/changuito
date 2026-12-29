@@ -15,6 +15,16 @@
   width: min(26rem, calc(100% - 2rem));
 }
 
+/* Los que cambian de largo quedan sujetos de arriba, no del medio: crecen para abajo
+   y lo que se estaba mirando no se corre. */
+.dialogo:not(.dialogo-chico) {
+  --arriba: clamp(1rem, 6vh, 4rem);
+
+  margin-top: var(--arriba);
+  max-height: calc(100% - var(--arriba) - 1rem);
+  scrollbar-gutter: stable; /* Ni cuando aparece la barra de desplazamiento. */
+}
+
 .dialogo-carrito {
   width: min(44rem, calc(100% - 2rem));
 }
@@ -62,8 +72,15 @@
   /* Llega a los bordes del diálogo, tapando sus márgenes. */
   margin: 0 calc(-1 * clamp(1.25rem, 4vw, 1.75rem)) -1.5rem;
   padding: 0.75rem clamp(1.25rem, 4vw, 1.75rem) 1rem;
-  border-top: 1px solid var(--linea);
   background: var(--superficie);
+}
+
+/* La raya, del ancho del contenido. */
+.pie-fijo::before {
+  content: "";
+  position: absolute;
+  inset: 0 clamp(1.25rem, 4vw, 1.75rem) auto;
+  border-top: 1px solid var(--linea);
 }
 
 /* Al pasar a un campo que quedaría tapado por el título o el pie, se desliza hasta verse. */

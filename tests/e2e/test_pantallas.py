@@ -1,8 +1,10 @@
 """Que todo entre y nada salte, en cualquier ancho."""
 
+from typing import Any
+
 import pytest
-from ayudas import aviso, captura, menu, producto
-from conftest import Abrir
+from ayudas import abrir_ajustes, aviso, caja_de, captura, menu, producto
+from conftest import CELULAR, Abrir
 from playwright.sync_api import Page, expect
 from simulacion import PRECIOS, GitHubSimulado
 
@@ -72,3 +74,40 @@ def test_lo_que_se_elimina_se_funde(abrir: Abrir) -> None:
     expect(aviso(page)).to_contain_text("Se eliminó «Fideos tirabuzón».")
     expect(page.locator(".yendose")).to_have_count(0)
     assert any("Fideos" in texto for texto in page.evaluate("fundidos"))
+
+
+@pytest.mark.parametrize("pantalla", [{}, CELULAR])
+def test_al_abrir_una_seccion_de_ajustes_nada_se_mueve(
+    abrir: Abrir, pantalla: dict[str, Any]
+) -> None:
+    """Ni la ventana ni lo que se tocó: solo baja lo que está más abajo."""
+    page = abrir(**pantalla)
+    dialogo = abrir_ajustes(page)
+    page.wait_for_timeout(400)  # Que termine de aparecer y de cargar las personas.
+    ventana = caja_de(dialogo)
+    for nombre in ("Mis tarjetas y programas", "Cambiar mi contraseña", "Diagnóstico"):
+        seccion = dialogo.locator("summary", has_text=nombre)
+        seccion.scroll_into_view_if_needed()
+        antes = caja_de(seccion)
+        seccion.click()
+        assert caja_de(dialogo) == ventana, f"«{nombre}» cambió la ventana"
+        assert caja_de(seccion) == antes, f"«{nombre}» se corrió"
+        seccion.click()
+
+
+def test_en_el_carrito_el_titulo_no_se_mueve(abrir: Abrir) -> None:
+    page = abrir()
+    page.click("#abrir-carrito")
+    page.wait_for_timeout(300)
+    titulo = page.locator("#titulo-carrito")
+    antes = caja_de(titulo)
+    page.click("#carrito-sin-precio summary")
+    assert caja_de(titulo) == antes
+
+
+def test_una_seccion_que_se_abre_al_pie_se_acerca(abrir: Abrir) -> None:
+    page = abrir(viewport={"width": 1366, "height": 600})
+    dialogo = abrir_ajustes(page)
+    page.wait_for_timeout(400)
+    dialogo.locator("summary", has_text="Diagnóstico").click()
+    expect(page.locator("#informe")).to_be_in_viewport(ratio=0.9)

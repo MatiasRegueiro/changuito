@@ -1,5 +1,10 @@
 /* Ajustes y las listas de categorías y de personas. */
 
+/* Siempre del mismo alto: las secciones se abren adentro. */
+.dialogo-cuenta {
+  height: 46rem;
+}
+
 .lista-categorias,
 .lista-personas {
   display: grid;

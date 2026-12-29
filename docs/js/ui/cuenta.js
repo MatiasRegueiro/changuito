@@ -29,6 +29,7 @@ import { $, $$, crear } from "./dom.js";
 
 // El repositorio de la página es público: el historial no dice quién hizo qué.
 const MENSAJE = "Acceso actualizado";
+const LUGAR_MINIMO = 90; // px debajo del título de una sección para que se note que se abrió.
 
 export class DialogoCuenta {
   #dialogo = $("#dialogo-cuenta");
@@ -65,6 +66,9 @@ export class DialogoCuenta {
       window.dispatchEvent(new Event("changuito:tema")); // Lo aplica inicio.js.
     });
     $("#salir").addEventListener("click", () => this.#al.salir());
+    for (const seccion of $$("details", this.#dialogo)) {
+      seccion.addEventListener("toggle", () => seccion.open && this.#acercar(seccion));
+    }
     this.#conectarDiagnostico();
     this.#alEnviar("#form-contrasenia", () => this.#cambiarContrasenia());
     this.#alEnviar("#form-persona", () => this.#agregarPersona());
@@ -75,6 +79,12 @@ export class DialogoCuenta {
     $("#lista-personas").addEventListener("click", ({ target }) => {
       if (target.dataset.clave) this.#preguntarAntesDeEliminar({ ...target.dataset });
     });
+  }
+
+  /** Si una sección se abre tan abajo que no se ve lo que tiene, la acerca. */
+  #acercar(seccion) {
+    const lugar = this.#dialogo.getBoundingClientRect().bottom - $("summary", seccion).getBoundingClientRect().bottom;
+    if (lugar < LUGAR_MINIMO) seccion.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   /** El informe (se arma al abrir la sección) y el modo detallado, con su marca a la vista. */
