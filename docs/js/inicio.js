@@ -17,7 +17,7 @@
     }
     if (tema !== "claro" && tema !== "oscuro") tema = oscuro.matches ? "oscuro" : "claro";
     raiz.dataset.tema = tema;
-    // La barra del celular, del color del papel (--papel en estilos.css).
+    // La barra del celular, del color del papel (--papel en base.css).
     document.querySelector('meta[name="theme-color"]').content = tema === "oscuro" ? "#121827" : "#fbfcfd";
   }
   aplicarTema();

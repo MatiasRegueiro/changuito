@@ -1,10 +1,10 @@
 // Mantiene los precios al día: los actualiza (solos, la primera vez que se abre
 // Changuito en el día) y ofrece lo que encontró el lector de paso.
 
-import { depurar } from "./depurar.js";
 import { comparaConDia, productosDePestania } from "./modelo.js";
 import { linksDe, linksEncontrados, parecidosPorRevisar } from "./precios.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
+import { anotar } from "./registro.js";
 import { esDeHoy, plural } from "./texto.js";
 import { avisar } from "./ui/avisos.js";
 
@@ -52,7 +52,7 @@ export class PreciosAlDia {
         this.#al.fallo(error);
         return;
       }
-      depurar("No se pudieron actualizar los precios:", error.message);
+      anotar(`No se pudieron actualizar los precios: ${error}`);
       avisar(`No se pudieron actualizar los precios: ${enMinuscula(error.message)} Se vuelve a intentar solo.`);
       return;
     }

@@ -13,10 +13,10 @@
 // `Lista` guarda además los cambios que todavía no llegaron a GitHub: si se
 // cierra la página sin conexión, se mandan la próxima vez.
 
-import { depurar } from "./depurar.js";
 import { ErrorDeConflicto, NoEncontrado } from "./github.js";
 import { aplicarOperacion, aplicarOperaciones, datosVacios, validarDatos } from "./modelo.js";
 import { validarPrecios } from "./precios.js";
+import { anotar } from "./registro.js";
 import { ErrorDeValidacion } from "./texto.js";
 
 const ESPERA = 700;
@@ -109,7 +109,7 @@ export class Lista extends EventTarget {
    */
   hacer(operacion) {
     const resultado = aplicarOperacion(this.datos, operacion);
-    depurar("Cambio:", operacion, resultado.aplicada ? "aplicado" : `rechazado: ${resultado.motivo}`);
+    anotar(`Cambio (${operacion.tipo})${resultado.aplicada ? "" : `, rechazado: ${resultado.motivo}`}`, operacion);
     if (!resultado.aplicada) throw new ErrorDeValidacion(resultado.motivo);
     this.#ponerPendientes([...this.#pendientes, operacion]);
     this.datos = resultado.datos;
@@ -162,7 +162,7 @@ export class Lista extends EventTarget {
             this.#servidor.sha,
             `Cambios de ${this.#usuario} desde Changuito`,
           );
-          depurar(`Guardados ${enviadas.length} cambios`, rechazadas.length ? { rechazadas } : "");
+          anotar(`Cambios guardados: ${enviadas.length - rechazadas.length}; rechazados: ${rechazadas.length}`, rechazadas);
           this.#ponerServidor(datos, sha);
           this.#ponerPendientes(this.#pendientes.slice(enviadas.length));
           this.error = null;
@@ -173,12 +173,12 @@ export class Lista extends EventTarget {
           return;
         } catch (error) {
           if (!(error instanceof ErrorDeConflicto) || intento >= INTENTOS_POR_CONFLICTO) throw error;
-          depurar(`Conflicto al guardar (intento ${intento}): se relee la lista y se vuelven a aplicar los cambios`);
+          anotar(`Conflicto al guardar (intento ${intento}): se relee la lista y se vuelven a aplicar los cambios`);
           await this.#releer();
         }
       }
     } catch (error) {
-      depurar("No se pudo guardar:", error);
+      anotar(`No se pudo guardar: ${error}`, error);
       this.error = error;
       this.#avisar("error", { error });
     }
@@ -209,7 +209,7 @@ export class Lista extends EventTarget {
     if (this.#guardando || this.#pendientes.length) return false;
     this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha);
     this.#recalcular();
-    depurar("Cambios desde otro dispositivo:", leido.sha);
+    anotar("La lista cambió desde otro dispositivo");
     this.#avisar("cambio", { origen: "remoto" });
     return true;
   }
@@ -225,7 +225,7 @@ export class Lista extends EventTarget {
     if (rechazadas.length) {
       const fallidas = new Set(rechazadas.map((r) => r.operacion));
       this.#ponerPendientes(this.#pendientes.filter((operacion) => !fallidas.has(operacion)));
-      depurar("Cambios que ya no se pueden aplicar:", rechazadas);
+      anotar(`Cambios que ya no se pueden aplicar: ${rechazadas.length}`, rechazadas);
       this.#avisar("rechazadas", { rechazadas });
     }
     this.datos = datos;

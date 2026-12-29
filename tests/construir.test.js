@@ -8,7 +8,7 @@ import { construir } from "../herramientas/construir.mjs";
 
 const carpeta = mkdtempSync(join(tmpdir(), "changuito-"));
 const leer = (nombre) => readFileSync(join(carpeta, nombre), "utf8");
-const version = () => leer("index.html").match(/<html data-version="(\w+)"/)[1];
+const version = () => leer("index.html").match(/<html data-version="[\d.]+-(\w+)"/)[1];
 let archivos;
 
 before(async () => {

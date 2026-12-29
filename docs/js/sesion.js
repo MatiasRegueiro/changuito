@@ -2,9 +2,9 @@
 
 import { cifrarEnDispositivo, descifrarEnDispositivo, olvidarClave } from "./boveda.js";
 import { listaDe } from "./cifrado.js";
-import { depurar } from "./depurar.js";
 import { validarRepo } from "./github.js";
 import { borrarPreferencias, guardarPreferencia, leerPreferencia } from "./preferencias.js";
+import { anotar } from "./registro.js";
 import { UN_DIA } from "./utiles.js";
 
 const RUTA_ACCESO = "docs/acceso.json";
@@ -88,7 +88,7 @@ export function guardarSesion(sesion) {
     try {
       cifrada = await cifrarEnDispositivo(JSON.stringify({ ...sesion, usada: Date.now() }));
     } catch (error) {
-      depurar("No se pudo cifrar la sesión:", error);
+      anotar(`No se pudo cifrar la sesión: ${error}`, error);
     }
     guardarPreferencia("sesion", cifrada);
   });

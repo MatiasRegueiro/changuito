@@ -317,3 +317,47 @@ def test_cambios_desde_otra_compu_se_combinan(abrir: Abrir, github: GitHubSimula
     page.click('#dialogo-confirmar [data-valor="si"]')
     deshacer(page)
     expect(producto(page, "Pionono")).to_have_attribute("data-estado", "urgente")
+
+
+# --- Diagnóstico ---------------------------------------------------------------------------
+
+
+def test_el_informe_no_dice_nada_privado(
+    abrir: Abrir, github: GitHubSimulado, errores: list[str]
+) -> None:
+    page = abrir()
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    producto(page, "Leche descremada").locator(".tilde").click()
+    hasta_que(page, lambda: github.guardados, "se guardó")
+    page.evaluate("setTimeout(() => { throw new Error('una falla inesperada'); })")
+    ajustes = abrir_ajustes(page, "Diagnóstico")
+    expect(page.locator("#informe")).to_have_value(re.compile("una falla inesperada"))
+    captura(page, "ajustes-diagnostico")
+    page.click("#copiar-informe")
+    expect(ajustes.locator(".aviso-ok")).to_have_text("Informe copiado.")
+    informe = page.evaluate("navigator.clipboard.readText()")
+    for esperado in (
+        "Changuito ",
+        "140 productos",
+        "Cambio (estado)",
+        "Cambios guardados: 1",
+        " ms",
+    ):
+        assert esperado in informe, f"falta «{esperado}» en:\n{informe}"
+    for privado in (TOKEN, "Leche", "Matías", "carrefour.com.ar", "mate con tostadas"):
+        assert privado not in informe
+    errores.clear()  # El único es el que se provocó.
+
+
+def test_el_modo_detallado_se_ve_y_se_apaga(abrir: Abrir) -> None:
+    page = abrir()
+    marca = page.locator("#marca-consola")
+    expect(marca).to_be_hidden()
+    abrir_ajustes(page, "Diagnóstico")
+    page.check("#en-consola")
+    page.keyboard.press("Escape")
+    expect(marca).to_be_visible()
+    page.reload()  # Queda prendido en este dispositivo.
+    expect(marca).to_be_visible(timeout=10000)
+    marca.locator("button").click()
+    expect(marca).to_be_hidden()

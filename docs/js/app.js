@@ -12,9 +12,11 @@ import { LectorDePrecios } from "./corridas.js";
 import { ErrorDeRed, GitHub, rutaDeLista } from "./github.js";
 import { ordenAlfabetico } from "./modelo.js";
 import { PreciosAlDia } from "./precios-al-dia.js";
+import { linksDe } from "./precios.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
+import { anotar, anotarErrores, informe } from "./registro.js";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
-import { plural } from "./texto.js";
+import { formatearFechaCon, plural } from "./texto.js";
 import { mostrarAcceso, mostrarConfiguracion } from "./ui/acceso.js";
 import { avisar, cerrarAviso } from "./ui/avisos.js";
 import { DialogoCarrito } from "./ui/carrito.js";
@@ -32,6 +34,7 @@ iniciar();
 
 async function iniciar() {
   if (document.documentElement.hasAttribute("data-en-marco")) return;
+  anotarErrores();
   guardarPagina(() =>
     avisar("Hay una versión nueva de Changuito.", {
       accion: () => location.reload(),
@@ -151,6 +154,7 @@ class Aplicacion {
         ajustesDeLista: () => this.#ajustesDeLaLista(),
         ponerOrden: (alfabetico) => acciones.ponerOrden(alfabetico),
         ponerProgramas: (programas) => acciones.ponerProgramas(programas),
+        informe: () => informe(this.#estado()),
       },
     });
     this.#conexion = new Conexion({
@@ -195,6 +199,23 @@ class Aplicacion {
       guardar: (valores) =>
         guardarPreferencia("carrito", { ...objeto(leerPreferencia("carrito", {})), [this.#idLista]: valores }),
     };
+  }
+
+  /** Para el informe de Diagnóstico: cuánto hay de cada cosa, sin nombres. */
+  #estado() {
+    const { datos, hayCambiosSinGuardar } = this.#lista ?? {};
+    const { actualizado, links } = this.#precios.actual;
+    const conError = [...links.values()].filter(({ error }) => error).length;
+    return [
+      datos
+        ? `Lista ${this.#idLista === this.#sesion.lista ? "propia" : "de otra persona"}: ` +
+          `${plural(datos.pestanias.length, "pestaña")}, ${plural(datos.categorias.length, "categoría")}, ` +
+          `${plural(datos.productos.length, "producto")} y ${plural(linksDe(datos.productos).size, "link")}, ` +
+          `en orden ${ordenAlfabetico(datos) ? "alfabético" : "libre"}`
+        : "Lista sin cargar",
+      hayCambiosSinGuardar ? "Con cambios sin guardar" : "Todo guardado",
+      `${plural(links.size, "precio")} ${formatearFechaCon(actualizado) || "(nunca se actualizaron todos)"}, ${conError} con error`,
+    ];
   }
 
   #ajustesDeLaLista() {
@@ -281,6 +302,7 @@ class Aplicacion {
   }
 
   #mostrarLista() {
+    if ($("#contenido").inert) anotar(`Lista a la vista, a los ${Math.round(performance.now())} ms de abrir la página`);
     $("#cargando").hidden = true;
     this.#dejarUsar(true);
     this.#vista.mostrar(this.#lista.datos, this.#precios);

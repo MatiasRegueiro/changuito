@@ -22,6 +22,7 @@ import { GitHub, NoEncontrado, rutaDeLista } from "../github.js";
 import { copiaDesmarcada, datosVacios, validarDatos } from "../modelo.js";
 import { PROGRAMAS } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
+import { enConsola, ponerEnConsola } from "../registro.js";
 import { guardarAcceso, leerAcceso } from "../sesion.js";
 import { abrirDialogo, mostrarError, prepararDialogo } from "./dialogos.js";
 import { $, $$, crear } from "./dom.js";
@@ -42,7 +43,8 @@ export class DialogoCuenta {
    * `al.personas(acceso)` cuando se lee o cambia la lista de personas,
    * `al.ajustesDeLista()` devuelve { alfabetico, programas, de } de la lista que
    * se ve (o null si no cargó), `al.ponerOrden(alfabetico)` y
-   * `al.ponerProgramas(programas)` los cambian y `al.salir()` cierra la sesión.
+   * `al.ponerProgramas(programas)` los cambian, `al.informe()` devuelve el texto
+   * de Diagnóstico y `al.salir()` cierra la sesión.
    */
   constructor({ sesion, github, al }) {
     this.#sesion = sesion;
@@ -63,6 +65,7 @@ export class DialogoCuenta {
       window.dispatchEvent(new Event("changuito:tema")); // Lo aplica inicio.js.
     });
     $("#salir").addEventListener("click", () => this.#al.salir());
+    this.#conectarDiagnostico();
     this.#alEnviar("#form-contrasenia", () => this.#cambiarContrasenia());
     this.#alEnviar("#form-persona", () => this.#agregarPersona());
     this.#alEnviar("#form-clave-ajena", () => this.#cambiarContraseniaAjena());
@@ -72,6 +75,35 @@ export class DialogoCuenta {
     $("#lista-personas").addEventListener("click", ({ target }) => {
       if (target.dataset.clave) this.#preguntarAntesDeEliminar({ ...target.dataset });
     });
+  }
+
+  /** El informe (se arma al abrir la sección) y el modo detallado, con su marca a la vista. */
+  #conectarDiagnostico() {
+    const texto = $("#informe");
+    $("#seccion-diagnostico").addEventListener("toggle", ({ target }) => {
+      if (target.open) texto.value = this.#al.informe();
+    });
+    $("#copiar-informe").addEventListener("click", async () => {
+      texto.value = this.#al.informe();
+      try {
+        await navigator.clipboard.writeText(texto.value);
+        this.#mensaje("", "Informe copiado.");
+      } catch {
+        texto.select(); // Sin permiso para copiar: queda elegido, para copiarlo a mano.
+        this.#mensaje("El navegador no dejó copiarlo. Quedó seleccionado: copialo a mano.", "");
+      }
+    });
+    const mostrar = () => {
+      $("#en-consola").checked = enConsola();
+      $("#marca-consola").hidden = !enConsola();
+    };
+    const poner = (activo) => {
+      ponerEnConsola(activo);
+      mostrar();
+    };
+    $("#en-consola").addEventListener("change", ({ target }) => poner(target.checked));
+    $("#marca-consola button").addEventListener("click", () => poner(false));
+    mostrar();
   }
 
   abrir({ seccion = null } = {}) {

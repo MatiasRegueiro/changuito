@@ -603,7 +603,7 @@
         <p class="ayuda ayuda-de-casilla" id="orden-ayuda"></p>
       </div>
 
-      <details class="seccion-cuenta" id="seccion-programas">
+      <details class="seccion-cuenta">
         <summary>Mis tarjetas y programas</summary>
         <fieldset class="lista-programas" id="programas" aria-describedby="programas-ayuda"></fieldset>
         <p class="ayuda" id="programas-ayuda"></p>
@@ -712,6 +712,22 @@
           <div class="acciones"><button class="boton" type="submit">Guardar token</button></div>
         </form>
       </details>
+
+      <details class="seccion-cuenta" id="seccion-diagnostico">
+        <summary>Diagnóstico</summary>
+        <div class="formulario">
+          <p class="ayuda">Si algo anda mal, copiá este informe y mandáselo a quien te ayude. Dice qué hizo Changuito desde que lo abriste, cuánto tardó y qué falló. No incluye contraseñas, el token ni los nombres de los productos.</p>
+          <textarea id="informe" class="informe" rows="8" readonly spellcheck="false" aria-label="Informe de diagnóstico"></textarea>
+          <div class="acciones"><button type="button" class="boton" id="copiar-informe">Copiar informe</button></div>
+          <div>
+            <label class="casilla-opcion">
+              <input type="checkbox" id="en-consola" aria-describedby="en-consola-ayuda">
+              Modo detallado
+            </label>
+            <p class="ayuda ayuda-de-casilla" id="en-consola-ayuda">Muestra cada cambio en la consola del navegador, con los nombres de los productos. Queda prendido en este dispositivo hasta que lo apagues.</p>
+          </div>
+        </div>
+      </details>
     </div>
   </dialog>
 
@@ -762,6 +778,11 @@
 
   <!-- Detalle del precio que se está señalando. -->
   <div class="globo" id="detalle-precio" popover aria-hidden="true"></div>
+
+  <!-- Se ve mientras está prendido el modo detallado (Ajustes → Diagnóstico). -->
+  <p class="marca-consola" id="marca-consola" hidden>
+    Modo detallado <button type="button" class="enlace">Apagar</button>
+  </p>
 
   <!-- Los avisos («Deshacer») se ven por encima de todo, también de los diálogos (ver avisos.js). -->
   <div class="notificacion" id="notificacion" role="status" popover="manual">

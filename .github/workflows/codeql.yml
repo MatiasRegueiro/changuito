@@ -1,5 +1,5 @@
 # Busca errores de seguridad en el código (CodeQL, de GitHub): con cada cambio
-# y una vez por mes, por si se descubren problemas nuevos.
+# y una vez por semana, por si se descubren problemas nuevos.
 name: Seguridad
 
 on:
@@ -10,7 +10,7 @@ on:
       - README.md
   pull_request:
   schedule:
-    - cron: "17 9 3 * *"
+    - cron: "17 9 * * 1"
 
 permissions: {}
 

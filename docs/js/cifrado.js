@@ -20,7 +20,7 @@
 // personas usan el mismo token.
 
 import { argon2id } from "./argon2.js";
-import { depurar } from "./depurar.js";
+import { anotar } from "./registro.js";
 import { ErrorDeValidacion, LARGO, limpiar, sinTildes, validarTexto } from "./texto.js";
 import { aBase64, aBytes, codigoAlAzar, deBase64, deBytes } from "./utiles.js";
 
@@ -242,7 +242,7 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
     claveDeContrasenia = await derivarClave(contrasenia, usuario);
   } catch (error) {
     if (error instanceof ErrorDeAcceso) throw error;
-    depurar("No se pudo derivar la clave:", error);
+    anotar(`No se pudo derivar la clave: ${error}`, error);
     throw new ErrorDeAcceso("Este navegador no pudo comprobar la contraseña. Actualizalo o probá con otro.");
   }
   let privada;

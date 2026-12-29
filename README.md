@@ -257,6 +257,10 @@ abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
   otro (paso 3) y lo carga en **Ajustes → Token de GitHub** con su contraseña.
   Las contraseñas de todos siguen igual.
+- **Algo anda raro y no sabés qué**: en **Ajustes → Diagnóstico** tocá **Copiar
+  informe** y mandáselo a quien te ayude. Dice qué hizo Changuito desde que lo
+  abriste, cuánto tardó y qué falló; no incluye contraseñas, el token ni los
+  nombres de los productos.
 - **Un precio tiene un ícono rojo**: la última consulta falló y se muestra el
   último precio conocido. El motivo está en el ícono rojo de debajo de
   **Actualizar precios**. Si la tienda cambió el link, se corrige solo.
@@ -370,11 +374,11 @@ prueba en Chrome falla, guarda las capturas), **Seguridad** lo revisa con CodeQL
 y **Publicar** arma la página y la publica. Dependabot propone las versiones
 nuevas de las herramientas una vez por mes.
 
-Para depurar en el navegador, abrí la página con `#depurar` al final de la
-dirección (o escribí `localStorage.setItem("changuito:depurar", "1")` en la
-consola): la consola muestra cada cambio que se guarda, los conflictos y las
-consultas a GitHub (nunca el token). Se apaga con
-`localStorage.removeItem("changuito:depurar")`.
+Para ver qué pasa por adentro: **Ajustes → Diagnóstico** tiene un informe de lo que
+hizo la página (pedidos a GitHub, tiempos, errores) sin datos privados, y el **modo
+detallado** (que también se prende abriendo la página con `#depurar` al final de la
+dirección) escribe todo en la consola del navegador. Mientras está prendido, se ve un
+cartelito amarillo abajo a la izquierda.
 
 Las pruebas del lector de precios están en el repositorio `changuito-datos`.
 

@@ -66,11 +66,15 @@ export async function construir(destino = join(RAIZ, "sitio")) {
     .filter((archivo) => archivo !== "acceso.json" && !archivo.startsWith("LICENCIAS/"))
     .sort();
   const contenidos = await Promise.all(guardados.map((archivo) => readFile(join(destino, archivo))));
-  const resumen = createHash("sha256").update(html).update(plantilla);
+  const { version: numero } = JSON.parse(await readFile(join(RAIZ, "package.json"), "utf8"));
+  const resumen = createHash("sha256").update(html).update(plantilla).update(numero);
   for (const contenido of contenidos) resumen.update(contenido);
   const version = resumen.digest("hex").slice(0, 12);
 
-  await writeFile(join(destino, "index.html"), html.replace("<html ", `<html data-version="${version}" `));
+  await writeFile(
+    join(destino, "index.html"),
+    html.replace("<html ", `<html data-version="${numero}-${version}" `),
+  );
   await armar({
     stdin: { contents: plantilla, resolveDir: RAIZ, sourcefile: "sw.js" },
     define: { VERSION: JSON.stringify(version), ARCHIVOS: JSON.stringify(["index.html", ...guardados]) },

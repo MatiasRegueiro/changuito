@@ -6,7 +6,7 @@
 // ("l-k3j9x0a1qz"), nunca con texto escrito por una persona. Así no se puede
 // leer ni escribir otro archivo del repositorio.
 
-import { depurar } from "./depurar.js";
+import { anotar } from "./registro.js";
 import { aBase64, aBytes, deBytes } from "./utiles.js";
 
 const API = "https://api.github.com";
@@ -82,7 +82,7 @@ export function json(datos) {
  * El identificador que le da git a un archivo con ese contenido. Es también su
  * ETag: con él se le puede preguntar a GitHub si el archivo sigue igual.
  */
-export async function shaDeGit(bytes) {
+async function shaDeGit(bytes) {
   const encabezado = aBytes(`blob ${bytes.length}\0`);
   const todo = new Uint8Array(encabezado.length + bytes.length);
   todo.set(encabezado);
@@ -109,6 +109,9 @@ export class GitHub {
   /** Hace un pedido. Devuelve { estado, datos }: el JSON o, con `crudo`, los bytes. */
   async #pedir(metodo, ruta, { cuerpo, encabezados = {}, crudo = false } = {}) {
     const texto = cuerpo === undefined ? undefined : JSON.stringify(cuerpo);
+    const inicio = performance.now();
+    const contar = (resultado) =>
+      anotar(`GitHub: ${metodo} ${nombreCorto(ruta)}: ${resultado} en ${Math.round(performance.now() - inicio)} ms`);
     let respuesta;
     try {
       respuesta = await this.#fetch(`${API}${ruta}`, {
@@ -128,10 +131,10 @@ export class GitHub {
         referrerPolicy: "no-referrer",
       });
     } catch {
-      depurar("GitHub:", metodo, ruta, "sin conexión");
+      contar("sin conexión");
       throw new ErrorDeRed("No hay conexión con GitHub. Revisá Internet y probá de nuevo.");
     }
-    depurar("GitHub:", metodo, ruta, respuesta.status);
+    contar(respuesta.status);
     const estado = respuesta.status;
     if (estado === 204 || estado === 304) return { estado, datos: null };
     if (respuesta.ok) {
@@ -265,6 +268,11 @@ export class GitHub {
       exito: guardados || conclusion === "success",
     };
   }
+}
+
+/** "/repos/ana/changuito-datos/contents/precios.json" → "precios.json". */
+function nombreCorto(ruta) {
+  return ruta.replace(/^\/repos\/[^/]+\/[^/]+\/?/, "").replace(/^contents\/|\?.*$/g, "") || "repositorio";
 }
 
 async function errorDeRespuesta(respuesta) {

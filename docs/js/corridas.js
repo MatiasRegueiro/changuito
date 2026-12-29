@@ -1,9 +1,9 @@
 // Pedidos al lector de precios (GitHub Actions) y seguimiento hasta que terminan.
 // Los pedidos en curso se recuerdan, así que recargar la página no los pierde.
 
-import { depurar } from "./depurar.js";
 import { ErrorDeGitHub, esperar } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
+import { anotar } from "./registro.js";
 
 const INTERVALO = 1500;
 const SIN_NUMERO = 60_000;
@@ -63,7 +63,7 @@ export class LectorDePrecios extends EventTarget {
       const promesa = (async () => {
         const desde = Date.now();
         const id = await this.#github.pedirPrecios(this.#repo, link);
-        depurar("Lector de precios: corrida", id, "para", link || "todos los productos");
+        anotar(`Lector de precios: corrida ${id}, ${link ? "de un producto" : "de todos los productos"}`, link);
         return this.#esperarCorrida(link, id, desde);
       })();
       this.#registrar(link, promesa);
@@ -105,8 +105,11 @@ export class LectorDePrecios extends EventTarget {
     for (;;) {
       await esperar(INTERVALO);
       const { fase, terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
-      depurar("Lector de precios: corrida", id, terminada ? (exito ? "guardó los precios" : "falló") : fase);
-      if (terminada) return exito;
+      if (terminada) {
+        const segundos = Math.round((Date.now() - desde) / 1000);
+        anotar(`Lector de precios: corrida ${id} ${exito ? "lista" : "con error"} a los ${segundos} s`);
+        return exito;
+      }
       const enCurso = this.#enCurso.get(link);
       if (enCurso.fase !== fase) {
         enCurso.fase = fase;

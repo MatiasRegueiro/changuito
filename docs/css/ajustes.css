@@ -84,6 +84,35 @@
   margin-bottom: 0.75rem;
 }
 
+.informe {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 2px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--papel);
+  color: var(--tinta);
+  font: 400 var(--chica)/1.5 var(--texto);
+  resize: vertical;
+}
+
+/* Para no olvidarse prendido el modo detallado. */
+.marca-consola {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  z-index: 12;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  border-radius: 0 var(--radio) 0 0;
+  background: var(--resaltador);
+  color: var(--tinta);
+  font-size: var(--chica);
+}
+
+.marca-consola .enlace {
+  color: inherit;
+}
+
 /* Lo que no se puede deshacer, con el margen rojo del cuaderno. */
 .seccion-cuenta .formulario-peligro {
   margin-bottom: 0.75rem;

@@ -3,7 +3,7 @@
 // bajan solas y se usan la próxima vez que se abre o se recarga la página.
 
 import { programaPropio } from "./confiable.js";
-import { depurar } from "./depurar.js";
+import { anotar } from "./registro.js";
 
 const REVISAR_CADA = 60 * 60_000;
 
@@ -15,6 +15,6 @@ export async function guardarPagina(alHaberNueva) {
     const registro = await navigator.serviceWorker.register(programaPropio("sw.js"));
     setInterval(() => registro.update().catch(() => {}), REVISAR_CADA);
   } catch (error) {
-    depurar("No se pudo guardar la página en el dispositivo:", error);
+    anotar(`No se pudo guardar la página en el dispositivo: ${error}`, error);
   }
 }

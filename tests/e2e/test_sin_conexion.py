@@ -13,7 +13,7 @@ from conftest import Abrir
 from playwright.sync_api import Page, expect
 from simulacion import SITIO, GitHubSimulado, servir
 
-VERSION = re.compile(r'data-version="([\w-]+)"')
+VERSION = re.compile(r'data-version="[\d.]+-([\w-]+)"')
 
 
 @pytest.fixture
@@ -130,5 +130,5 @@ def test_version_nueva(abrir: Abrir, copia: Path) -> None:
             aviso(page).locator("button").click()
         else:
             page.reload()
-        expect(html).to_have_attribute("data-version", nombre, timeout=10000)
+        expect(html).to_have_attribute("data-version", re.compile(f"-{nombre}$"), timeout=10000)
         expect(page.locator(".producto").first).to_be_visible(timeout=10000)
