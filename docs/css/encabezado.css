@@ -1,0 +1,703 @@
+/* Lo que queda arriba: marca, buscador, precios, carrito, pestañas, filtros y menú. */
+
+/* En la compu quedan fijos arriba el encabezado y, debajo, las pestañas con la
+   barra de la lista; en el celular, solo las pestañas y la barra (ver abajo). */
+.encabezado {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  background: var(--papel);
+}
+
+.encabezado-lista {
+  position: sticky;
+  top: var(--alto-encabezado, 0);
+  z-index: 10;
+  background: var(--papel);
+  border-bottom: 1px solid var(--linea);
+}
+
+.encabezado-fila,
+.barra-lista {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem var(--margen);
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--birome);
+  font: 700 var(--grande)/1 var(--mano);
+  letter-spacing: -0.01em;
+}
+
+.marca .icono {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.herramientas {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1rem;
+  margin-left: auto;
+}
+
+.herramientas .enlace {
+  color: var(--grafito);
+  text-decoration: none;
+}
+
+.herramientas .enlace:hover {
+  color: var(--tinta);
+}
+
+.icono-actualizar {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.actualizando .icono-actualizar {
+  animation: girar 1.1s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Debajo de «Actualizar precios», solo si hace falta: "Precios de ayer · 2 sin
+   actualizar", con un ícono que muestra cuáles. No ocupa lugar: al aparecer, nada
+   se mueve. */
+.actualizar-caja {
+  position: relative;
+}
+
+.estado-precios {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  translate: -50% 0;
+  color: var(--grafito);
+  font-size: var(--chica);
+  white-space: nowrap;
+}
+
+.estado-precios p {
+  margin: 0;
+}
+
+.ver-fallidos {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--lapicera);
+  cursor: pointer;
+}
+
+.ver-fallidos:hover {
+  background: var(--pasar-mouse);
+}
+
+.fallido {
+  display: grid;
+  padding: 0.35rem;
+  margin-inline: -0.35rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fallido:hover {
+  background: var(--pasar-mouse);
+}
+
+.fallido span {
+  color: var(--error-texto);
+}
+
+.acciones-lista {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-left: auto;
+}
+
+/* --- Buscador --- */
+
+.buscador {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 8rem;
+  max-width: 30rem;
+}
+
+.buscador input {
+  width: 100%;
+  padding: 0.55rem 2.5rem 0.55rem 2.4rem;
+  border: 2px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta);
+  font: inherit;
+}
+
+.buscador input:focus {
+  border-color: var(--birome);
+  outline: none;
+}
+
+.buscador input::placeholder {
+  color: var(--grafito);
+}
+
+.icono-lupa {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--grafito);
+  pointer-events: none;
+}
+
+.atajo {
+  position: absolute;
+  right: 0.6rem;
+  top: 50%;
+  translate: 0 -50%;
+  min-width: 1.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--linea);
+  border-radius: 4px;
+  color: var(--grafito);
+  font: 700 var(--chica)/1.4 var(--texto);
+  text-align: center;
+}
+
+.buscador input:focus ~ .atajo,
+.buscador input:not(:placeholder-shown) ~ .atajo {
+  display: none;
+}
+
+/* --- Filtros e interruptor --- */
+
+.filtros {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  border-radius: var(--radio);
+  background: none;
+  color: var(--grafito);
+  font: 700 var(--normal)/1.3 var(--texto);
+  cursor: pointer;
+}
+
+.filtro:hover,
+.filtro[aria-pressed="true"] {
+  color: var(--tinta);
+}
+
+/* El filtro elegido queda "pasado con resaltador". */
+.filtro[aria-pressed="true"] .filtro-texto {
+  background: linear-gradient(100deg, transparent 0.1em, var(--resaltador) 0.25em,
+    var(--resaltador) calc(100% - 0.2em), transparent calc(100% - 0.05em))
+    0 70% / 100% 70% no-repeat;
+}
+
+.cuenta {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Menú "Más acciones" de la pestaña --- */
+
+.menu-acciones {
+  position: relative;
+}
+
+.boton-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  color: var(--grafito);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.boton-menu:hover,
+.boton-menu[aria-expanded="true"] {
+  color: var(--tinta);
+}
+
+.boton-menu .icono-flecha {
+  width: 0.8rem;
+  height: 0.8rem;
+  transition: rotate 0.15s;
+}
+
+.boton-menu[aria-expanded="true"] .icono-flecha {
+  rotate: 180deg;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 15rem;
+  padding: 0.35rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+  transition: opacity 0.12s ease-out, translate 0.12s ease-out, display 0.12s allow-discrete;
+
+  @starting-style {
+    opacity: 0;
+    translate: 0 -0.35rem;
+  }
+}
+
+.menu[hidden] {
+  display: none;
+  opacity: 0;
+  translate: 0 -0.35rem;
+}
+
+.menu [role^="menuitem"] {
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--tinta);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu [role^="menuitem"]:hover,
+.menu [role^="menuitem"]:focus-visible {
+  background: var(--pasar-mouse);
+  outline: none;
+}
+
+.menu [role^="menuitem"][hidden] {
+  display: none;
+}
+
+/* Opciones que se prenden y apagan: una tilde a la izquierda. */
+.menu [role="menuitemcheckbox"]::before {
+  content: "";
+  display: inline-block;
+  width: 1.1rem;
+}
+
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before {
+  content: "✓";
+  color: var(--birome);
+  font-weight: 700;
+}
+
+.menu-separador {
+  height: 1px;
+  margin: 0.3rem 0.5rem;
+  background: var(--linea);
+}
+
+/* Lo que solo está en el celular, y lo que pasa al menú cuando no entra en la barra. */
+.solo-celular,
+.solo-angosto {
+  display: none;
+}
+
+.interruptor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: var(--tinta);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.interruptor-pista {
+  position: relative;
+  width: 2.3rem;
+  height: 1.3rem;
+  border: 2px solid var(--grafito);
+  border-radius: 1rem;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.interruptor-pista::after {
+  content: "";
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--grafito);
+  transition: translate 0.15s ease-out, background-color 0.15s;
+}
+
+.interruptor[aria-pressed="true"] .interruptor-pista {
+  border-color: var(--birome);
+  background: var(--birome);
+}
+
+.interruptor[aria-pressed="true"] .interruptor-pista::after {
+  translate: 1rem 0;
+  background: var(--sobre-color);
+}
+
+/* --- Pestañas (un comercio cada una), como separadores de carpeta --- */
+
+.fila-pestanias {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem 0.75rem;
+  padding: 0.25rem var(--margen) 0;
+}
+
+/* Si no entran en una fila, pasan a la siguiente (sin barra de desplazamiento). */
+.pestanias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.pestania {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+  margin-bottom: -1px;
+  padding: 0.3rem 1rem 0.2rem;
+  border: 1px solid var(--linea);
+  border-bottom: 0;
+  border-radius: 0.6rem 0.6rem 0 0;
+  background: var(--cuadricula);
+  color: var(--grafito);
+  font: 700 var(--titulo)/1.3 var(--mano);
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.pestania:hover {
+  color: var(--tinta);
+}
+
+/* La pestaña elegida es parte de la hoja: mismo papel y un borde de birome arriba. */
+.pestania[aria-selected="true"] {
+  position: relative;
+  padding-top: 0.45rem;
+  border-top: 3px solid var(--birome);
+  background: var(--papel);
+  color: var(--birome);
+}
+
+.pestania:focus-visible {
+  outline: 2px solid var(--birome);
+  outline-offset: -4px;
+}
+
+/* Al arrastrar un producto hasta una pestaña, se marca como destino. */
+.pestania.destino {
+  background: var(--destino);
+  color: var(--birome);
+  outline: 2px dashed var(--birome);
+  outline-offset: -3px;
+}
+
+.faltan-pestania {
+  min-width: 1.4rem;
+  padding: 0 0.3rem;
+  border-radius: 3px;
+  background: var(--resaltador);
+  color: var(--tinta);
+  font: 700 var(--chica)/1.4 var(--texto);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.agregar-pestania {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  padding: 0.35rem 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--grafito);
+  font: 700 var(--chica)/1.3 var(--texto);
+  cursor: pointer;
+}
+
+.agregar-pestania:hover {
+  color: var(--birome);
+}
+
+/* La barra queda sobre el papel de la pestaña elegida. */
+.fila-pestanias + .barra-lista {
+  border-top: 1px solid var(--linea);
+}
+
+/* Selector de quien administra para ver otras listas. */
+.ver-lista {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  color: var(--grafito);
+  font-size: var(--chica);
+}
+
+.ver-lista select {
+  width: auto;
+  padding-block: 0.3rem;
+}
+
+/* Viendo la lista de otra persona: el selector queda resaltado para no olvidarlo. */
+.ver-lista.ajena select {
+  border-color: var(--lapicera);
+  background: var(--resaltador);
+  color: var(--tinta);
+}
+
+.abrir-ajustes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.abrir-ajustes .icono {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* Con el dedo, todo lo que se toca mide al menos 44 px. */
+@media (pointer: coarse) {
+  .filtro,
+  .boton-menu,
+  .menu [role^="menuitem"],
+  .interruptor,
+  .agregar-pestania,
+  .pestania,
+  .ver-lista select {
+    min-height: 2.75rem;
+  }
+
+  .abrir-ajustes,
+  .ver-fallidos {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+}
+
+/* Tabletas y ventanas angostas: para que todo entre en un renglón, algunos botones
+   quedan solo con el ícono (el nombre sigue para los lectores de pantalla). */
+@media (max-width: 75rem) {
+  #nombre-usuario,
+  #actualizar-precios:not(.actualizando) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Los interruptores se manejan desde el menú. */
+  .acciones-lista .interruptor {
+    display: none;
+  }
+
+  /* "revert" vuelve al estilo del navegador: respeta [hidden]. */
+  .solo-angosto {
+    display: revert;
+  }
+}
+
+@media (40rem < width <= 75rem) {
+  .ver-lista span,
+  .atajo {
+    display: none;
+  }
+
+  .buscador input {
+    padding-right: 0.75rem;
+  }
+}
+
+@media (40rem < width <= 60rem) {
+  #actualizar-precios.actualizando span {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* El encabezado se va al bajar; las pestañas y los filtros quedan fijos. */
+  .encabezado {
+    position: static;
+  }
+
+  .encabezado-lista {
+    top: 0;
+  }
+
+  /* Arriba la marca y Ajustes; después precios y carrito; abajo, el buscador. */
+  .encabezado-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 0.25rem;
+    padding-block: 0.5rem 0.75rem;
+  }
+
+  .herramientas {
+    display: contents;
+  }
+
+  .marca {
+    order: 1;
+  }
+
+  .encabezado .abrir-ajustes {
+    order: 2;
+    justify-self: end;
+  }
+
+  /* El botón (solo el ícono, salvo mientras actualiza) y, al lado, el aviso. */
+  .actualizar-caja {
+    order: 3;
+    display: flex;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .estado-precios {
+    position: static;
+    translate: none;
+  }
+
+  .boton-carrito {
+    order: 5;
+  }
+
+  .ver-lista {
+    order: 6;
+    grid-column: 1 / -1;
+  }
+
+  .ver-lista select {
+    flex: 1;
+  }
+
+  .buscador {
+    order: 7;
+    grid-column: 1 / -1;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .atajo {
+    display: none;
+  }
+
+  .barra-lista {
+    justify-content: space-between;
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  .filtros {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .filtro {
+    padding-inline: 0.5rem;
+  }
+
+  .menu {
+    right: 0;
+    left: auto;
+  }
+
+  /* Los interruptores y las pestañas se manejan desde el menú; "Agregar
+     producto", flotando abajo. */
+  .acciones-lista .interruptor,
+  .agregar-pestania,
+  .solo-compu {
+    display: none;
+  }
+
+  /* "revert" vuelve al estilo del navegador: respeta [hidden]. */
+  .solo-celular {
+    display: revert;
+  }
+
+  .acciones-lista {
+    margin: 0;
+  }
+
+  .acciones-lista .boton-principal {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    z-index: 12;
+    padding: 0.9rem 1.2rem;
+    border-radius: 999px;
+    box-shadow: var(--sombra);
+  }
+
+  .fila-pestanias {
+    padding-top: 0.5rem;
+  }
+
+  .pestania {
+    padding-inline: 0.8rem;
+  }
+}
+
+/* Celulares muy angostos: que los filtros y «Más» entren en un renglón. */
+@media (max-width: 22rem) {
+  .filtro {
+    gap: 0.25rem;
+    padding-inline: 0.3rem;
+  }
+
+  .boton-menu {
+    padding-inline: 0.25rem;
+  }
+}

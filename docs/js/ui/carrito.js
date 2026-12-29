@@ -16,6 +16,7 @@ import {
   formatearPrecioRedondo,
   plural,
 } from "../texto.js";
+import { resaltarCambio } from "./animar.js";
 import { abrirDialogo, prepararDialogo } from "./dialogos.js";
 import { $, $$, clonar, crear } from "./dom.js";
 
@@ -25,6 +26,7 @@ export class DialogoCarrito {
   #obtener;
   #cantidades;
   #soloUrgentes = leerPreferencia("carritoSoloUrgentes", false) === true;
+  #ultimo = {}; // { pestania, total }, para mostrar cuándo cambia el total.
 
   /**
    * `obtener()` devuelve { datos, pestania, precios } de lo que se está viendo
@@ -105,6 +107,9 @@ export class DialogoCarrito {
     const cuales = this.#soloUrgentes ? " (solo urgentes)" : "";
     this.#boton.hidden = false;
     $("#total-carrito").textContent = formatearPrecioRedondo(carrito.total);
+    const cambio = this.#ultimo.pestania === pestania.id && this.#ultimo.total !== carrito.total;
+    this.#ultimo = { pestania: pestania.id, total: carrito.total };
+    if (cambio) for (const id of ["#total-carrito", "#carrito-total"]) resaltarCambio($(id));
     this.#boton.setAttribute(
       "aria-label",
       `Carrito de ${pestania.nombre}${cuales}: ${plural(carrito.items.length, "producto")}, ` +
@@ -134,11 +139,15 @@ export class DialogoCarrito {
       ? `No hay productos urgentes en ${pestania.nombre}.`
       : "Marcá lo que falta y acá vas a ver cuánto suma, con las promos de la tienda.";
     $("#pie-carrito").hidden = carrito.items.length === 0;
-    this.#dibujarProductos(carrito.items.filter(({ costo }) => costo));
-    this.#dibujarSinPrecio(carrito.items.filter(({ costo }) => !costo), NOMBRE_TIENDA[pestania.tienda]);
+    const [conPrecio, sinPrecio] = [true, false].map((tiene) => carrito.items.filter(({ costo }) => Boolean(costo) === tiene));
+    this.#dibujarProductos(conPrecio);
+    this.#dibujarSinPrecio(sinPrecio, NOMBRE_TIENDA[pestania.tienda]);
+    $("#carrito-cuantos").textContent = `Total de ${plural(conPrecio.length, "producto")}`;
+    $("#carrito-faltantes").textContent = sinPrecio.length ? `${sinPrecio.length} sin precio.` : "";
     for (const renglon of $$(".con-ahorro", this.#dialogo)) renglon.hidden = !carrito.ahorro;
     $("#carrito-sin-promo").textContent = formatearPrecio(carrito.sinPromo);
     $("#carrito-ahorro").textContent = `− ${formatearPrecio(carrito.ahorro)}`;
+    $("#carrito-ahorro-corto").textContent = formatearPrecio(carrito.ahorro);
     $("#carrito-total").textContent = formatearPrecio(carrito.total);
   }
 

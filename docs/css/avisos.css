@@ -1,0 +1,80 @@
+/* La banda sin conexión, los errores y los avisos del pie. */
+
+.banda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem var(--margen);
+  border-left: 4px solid var(--lapicera);
+  background: var(--error-fondo);
+  color: var(--error-texto);
+  font-weight: 700;
+}
+
+.banda p {
+  margin: 0;
+}
+
+.error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--lapicera);
+  background: var(--error-fondo);
+  color: var(--error-texto);
+  font-weight: 700;
+}
+
+.aviso-ok {
+  margin: 0;
+  color: var(--ok-texto);
+  font-weight: 700;
+}
+
+/* Entra y se va con suavidad (y, como todo popover, por encima de los diálogos). */
+.notificacion {
+  position: fixed;
+  inset: auto auto 1.5rem 50%;
+  gap: 1rem;
+  align-items: center;
+  width: max-content;
+  max-width: min(38rem, calc(100% - 2rem));
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border: 0;
+  border-radius: var(--radio);
+  background: var(--tinta);
+  color: var(--papel);
+  font-size: var(--normal);
+  font-weight: 700;
+  box-shadow: var(--sombra);
+  opacity: 0;
+  translate: -50% 0.75rem;
+  transition: opacity 0.15s ease-out, translate 0.15s ease-out, display 0.15s allow-discrete,
+    overlay 0.15s allow-discrete;
+}
+
+.notificacion:popover-open {
+  display: flex;
+  opacity: 1;
+  translate: -50% 0;
+
+  @starting-style {
+    opacity: 0;
+    translate: -50% 0.75rem;
+  }
+}
+
+.notificacion .enlace {
+  color: inherit;
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  /* Los avisos ("Deshacer"), arriba del botón flotante. */
+  .notificacion {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    width: calc(100% - 2rem);
+    justify-content: space-between;
+  }
+}

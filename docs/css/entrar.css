@@ -1,0 +1,94 @@
+/* Las pantallas para entrar y para configurar. */
+
+.pantalla-suelta {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 3rem 1rem;
+}
+
+.panel {
+  width: 100%;
+  max-width: 25rem;
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+
+.panel-ancho {
+  max-width: 46rem;
+}
+
+.panel-ancho > p {
+  margin: 0 0 1.25rem;
+}
+
+.panel-acceso {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.titulo-marca {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  color: var(--birome);
+  font: 700 var(--grande)/1.15 var(--mano);
+}
+
+.panel-acceso .titulo-marca {
+  justify-content: center;
+  margin-bottom: 0.5rem;
+}
+
+.titulo-marca .icono {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+/* El nombre "pasado con resaltador", como el título de una hoja. */
+.trazo {
+  padding: 0 0.15em;
+  background: linear-gradient(100deg, transparent 0.08em, var(--resaltador) 0.22em,
+    var(--resaltador) calc(100% - 0.18em), transparent calc(100% - 0.04em))
+    0 78% / 100% 46% no-repeat;
+}
+
+.grupo {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--linea);
+}
+
+.grupo > legend {
+  padding: 0 0.5rem 0 0;
+  color: var(--birome);
+  font: 700 var(--titulo)/1.2 var(--mano);
+}
+
+.grupo > .ayuda {
+  margin-top: -0.25rem;
+}
+
+.mas-opciones > summary {
+  width: fit-content;
+  color: var(--grafito);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mas-opciones .fila-campos {
+  margin-top: 0.75rem;
+}
+
+.progreso {
+  margin: 0;
+  color: var(--grafito);
+  font-weight: 700;
+}

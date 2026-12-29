@@ -1,0 +1,105 @@
+/* Ajustes y las listas de categorías y de personas. */
+
+.lista-categorias,
+.lista-personas {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-categorias li,
+.lista-personas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--linea);
+}
+
+.lista-categorias li {
+  flex-wrap: nowrap;
+}
+
+.lista-categorias .fila-boton {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+
+.lista-categorias .cantidad {
+  min-width: 5rem;
+  text-align: right;
+}
+
+.lista-personas li > span:first-child {
+  flex: 1;
+}
+
+.seccion-cuenta {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--linea);
+}
+
+.seccion-tema {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.seccion-tema label {
+  font-weight: 700;
+}
+
+.seccion-tema select {
+  width: auto;
+}
+
+.seccion-orden {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.lista-programas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 0.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.seccion-cuenta > summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.seccion-cuenta[open] > summary {
+  margin-bottom: 0.9rem;
+}
+
+.seccion-cuenta .lista-personas {
+  margin-bottom: 0.75rem;
+}
+
+/* Lo que no se puede deshacer, con el margen rojo del cuaderno. */
+.seccion-cuenta .formulario-peligro {
+  margin-bottom: 0.75rem;
+  padding-left: 1rem;
+  border-left: 4px solid var(--lapicera);
+}
+
+.formulario-peligro p {
+  margin: 0;
+}
+
+/* Una sección adentro de otra (en «Personas»). */
+.seccion-cuenta .seccion-cuenta {
+  padding-block: 0.75rem;
+}
+
+.seccion-cuenta .seccion-cuenta:last-child {
+  padding-bottom: 0;
+}

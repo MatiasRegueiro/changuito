@@ -1,0 +1,364 @@
+/* Lo que usa toda la página: letras, colores, botones y textos de ayuda. */
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("../fuentes/atkinson-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("../fuentes/atkinson-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Kalam";
+  src: url("../fuentes/kalam-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --papel: #fbfcfd;
+  --cuadricula: #e7ecf4;
+  --linea: #d3dbe8;
+  --superficie: #ffffff;
+  --tinta: #1a2440;
+  --tinta-suave: #4b5470;
+  --birome: #2447b0;
+  --birome-fuerte: #1b3586;
+  --grafito: #626c86;
+  --resaltador: #ffe45c;
+  --resaltador-urgente: #ffc4bc;
+  --lapicera: #c8241c;
+  --sobre-color: #ffffff;
+  --pasar-mouse: rgb(36 71 176 / 0.06);
+  --destino: rgb(36 71 176 / 0.08);
+  --error-fondo: #fdeeec;
+  --error-texto: #8a1712;
+  --ok-texto: #1d6b3a;
+  --sombra: 0 1.25rem 3rem rgb(26 36 64 / 0.22);
+  --fondo-dialogo: rgb(26 36 64 / 0.4);
+
+  /* Arial ocupa casi lo mismo (2% más): mientras baja la letra, nada se mueve. */
+  --texto: "Atkinson Hyperlegible Next", Arial, system-ui, sans-serif;
+  --mano: "Kalam", "Segoe Print", "Comic Sans MS", cursive;
+
+  /* Cuatro tamaños de letra: 13, 16, 20 y 28 px. */
+  --chica: 0.8125rem;
+  --normal: 1rem;
+  --titulo: 1.25rem;
+  --grande: 1.75rem;
+
+  /* Trazo irregular de birome: encierra el precio más barato y lo urgente. */
+  --trazo-a-mano: 50% 46% 52% 44% / 55% 50% 48% 52%;
+  --paso: 24px;
+  --radio: 6px;
+  /* El contenido queda centrado en 100rem; las líneas llegan de borde a borde. */
+  --margen: max(clamp(1rem, 3vw, 2.5rem), calc((100% - 100rem) / 2 + 2.5rem));
+  --ancho-precio: 7.6rem;
+  --ancho-icono: 1.6rem; /* El lugar del ícono de la rebaja, a la derecha del precio. */
+
+  color-scheme: light;
+}
+
+/* La hoja de noche: el mismo cuaderno con la luz apagada. */
+:root[data-tema="oscuro"] {
+  --papel: #121827;
+  --cuadricula: #1a2235;
+  --linea: #2d3853;
+  --superficie: #1a2134;
+  --tinta: #e4e8f3;
+  --tinta-suave: #c3c9da;
+  --birome: #93acff;
+  --birome-fuerte: #b7c7ff;
+  --grafito: #98a2bc;
+  --resaltador: rgb(255 214 10 / 0.34);
+  --resaltador-urgente: rgb(255 92 72 / 0.38);
+  --lapicera: #ff8577;
+  --sobre-color: #10162a;
+  --pasar-mouse: rgb(147 172 255 / 0.08);
+  --destino: rgb(147 172 255 / 0.12);
+  --error-fondo: #3b1b20;
+  --error-texto: #ffb8ae;
+  --ok-texto: #8fe0aa;
+  --sombra: 0 1.25rem 3rem rgb(0 0 0 / 0.5);
+  --fondo-dialogo: rgb(4 8 18 / 0.65);
+
+  color-scheme: dark;
+}
+
+[data-en-marco] body {
+  display: none;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Lo que se desliza hasta quedar a la vista no queda tapado por el encabezado fijo. */
+  scroll-padding-top: calc(var(--alto-fijo, 0px) + 0.75rem);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--tinta);
+  background-color: var(--papel);
+  background-image:
+    linear-gradient(var(--cuadricula) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cuadricula) 1px, transparent 1px);
+  background-size: var(--paso) var(--paso);
+  font: 400 var(--normal)/1.5 var(--texto);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+a,
+.enlace {
+  color: var(--birome);
+}
+
+:focus-visible {
+  outline: 3px solid var(--birome);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.saltar {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 40;
+  padding: 0.5rem 1rem;
+  background: var(--tinta);
+  color: var(--papel);
+}
+
+.saltar:focus {
+  top: 1rem;
+}
+
+.icono {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.sin-js {
+  margin: 2rem;
+}
+
+/* --- Botones --- */
+
+button {
+  font: inherit;
+}
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.95rem;
+  border: 2px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta);
+  font: 700 var(--normal)/1.25 var(--texto);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.boton:hover {
+  border-color: var(--grafito);
+}
+
+.boton:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.boton-principal {
+  border-color: var(--birome);
+  background: var(--birome);
+  color: var(--sobre-color);
+}
+
+.boton-principal:hover {
+  border-color: var(--birome-fuerte);
+  background: var(--birome-fuerte);
+}
+
+.boton-peligro {
+  border-color: var(--lapicera);
+  background: var(--lapicera);
+  color: var(--sobre-color);
+}
+
+.boton-peligro:hover {
+  border-color: var(--lapicera);
+  filter: brightness(0.92);
+}
+
+.boton-ancho {
+  width: 100%;
+}
+
+.boton-icono {
+  display: inline-grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--grafito);
+  cursor: pointer;
+}
+
+.boton-icono:hover {
+  background: var(--pasar-mouse);
+  color: var(--tinta);
+}
+
+.boton-icono .icono {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.enlace {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.enlace-peligro {
+  color: var(--lapicera);
+}
+
+/* Al apretarlos, se hunden un poco: se nota que respondieron. */
+:is(.boton, .boton-icono, .enlace, .filtro, .urgente, .editar, .ver-precio, .agregar-aca):active:not(:disabled) {
+  scale: 0.96;
+}
+
+.boton:active:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+/* Un campo con un botón adentro, a la derecha («Mostrar» la contraseña). */
+.campo-con-boton {
+  position: relative;
+}
+
+.campo-con-boton input {
+  padding-right: 5.5rem;
+}
+
+.campo-con-boton .enlace {
+  position: absolute;
+  inset: 0 0 0 auto;
+  padding: 0 0.75rem;
+  font-size: var(--chica);
+}
+
+/* Casilla con texto (por ejemplo, "Empezar con una copia de mi lista"). */
+.casilla-opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+
+.casilla-opcion input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--birome);
+}
+
+/* La explicación de una casilla, alineada con su texto. */
+.ayuda-de-casilla {
+  margin-top: 0.15rem;
+  padding-left: 1.65rem;
+}
+
+/* Explicaciones y listas que se abren solo si interesan. */
+.plegado {
+  color: var(--grafito);
+  font-size: var(--chica);
+}
+
+.plegado summary {
+  width: fit-content;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.plegado > :not(summary) {
+  margin: 0.35rem 0 0;
+}
+
+.plegado ul {
+  padding-left: 1.1rem;
+}
+
+.ayuda,
+.cantidad {
+  margin: 0;
+  color: var(--grafito);
+  font-size: var(--chica);
+}
+
+/* Con el dedo, todo lo que se toca mide al menos 44 px. */
+@media (pointer: coarse) {
+  .boton {
+    min-height: 2.75rem;
+  }
+
+  .plegado summary {
+    min-height: 2.75rem;
+    align-content: center;
+  }
+
+  .boton-icono {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

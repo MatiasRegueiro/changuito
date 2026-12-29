@@ -233,8 +233,8 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   de Día y encierra en un círculo el más barato. Si los envases son distintos,
   compara y muestra el precio por kilo o por litro. Con **Precios con
   descuento** activado, compara los precios con descuento; si no, el de una
-  unidad sin promos. En el celular, este interruptor y el de
-  precios con descuento están en **Más**.
+  unidad sin promos. En el celular y en las tabletas, este
+  interruptor y el de precios con descuento están en **Más**.
 - **La lista de otra persona** (solo quien administra): arriba aparece
   **Lista de**; elegí a la persona para ver y editar su lista. Mientras no
   sea la tuya, el selector queda resaltado en amarillo.
@@ -346,6 +346,7 @@ http://localhost:8000.
 |---|---|
 | `docs/js/` | La lógica: lista (`modelo.js`, `acciones.js`), guardado (`almacen.js`, `github.js`, `conexion.js`), precios, cifrado y sesión |
 | `docs/js/ui/` | La pantalla: la lista, los diálogos y las animaciones |
+| `docs/css/` | Los estilos, un archivo por parte de la pantalla (se publican juntos) |
 | `herramientas/` | Lo que arma la página (`construir.mjs`, `sw.js`) y dibuja los íconos |
 | `tests/` | Pruebas unitarias y, en `e2e/`, las de punta a punta |
 

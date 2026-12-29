@@ -16,7 +16,7 @@ import {
 import { masBarata, resumir, tamaniosDistintos } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { plural } from "../texto.js";
-import { deslizarCambio, seVe } from "./animar.js";
+import { deslizarCambio, entrarDesde, seVe } from "./animar.js";
 import { Arrastre } from "./arrastre.js";
 import { $, $$, clonar, crear, senalar } from "./dom.js";
 import { prepararMenu } from "./menu.js";
@@ -130,7 +130,7 @@ export class VistaLista {
     const { programas } = this.#datos.ajustes;
     const firma = firmaDe(this.#datos, this.#pestania, [this.#comparar, this.#descuentos, programas]);
     const soloEstados = firma === this.#firma;
-    const esLaMisma = this.#dibujada === this.#pestania;
+    const anterior = this.#dibujada;
     this.#firma = firma;
     this.#dibujada = this.#pestania;
     this.#dibujarPestanias();
@@ -138,10 +138,12 @@ export class VistaLista {
       this.#actualizarEstados();
       this.#recontar();
       this.#aplicarFiltros();
-    } else if (esLaMisma) {
-      deslizarCambio(this.#elementosALaVista, () => this.#dibujar());
+    } else if (anterior === this.#pestania) {
+      deslizarCambio(this.#hoja, this.#elementosALaVista, () => this.#dibujar());
     } else {
       this.#dibujar();
+      const lugar = (id) => this.#datos.pestanias.findIndex((p) => p.id === id);
+      if (lugar(anterior) !== -1) entrarDesde(this.#hoja, lugar(this.#pestania) > lugar(anterior) ? 1 : -1);
     }
   }
 
@@ -378,8 +380,10 @@ export class VistaLista {
   #alternarTodas() {
     const detalles = $$(".categoria details", this.#hoja);
     const abrir = !detalles.some((d) => d.open);
+    deslizarCambio(this.#hoja, this.#elementosALaVista, () => {
+      for (const detalle of detalles) detalle.open = abrir;
+    });
     for (const detalle of detalles) {
-      detalle.open = abrir;
       const id = detalle.closest(".categoria").dataset.categoria;
       if (abrir) this.#cerradas.delete(id);
       else this.#cerradas.add(id);
@@ -469,7 +473,7 @@ export class VistaLista {
       boton.setAttribute("aria-pressed", String(boton.dataset.filtro === filtro));
     }
     guardarPreferencia("filtro", filtro);
-    deslizarCambio(this.#elementosALaVista, () => this.#aplicarFiltros());
+    deslizarCambio(this.#hoja, this.#elementosALaVista, () => this.#aplicarFiltros());
   }
 
   #recordarApertura(id, abierta) {
@@ -565,6 +569,15 @@ export class VistaLista {
   }
 
   #alHacerClic(evento) {
+    const titulo = evento.target.closest(".titulo-categoria");
+    if (titulo) {
+      evento.preventDefault(); // En lugar de abrir o cerrar de golpe.
+      const detalles = titulo.closest("details");
+      deslizarCambio(this.#hoja, this.#elementosALaVista, () => {
+        detalles.open = !detalles.open;
+      });
+      return;
+    }
     const agregar = evento.target.closest(".agregar-aca");
     if (agregar) {
       this.#al.agregar({ categoria: agregar.dataset.categoria });

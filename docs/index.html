@@ -195,7 +195,7 @@
         <nav class="herramientas" aria-label="Opciones">
           <label class="ver-lista" id="ver-lista-caja" hidden>
             <span>Lista de</span>
-            <select id="ver-lista"></select>
+            <select id="ver-lista" aria-label="Lista de"></select>
           </label>
           <button type="button" class="enlace abrir-ajustes" id="abrir-cuenta" title="Ajustes">
             <svg class="icono" aria-hidden="true"><use href="#i-ajustes"/></svg>
@@ -256,8 +256,8 @@
             <button type="button" role="menuitem" data-menu="desmarcar-urgentes">Desmarcar urgentes</button>
             <button type="button" role="menuitem" data-menu="plegar">Colapsar todo</button>
             <div class="menu-separador" role="separator"></div>
-            <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-celular" data-menu="descuentos">Precios con descuento</button>
-            <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-celular" data-menu="comparar">Comparar con Día</button>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-angosto" data-menu="descuentos">Precios con descuento</button>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" class="solo-angosto" data-menu="comparar">Comparar con Día</button>
             <button type="button" role="menuitem" data-menu="buscar-dia">Buscar productos en Día</button>
             <button type="button" role="menuitem" data-menu="parecidos">Revisar parecidos en Día</button>
             <div class="menu-separador" role="separator"></div>
@@ -477,7 +477,13 @@
         <dl class="totales-carrito">
           <div class="con-ahorro"><dt>Sin promos</dt><dd id="carrito-sin-promo"></dd></div>
           <div class="con-ahorro"><dt>Ahorro con promos</dt><dd id="carrito-ahorro"></dd></div>
-          <div class="total-final"><dt>Total</dt><dd id="carrito-total"></dd></div>
+          <div class="total-final">
+            <dt>
+              <span id="carrito-cuantos"></span>
+              <span class="ayuda"><span class="con-ahorro solo-celular">Ahorrás <span id="carrito-ahorro-corto"></span>. </span><span id="carrito-faltantes"></span></span>
+            </dt>
+            <dd id="carrito-total"></dd>
+          </div>
         </dl>
       </div>
     </div>

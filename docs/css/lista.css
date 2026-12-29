@@ -1,0 +1,544 @@
+/* La hoja: categorías y productos. */
+
+.cargando {
+  margin: 0;
+  color: var(--grafito);
+}
+
+.sin-resultados,
+.vacio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  font-size: var(--normal);
+}
+
+.sin-resultados p,
+.vacio p {
+  margin: 0;
+}
+
+.en-otras-pestanias {
+  display: contents;
+}
+
+/* --- Hoja con las categorías --- */
+
+main#contenido {
+  width: 100%;
+  padding: 1.5rem var(--margen) 4rem;
+}
+
+main#contenido:focus {
+  outline: none;
+}
+
+/* Las categorías fluyen en columnas, como en el Excel. */
+.hoja {
+  columns: 3 23rem;
+  column-gap: 3rem;
+}
+
+.hoja[data-comparar] {
+  columns: 2 30rem;
+}
+
+.categoria {
+  margin-bottom: 2rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radio);
+  /* Cada categoría queda entera en una columna, con su título arriba. */
+  break-inside: avoid;
+  transition: background-color 0.12s;
+}
+
+.categoria:has(details:not([open])) {
+  margin-bottom: 0.75rem;
+}
+
+/* Mientras se arrastra un producto, la categoría de destino se marca. */
+.categoria.destino {
+  background: var(--destino);
+  outline: 2px dashed var(--birome);
+  outline-offset: 2px;
+}
+
+.titulo-categoria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.4rem;
+  position: relative;
+  padding: 0.25rem 0 0.35rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.titulo-categoria .agarre {
+  top: 0.45rem;
+}
+
+.titulo-categoria:hover .agarre {
+  opacity: 1;
+}
+
+.titulo-categoria::-webkit-details-marker {
+  display: none;
+}
+
+.titulo-categoria h2 {
+  margin: 0;
+  color: var(--birome);
+  font: 700 var(--titulo)/1.15 var(--mano);
+}
+
+.icono-flecha {
+  color: var(--grafito);
+  transition: rotate 0.15s ease-out;
+}
+
+details:not([open]) .icono-flecha {
+  rotate: -90deg;
+}
+
+/* Lo que falta; con la categoría plegada, también cuántos productos tiene. */
+.resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.35rem;
+  margin-left: 0.25rem;
+  color: var(--grafito);
+  font-size: var(--chica);
+  font-variant-numeric: tabular-nums;
+}
+
+.resumen-faltan,
+.resumen-urgentes {
+  padding: 0 0.3rem;
+  border-radius: 3px;
+  background: var(--resaltador);
+  color: var(--tinta);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.resumen-urgentes {
+  background: var(--resaltador-urgente);
+}
+
+details[open] .resumen-total {
+  display: none;
+}
+
+/* Títulos de las columnas de precios (solo al comparar con Día). */
+.columnas {
+  display: none;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding-right: 3.85rem;
+  color: var(--grafito);
+  font-size: var(--chica);
+  font-weight: 700;
+}
+
+.columnas span {
+  width: var(--ancho-precio);
+  padding-right: var(--ancho-icono);
+  text-align: right;
+}
+
+.hoja[data-comparar] .con-precios .columnas {
+  display: flex;
+}
+
+.productos {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- Producto --- */
+
+.producto {
+  --color-resaltador: var(--resaltador);
+
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  border-radius: var(--radio);
+  break-inside: avoid;
+}
+
+.producto[data-estado="urgente"] {
+  --color-resaltador: var(--resaltador-urgente);
+}
+
+.producto:hover {
+  background: var(--pasar-mouse);
+}
+
+.producto.arrastrando,
+.categoria.arrastrando {
+  opacity: 0.45;
+}
+
+/* La imagen de lo que se acaba de ir (ver animar.js). */
+.yendose {
+  position: fixed;
+  z-index: 1;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* Arrastrando con el dedo: el nombre de lo que se lleva acompaña al dedo. */
+.fantasma-arrastre {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  max-width: 70vw;
+  padding: 0.45rem 0.8rem;
+  overflow: hidden;
+  border-radius: var(--radio);
+  background: var(--birome);
+  color: var(--papel);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: var(--sombra);
+  pointer-events: none;
+}
+
+/* En el orden libre, una raya de birome muestra dónde va a quedar lo que se arrastra. */
+.producto.insertar-antes {
+  box-shadow: inset 0 3px 0 var(--birome);
+}
+
+.producto.insertar-despues {
+  box-shadow: inset 0 -3px 0 var(--birome);
+}
+
+.categoria.insertar-antes {
+  box-shadow: 0 -4px 0 var(--birome);
+}
+
+.categoria.insertar-despues {
+  box-shadow: 0 4px 0 var(--birome);
+}
+
+.recien-movido {
+  animation: senalar 2.2s ease-out;
+}
+
+@keyframes senalar {
+  from {
+    background: var(--destino);
+    box-shadow: inset 3px 0 0 var(--birome);
+  }
+}
+
+/* Agarradera para arrastrar: aparece al pasar el mouse, en el margen. */
+.agarre {
+  position: absolute;
+  left: -1.05rem;
+  top: 0.55rem;
+  display: grid;
+  place-items: center;
+  width: 0.9rem;
+  height: 1.2rem;
+  color: var(--grafito);
+  opacity: 0;
+  cursor: grab;
+}
+
+.agarre .icono {
+  width: 0.6rem;
+  height: 1rem;
+}
+
+.producto:hover .agarre {
+  opacity: 1;
+}
+
+.tilde {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.38rem 0.4rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.casilla {
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.17rem;
+  flex: none;
+  border: 2px solid var(--grafito);
+  border-radius: 3px;
+  background: var(--superficie);
+  color: var(--sobre-color);
+}
+
+.casilla .icono {
+  width: 0.85rem;
+  height: 0.85rem;
+  opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.tilde[aria-pressed="true"] .casilla {
+  border-color: var(--birome);
+  background: var(--birome);
+}
+
+.tilde[aria-pressed="true"] .casilla .icono {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.18s ease-out;
+}
+
+.nombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* El resaltador: un trazo que se "pasa" de izquierda a derecha al marcar. */
+.resaltado {
+  margin: 0 -0.2em;
+  padding: 0 0.2em;
+  background-image: linear-gradient(100deg, transparent 0.08em,
+    var(--color-resaltador) 0.2em, var(--color-resaltador) calc(100% - 0.15em),
+    transparent calc(100% - 0.02em));
+  background-repeat: no-repeat;
+  background-position: 0 65%;
+  background-size: 0% 78%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size 0.2s ease-out;
+}
+
+.producto:not([data-estado="no_falta"]) .resaltado {
+  background-size: 100% 78%;
+}
+
+/* Marca y tamaño, en un renglón aparte debajo del nombre. */
+.detalle {
+  display: block;
+  margin-top: 0.05rem;
+  color: var(--grafito);
+  font-size: var(--chica);
+  line-height: 1.3;
+}
+
+.detalle:empty {
+  display: none;
+}
+
+.producto:not([data-estado="no_falta"]) .detalle {
+  color: var(--tinta-suave);
+}
+
+/* En "Faltan" o "Urgentes", lo que se desmarca queda tachado, como en papel,
+   hasta cambiar de filtro: así se ve lo que ya se compró. */
+.hoja:not([data-filtro="todo"]) .producto[data-estado="no_falta"] .nombre {
+  color: var(--grafito);
+  text-decoration: line-through 2px var(--birome);
+}
+
+/* Cuánto se ve del círculo de «urgente» (al marcarlo, se dibuja). */
+@property --trazado {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.urgente,
+.editar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-top: 0.23rem; /* A la altura del nombre. */
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--grafito);
+  cursor: pointer;
+}
+
+.urgente {
+  font: 700 var(--normal)/1 var(--texto);
+  opacity: 0.75; /* Clarito, pero se ve (contraste de 3 a 1). */
+}
+
+.urgente:hover,
+.urgente:focus-visible,
+.producto:hover .urgente {
+  opacity: 1;
+}
+
+.urgente:hover {
+  color: var(--lapicera);
+}
+
+.urgente::before {
+  content: "";
+  position: absolute;
+  inset: 0.1rem;
+  border: 2px solid var(--lapicera);
+  border-radius: var(--trazo-a-mano);
+  rotate: -100deg;
+  mask: conic-gradient(#000 var(--trazado), transparent 0);
+  transition: --trazado 0.2s ease-out;
+}
+
+.urgente[aria-pressed="true"] {
+  opacity: 1;
+  color: var(--lapicera);
+}
+
+.urgente[aria-pressed="true"]::before {
+  --trazado: 100%;
+}
+
+.editar {
+  opacity: 0;
+}
+
+.producto:hover .editar,
+.editar:focus-visible {
+  opacity: 1;
+}
+
+.editar:hover {
+  color: var(--birome);
+}
+
+.hoja.filtrando .agregar-aca {
+  display: none;
+}
+
+.agregar-aca {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.35rem 0 0 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--grafito);
+  font-size: var(--chica);
+  cursor: pointer;
+}
+
+.agregar-aca:hover {
+  color: var(--birome);
+  text-decoration: underline;
+}
+
+@media (hover: none) {
+  .editar {
+    opacity: 0.75;
+  }
+
+  /* Con el dedo se arrastra manteniendo apretado el producto o el título. */
+  .agarre {
+    display: none;
+  }
+
+  .producto,
+  .titulo-categoria {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  /* Al levantar el dedo, el renglón no queda señalado. */
+  .producto:hover {
+    background: none;
+  }
+}
+
+/* Con el dedo, todo lo que se toca mide al menos 44 px. */
+@media (pointer: coarse) {
+  .tilde,
+  .agregar-aca {
+    min-height: 2.75rem;
+  }
+
+  .agregar-aca {
+    margin-top: 0;
+  }
+
+  .urgente,
+  .editar {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Que lo último de la lista no quede tapado por el botón flotante. */
+  .hoja {
+    padding-bottom: 5rem;
+  }
+
+  /* Lo que no está en pantalla no se dibuja hasta que hace falta. */
+  .categoria {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 24rem;
+  }
+
+  .categoria.destino {
+    outline-offset: -2px;
+  }
+
+  /* A la izquierda, el nombre y el detalle; a la derecha, «urgente» y «editar»
+     y, debajo, el precio (o los dos, al comparar: ver precio.css). */
+  .producto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem;
+    gap: 0;
+  }
+
+  .tilde {
+    grid-row: 1 / 3;
+    padding-block: 0.55rem;
+  }
+
+  .producto:not(.con-precio) .tilde,
+  .hoja[data-comparar] .tilde {
+    grid-row: 1;
+  }
+
+  .urgente,
+  .editar {
+    grid-row: 1;
+    margin-top: 0;
+  }
+
+  .urgente {
+    grid-column: 2;
+  }
+
+  .editar {
+    grid-column: 3;
+  }
+}

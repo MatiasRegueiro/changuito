@@ -1,0 +1,191 @@
+/* El precio de cada producto y los globos con su detalle. */
+
+/* Globos: el detalle de un precio y los que no se pudieron actualizar. Los
+   ubica dom.js, al lado de lo que explican. */
+.globo {
+  inset: auto;
+  gap: 0.25rem;
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 1rem));
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra);
+  font-size: var(--chica);
+  line-height: 1.4;
+  opacity: 0;
+  transition: opacity 0.12s ease-out, display 0.12s allow-discrete, overlay 0.12s allow-discrete;
+}
+
+.globo:popover-open {
+  display: grid;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* --- Precio --- */
+
+.precio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: var(--ancho-precio);
+  flex: none;
+  /* A la derecha queda siempre el lugar del ícono: los precios se alinean igual. */
+  padding: 0.38rem var(--ancho-icono) 0.3rem 0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  text-align: right;
+}
+
+.hoja:not([data-comparar]) .precio[data-columna="dia"],
+.producto:not(.con-precio) .precio {
+  display: none;
+}
+
+/* Mismo renglón que el nombre del producto. */
+.monto-renglon {
+  position: relative;
+  line-height: 1.5;
+}
+
+.monto {
+  color: var(--tinta);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.monto:hover {
+  color: var(--birome);
+  text-decoration: underline;
+}
+
+/* Debajo del precio: la promo, el precio por kilo o litro, o de cuándo es. */
+.nota-precio {
+  color: var(--grafito);
+  font-size: var(--chica);
+}
+
+.sin-precio .monto,
+.precio-viejo .monto {
+  color: var(--grafito);
+  font-weight: 400;
+}
+
+.sin-precio .monto {
+  font-size: var(--chica);
+}
+
+.con-descuento .monto {
+  color: var(--birome);
+}
+
+/* Ícono que indica que hay rebaja, promo o aviso. */
+.ver-precio {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 1.05rem);
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  translate: -50% -50%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--birome);
+  cursor: pointer;
+}
+
+.hoja[data-comparar] .precio[data-columna="dia"] {
+  margin-left: 0.75rem;
+}
+
+.ver-precio:hover {
+  background: var(--pasar-mouse);
+}
+
+.ver-precio .icono {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.precio-viejo .ver-precio {
+  color: var(--lapicera);
+}
+
+/* Al comparar, el más barato queda "encerrado con birome". */
+.mas-barato .monto {
+  /* El círculo se dibuja alrededor: el precio no se corre. */
+  margin-inline: calc(-0.35rem - 2px);
+  padding: 0.05rem 0.35rem;
+  border: 2px solid var(--birome);
+  border-radius: var(--trazo-a-mano);
+  rotate: -2deg;
+}
+
+/* Los precios que cambiaron en la última actualización. */
+.cambio .monto {
+  animation: cambio 2.5s ease-in;
+}
+
+@keyframes cambio {
+  from {
+    background: var(--resaltador);
+  }
+}
+
+/* Con el dedo, todo lo que se toca mide al menos 44 px. */
+@media (pointer: coarse) {
+  /* El ícono queda chico, pero se puede tocar alrededor. */
+  .ver-precio {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Debajo de los botones, con el ícono en la misma línea que «editar». */
+  .precio {
+    grid-row: 2;
+    grid-column: 2 / 4;
+    justify-self: end; /* Si no entra, crece hacia la izquierda. */
+    width: max-content;
+    margin-top: -0.35rem;
+    padding: 0 2.35rem 0.4rem 0;
+  }
+
+  /* Al comparar: los dos precios debajo del nombre, siempre en el mismo lugar. */
+  .hoja[data-comparar] .precio {
+    grid-column: 1 / -1;
+    justify-self: start;
+    align-items: flex-start;
+    margin: 0 0 0 2.2rem; /* Donde empieza el nombre. */
+    padding: 0 0 0.6rem;
+    text-align: left;
+  }
+
+  .hoja[data-comparar] .precio[data-columna="dia"] {
+    margin-left: calc(50% + 1.1rem);
+  }
+
+  .hoja[data-comparar] .con-precios .columnas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 0 0 0 2.2rem;
+  }
+
+  .hoja[data-comparar] .columnas span {
+    width: auto;
+    text-align: left;
+  }
+}
