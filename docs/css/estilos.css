@@ -1861,6 +1861,11 @@ input[aria-invalid="true"] {
   gap: 1rem;
 }
 
+/* Uno al lado del otro también en el celular. */
+.fila-de-a-dos {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+
 .fila-boton {
   display: flex;
   gap: 0.5rem;
@@ -2296,8 +2301,13 @@ input[aria-invalid="true"] {
     padding-inline: 0.8rem;
   }
 
+  /* El campo, en todo el ancho (un link es largo); el botón, abajo. */
   .fila-boton {
     flex-wrap: wrap;
+  }
+
+  .tiendas .fila-boton input {
+    flex-basis: 100%;
   }
 
   /* A la izquierda, el nombre y el detalle; a la derecha, «urgente» y «editar»

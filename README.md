@@ -198,11 +198,12 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   categorías y productos se mantienen en orden alfabético (se ordenan solos) o
   en orden libre: los acomodás arrastrándolos, y una raya azul muestra dónde
   van a quedar. Se guarda en la lista: se ve igual en todos los dispositivos.
-- **Agregar un producto**: pegá el link de la tienda de la pestaña y tocá
-  **Traer datos**: completa el nombre, la marca, el tamaño y el precio (tarda
-  unos 10 segundos) y, si es de Carrefour, también el link de Día. En
-  **Categoría** también podés crear una nueva. En el celular, **Agregar
-  producto** es el botón azul de abajo a la derecha.
+- **Agregar un producto**: pegá el link de la tienda de la pestaña. En unos 10
+  segundos se completan el nombre, la marca, el tamaño y el precio; si es de
+  Carrefour, también el link de Día; y la categoría, si ya tenés productos
+  parecidos. (Si escribís el link a mano, tocá **Traer datos**.) En **Categoría**
+  también podés crear una nueva. En el celular, **Agregar producto** es el botón
+  azul de abajo a la derecha.
 - **Buscar en Día**: para los productos de Carrefour, Changuito busca en Día
   el mismo producto (con el mismo código de barras, así no se confunde de
   marca ni de tamaño). Lo hace solo al actualizar los precios, para los que no

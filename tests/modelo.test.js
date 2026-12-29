@@ -21,6 +21,7 @@ import {
   productosDePestania,
   siguienteCategoria,
   siguienteProducto,
+  sugerirCategoria,
   sugerirNombre,
   validarDatos,
 } from "../docs/js/modelo.js";
@@ -493,4 +494,22 @@ test("las tarjetas y los programas que tiene la persona", () => {
   assert.deepEqual(elegir([]).datos.ajustes.programas, []);
   assert.ok(!elegir("todas").aplicada);
   assert.equal(copiaDesmarcada(con).ajustes.programas, undefined, "la copia es para otra persona");
+});
+
+test("la categoría que se sugiere: donde están los productos del rubro más parecido", () => {
+  const conocidos = [
+    { rubro: "1/7/70", categoria: "lacteos" },
+    { rubro: "1/7/70", categoria: "lacteos" },
+    { rubro: "1/7/71", categoria: "lacteos" },
+    { rubro: "1/8/80", categoria: "congelados" },
+    { rubro: "2/20", categoria: "almacen" },
+  ];
+  assert.equal(sugerirCategoria("1/7/70", conocidos), "lacteos");
+  assert.equal(sugerirCategoria("1/7/79", conocidos), "lacteos");
+  assert.equal(sugerirCategoria("2/21/210", conocidos), "almacen");
+  assert.equal(sugerirCategoria("1/9", conocidos), "lacteos", "tres de cuatro");
+  assert.equal(sugerirCategoria("1/9", conocidos.slice(1)), "", "están repartidos");
+  assert.equal(sugerirCategoria("3/30", conocidos), "", "ninguno se parece");
+  assert.equal(sugerirCategoria("", conocidos), "");
+  assert.equal(sugerirCategoria("1/7", []), "");
 });

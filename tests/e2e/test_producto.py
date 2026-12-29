@@ -53,17 +53,24 @@ def test_traer_datos_en_farmacity_con_categoria_nueva(abrir: Abrir, github: GitH
     assert (guardado["link"], guardado["dia"], guardado["categoria"]) == (IBU_F, "", remedios["id"])
 
 
-def test_traer_datos_en_carrefour_trae_tambien_el_link_de_dia(abrir: Abrir) -> None:
+def test_al_pegar_el_link_se_completa_todo(abrir: Abrir) -> None:
+    """También el link de Día y la categoría: la de los otros productos de ese rubro."""
     page = abrir()
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.click("#agregar-producto")
-    page.fill("#producto-link", NUEVO_C + "?skuId=1")
-    page.click("#traer-datos")
+    expect(page.locator("#producto-link")).to_be_focused()
+    expect(page.locator("#producto-categoria")).to_have_value("")  # «Elegí una…»
+    page.evaluate("link => navigator.clipboard.writeText(link)", NUEVO_C + "?skuId=1")
+    page.keyboard.press("Control+V")
     ayuda = page.locator("#ayuda-tiendas")
+    expect(ayuda).to_contain_text("Arrancando la consulta…")
+    expect(page.locator("#producto-link")).to_have_value(NUEVO_C)
     expect(ayuda).to_contain_text("Precio en Carrefour", timeout=30000)
     expect(ayuda).to_contain_text("el link de Día")
     expect(page.locator("#producto-nombre")).to_have_value("Yerba mate suave")
     expect(page.locator("#producto-dia")).to_have_value(NUEVO_D)
-    page.select_option("#producto-categoria", label="Almacén")
+    expect(page.locator("#producto-categoria option:checked")).to_have_text("Almacén")
+    captura(page, "producto-carrefour")
     guardar_producto(page)
     expect(producto(page, "Yerba mate suave").locator(".detalle")).to_have_text("Playadito · 1 kg")
 
@@ -176,3 +183,27 @@ def test_los_avisos_se_ven_sobre_un_dialogo(abrir: Abrir, github: GitHubSimulado
     aviso(page).locator("button").click()
     page.keyboard.press("Escape")
     expect(producto(page, "Banana")).to_have_count(1)
+
+
+def test_sin_categoria_sugerida_hay_que_elegir(abrir: Abrir) -> None:
+    page = abrir()
+    page.click("#agregar-producto")
+    page.fill("#producto-nombre", "Velas")
+    guardar_producto(page)
+    expect(page.locator("#dialogo-producto .error")).to_have_text("Elegí la categoría.")
+    expect(page.locator("#producto-categoria")).to_be_focused()
+    page.select_option("#producto-categoria", label="Bebidas")
+    # Al cambiar de pestaña, sigue en la categoría del mismo nombre, si hay.
+    page.select_option("#producto-pestania", label="Farmacity")
+    expect(page.locator("#campo-categoria-nueva")).to_be_visible()
+    page.select_option("#producto-pestania", label="Carrefour")
+    expect(page.locator("#producto-categoria")).to_have_value("")
+
+
+def test_con_enter_en_el_link_se_traen_los_datos(abrir: Abrir) -> None:
+    page = abrir()
+    page.click("#agregar-producto")
+    page.fill("#producto-link", NUEVO_C)
+    page.press("#producto-link", "Enter")
+    expect(page.locator("#producto-nombre")).to_have_value("Yerba mate suave", timeout=30000)
+    expect(page.locator("#dialogo-producto")).to_be_visible()

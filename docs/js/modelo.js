@@ -704,6 +704,28 @@ export function buscador(consulta) {
 
 // --- Datos traídos de la tienda ---------------------------------------------------
 
+const DE_ACUERDO = 0.75; // Qué parte de los productos parecidos tiene que estar en la misma categoría.
+
+/**
+ * La categoría donde la persona puso los productos del rubro más parecido, o "" si
+ * no hay o están repartidos. `rubro` dice dónde está el producto en la tienda, de lo
+ * general a lo particular ("1/7/70"); `conocidos`: [{ rubro, categoria }].
+ */
+export function sugerirCategoria(rubro, conocidos) {
+  const partes = rubro.split("/");
+  const enComun = (otro) => {
+    const distinta = partes.findIndex((parte, i) => parte !== otro.split("/")[i]);
+    return distinta === -1 ? partes.length : distinta;
+  };
+  const parecidos = conocidos.map((conocido) => ({ ...conocido, enComun: enComun(conocido.rubro) }));
+  const maximo = Math.max(0, ...parecidos.map((p) => p.enComun));
+  if (!rubro || !maximo) return "";
+  const cercanos = parecidos.filter((p) => p.enComun === maximo);
+  const de = (categoria) => cercanos.filter((p) => p.categoria === categoria).length;
+  const { categoria } = cercanos.reduce((a, b) => (de(b.categoria) > de(a.categoria) ? b : a));
+  return de(categoria) / cercanos.length >= DE_ACUERDO ? categoria : "";
+}
+
 const UNIDAD_SUELTA =
   /^(?:g|gr|grs|gramos?|kg|kgs|kilos?|ml|cc|cm3|l|lt|lts|litros?|u|un|uds?|uni|unid|unidad(?:es)?|comp|comprimidos?|c[aá]ps|c[aá]psulas?|sobres?)\.?$/iu;
 const NUMERO_CON_UNIDAD = /^\d+(?:[.,]\d+)?(?:g|gr|grs|kg|ml|cc|l|lt|lts|u|un)\.?$/i;

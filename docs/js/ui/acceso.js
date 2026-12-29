@@ -87,6 +87,7 @@ export function mostrarConfiguracion(alEntrar) {
   const pantalla = $("#pantalla-configurar");
   const formulario = $("#form-configurar");
   const progreso = $(".progreso", formulario);
+  $("#pantalla-acceso").hidden = true;
   pantalla.hidden = false;
   $("#conf-github").focus();
   formulario.addEventListener("submit", async (evento) => {

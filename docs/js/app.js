@@ -43,12 +43,10 @@ async function iniciar() {
     new Aplicacion(sesion).abrir();
     return;
   }
-  try {
-    if (usuariosDe(await leerAccesoPublicado()).length) mostrarAcceso(entrar, leerAviso());
-    else mostrarConfiguracion(entrar);
-  } catch (error) {
-    mostrarAcceso(entrar, error.message);
-  }
+  // Se puede empezar a escribir ya. Si resulta que todavía no hay personas, se configura.
+  mostrarAcceso(entrar, leerAviso());
+  const acceso = await leerAccesoPublicado().catch(() => null); // Se vuelve a leer al entrar.
+  if (acceso && !usuariosDe(acceso).length) mostrarConfiguracion(entrar);
 }
 
 async function entrar(sesion) {

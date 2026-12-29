@@ -10,10 +10,12 @@ import {
   comparaConDia,
   nuevoId,
   pestaniaDeProducto,
+  productosDePestania,
+  sugerirCategoria,
   sugerirNombre,
 } from "../modelo.js";
 import { resumir } from "../precios.js";
-import { enumerar, escribirCantidad, formatearPrecio } from "../texto.js";
+import { enumerar, ErrorDeValidacion, escribirCantidad, formatearPrecio } from "../texto.js";
 import { abrirDialogo, confirmar, mostrarError, prepararDialogo } from "./dialogos.js";
 import { $, crear } from "./dom.js";
 
@@ -60,8 +62,19 @@ export class DialogoProducto {
     $("#eliminar-producto").addEventListener("click", () => this.#eliminar());
     this.#campo("pestania").addEventListener("change", () => this.#alCambiarPestania());
     this.#campo("categoria").addEventListener("change", () => this.#mostrarCategoriaNueva());
-    this.#campo("link").addEventListener("change", () => this.#normalizarLink("link"));
-    this.#campo("dia").addEventListener("change", () => this.#normalizarLink("dia"));
+    for (const nombre of ["link", "dia"]) this.#conectarLink(nombre);
+  }
+
+  /** Al pegar un link, o con Enter, se traen los datos sin tocar el botón. */
+  #conectarLink(nombre) {
+    const campo = this.#campo(nombre);
+    campo.addEventListener("change", () => this.#normalizarLink(nombre));
+    campo.addEventListener("paste", () => setTimeout(() => this.#normalizarLink(nombre) && this.#traerDatos()));
+    campo.addEventListener("keydown", (evento) => {
+      if (evento.key !== "Enter" || !campo.value.trim()) return;
+      evento.preventDefault(); // Que no guarde el producto todavía.
+      this.#traerDatos();
+    });
   }
 
   get abierto() {
@@ -137,18 +150,19 @@ export class DialogoProducto {
     return this.#lista().datos.pestanias.find((p) => p.id === this.#campo("pestania").value) ?? null;
   }
 
-  /** Categorías de la pestaña elegida, más la opción de crear una. */
+  /** Categorías de la pestaña elegida, más la opción de crear una. Sin `elegida`, hay que elegir. */
   #llenarCategorias(elegida = "") {
     const idPestania = this.#campo("pestania").value;
     const categorias = categoriasDePestania(this.#lista().datos, idPestania);
     const select = this.#campo("categoria");
+    const ninguna = crear("option", { texto: "Elegí una…", atributos: { value: "", disabled: "", hidden: "" } });
     select.replaceChildren(
+      ...(categorias.length ? [ninguna] : []),
       ...categorias.map((c) => crear("option", { texto: c.nombre, atributos: { value: c.id } })),
       crear("option", { texto: "Nueva categoría…", atributos: { value: CATEGORIA_NUEVA } }),
     );
-    select.value = categorias.some((c) => c.id === elegida)
-      ? elegida
-      : categorias[0]?.id ?? CATEGORIA_NUEVA;
+    const sinElegir = categorias.length ? "" : CATEGORIA_NUEVA;
+    select.value = categorias.some((c) => c.id === elegida) ? elegida : sinElegir;
     this.#mostrarCategoriaNueva();
   }
 
@@ -166,15 +180,20 @@ export class DialogoProducto {
     this.#campo("link").placeholder = `https://${DOMINIO[tienda]}/…/p`;
     $("#campo-dia").hidden = !comparaConDia(pestania);
     this.#ayuda(
-      `Pegá el link del producto en ${NOMBRE_TIENDA[tienda]} y tocá «Traer datos»: ` +
-        "completa el nombre, la marca, el tamaño y el precio.",
+      `Pegá el link del producto en ${NOMBRE_TIENDA[tienda]}: se completan solos el nombre, la marca, ` +
+        "el tamaño, el precio y, si se puede, la categoría.",
     );
     this.#mostrarPreciosGuardados();
   }
 
-  /** Al pasar el producto a otra pestaña, los links de otra tienda ya no sirven. */
+  /**
+   * Al pasar el producto a otra pestaña, va a la categoría del mismo nombre (si
+   * hay) y los links de otra tienda ya no sirven.
+   */
   #alCambiarPestania() {
-    this.#llenarCategorias();
+    const antes = this.#campo("categoria").selectedOptions[0]?.textContent;
+    const enLaNueva = categoriasDePestania(this.#lista().datos, this.#campo("pestania").value);
+    this.#llenarCategorias(enLaNueva.find((c) => c.nombre === antes)?.id);
     const pestania = this.#pestania();
     let quitados = 0;
     for (const campo of ["link", "dia"]) {
@@ -203,6 +222,10 @@ export class DialogoProducto {
     let categoriaNueva = null;
     let producto;
     try {
+      if (!campos.categoria) {
+        this.#campo("categoria").focus();
+        throw new ErrorDeValidacion("Elegí la categoría.");
+      }
       if (campos.categoria === CATEGORIA_NUEVA) {
         categoriaNueva = armarCategoria(campos.categoriaNueva, datos, campos.pestania);
         campos.categoria = categoriaNueva.id;
@@ -347,6 +370,16 @@ export class DialogoProducto {
     return Date.now() - Date.parse(entrada.consultado) < VIGENCIA_DATOS;
   }
 
+  /** La categoría de la pestaña donde están los productos del mismo rubro de la tienda. */
+  #categoriaSugerida({ rubro, tienda }) {
+    const productos = productosDePestania(this.#lista().datos, this.#campo("pestania").value);
+    const conocidos = productos.flatMap(({ link, dia, categoria }) =>
+      [link, dia].map((l) => this.#precios.entrada(l))
+        .filter((entrada) => entrada?.rubro && entrada.tienda === tienda)
+        .map((entrada) => ({ rubro: entrada.rubro, categoria })));
+    return sugerirCategoria(rubro, conocidos);
+  }
+
   /** Una entrada de precios, con las promos que la persona puede usar. */
   #resumir(entrada) {
     return resumir(entrada, { programas: this.#lista().datos.ajustes.programas });
@@ -381,6 +414,11 @@ export class DialogoProducto {
     if (entrada.equivalenteDia && !$("#campo-dia").hidden && !this.#campo("dia").value.trim()) {
       this.#campo("dia").value = entrada.equivalenteDia;
       completados.push("el link de Día");
+    }
+    if (!this.#campo("categoria").value) {
+      const sugerida = this.#categoriaSugerida(entrada);
+      this.#campo("categoria").value = sugerida;
+      if (sugerida) completados.push("la categoría");
     }
     const resumen = this.#resumir(entrada);
     const precio = resumen.disponible ? formatearPrecio(resumen.precio) : "sin stock";

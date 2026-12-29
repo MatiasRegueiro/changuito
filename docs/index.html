@@ -15,6 +15,7 @@
   <link rel="preload" href="fuentes/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fuentes/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fuentes/kalam-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://api.github.com" crossorigin>
   <link rel="stylesheet" href="css/estilos.css">
   <script src="js/inicio.js"></script>
   <script type="module" src="js/app.js"></script>
@@ -368,21 +369,6 @@
       </div>
       <p class="error" role="alert" hidden></p>
 
-      <div class="fila-campos">
-        <div class="campo" id="campo-pestania">
-          <label for="producto-pestania">Pestaña</label>
-          <select id="producto-pestania" name="pestania"></select>
-        </div>
-        <div class="campo">
-          <label for="producto-categoria">Categoría</label>
-          <select id="producto-categoria" name="categoria"></select>
-        </div>
-      </div>
-      <div class="campo" id="campo-categoria-nueva" hidden>
-        <label for="producto-categoria-nueva">Nombre de la categoría nueva</label>
-        <input id="producto-categoria-nueva" name="categoriaNueva" autocomplete="off" maxlength="60">
-      </div>
-
       <div class="tiendas" id="tiendas">
         <div class="campo">
           <label for="producto-link" id="etiqueta-link">Link del producto</label>
@@ -424,6 +410,20 @@
             </select>
           </div>
         </div>
+      </div>
+      <div class="fila-campos fila-de-a-dos">
+        <div class="campo" id="campo-pestania">
+          <label for="producto-pestania">Pestaña</label>
+          <select id="producto-pestania" name="pestania"></select>
+        </div>
+        <div class="campo">
+          <label for="producto-categoria">Categoría</label>
+          <select id="producto-categoria" name="categoria"></select>
+        </div>
+      </div>
+      <div class="campo" id="campo-categoria-nueva" hidden>
+        <label for="producto-categoria-nueva">Nombre de la categoría nueva</label>
+        <input id="producto-categoria-nueva" name="categoriaNueva" autocomplete="off" maxlength="60">
       </div>
       <fieldset class="campo">
         <legend>Estado</legend>
