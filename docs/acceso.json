@@ -1,28 +1,8 @@
 {
- "version": 3,
- "repo_datos": "MatiasRegueiro/changuito-datos",
- "repo_sitio": "MatiasRegueiro/changuito",
- "usuarios": [
-  {
-   "clave": "matias",
-   "nombre": "Matias",
-   "lista": "l-6gcp3h2db7",
-   "admin": true,
-   "sal": "OOqGUeHx38CVj+7rxWzANg==",
-   "privada": {
-    "iv": "iGWe32Wz2VhbmShE",
-    "datos": "E3OM2L/lVD41HeiMCN4UKO+BvJ9AluVfISuGJi2Ib4vRl1fBdzbVNIjRciURpJc249wWFmg0PqA8TgUoqdYAncniVYf1f49AuaNSaOcSdaVOgy2K/g0YA1tBZl33asizBdYVPvzFItwTQi5T3+8jOIEgB9Wxe6WA8xinHJcjXQOAubG9YUbBjgx8u1z7tqUQf2slaPuCvhdwZg=="
-   },
-   "publica": "BKnntADO5F9qfXXNyZTazu23oelpdfSAEw1sQZnLF57ut1mrztmXOhLFxrzxoBpMAwIne5bQWa4gZgJM/fVq71s=",
-   "token": {
-    "efimera": "BGFPODTa4yKEA0YP1iuDyVvZqm1sd3ol8WzvDg+gBWdojt72esBUakZiTxpaRRN1wa9+eJksJWUBg2yuOi/ZpjE=",
-    "iv": "PMMr43HX9XlMU3pE",
-    "datos": "LvawRqUs9579e1qXjVQg6/NmOfDDXmhZohf7PZahAzNk6mIfjze9AbWlNEku9WVfH9TlRSUS+8VwKnZ41APUldsrmlFZ8gyAGO4Mt8kHHW0bAUeqeEspqwBF+17Sl6jKCge2Q1eo3u8JIfk0Pg=="
-   },
-   "argon2": {
-    "memoria": 65536,
-    "vueltas": 3
-   }
-  }
- ]
+"version": 3,
+"repo_datos": "MatiasRegueiro/changuito-datos",
+"repo_sitio": "MatiasRegueiro/changuito",
+"usuarios": [
+{"clave":"matias","nombre":"Matias","lista":"l-6gcp3h2db7","admin":true,"sal":"OOqGUeHx38CVj+7rxWzANg==","privada":{"iv":"iGWe32Wz2VhbmShE","datos":"E3OM2L/lVD41HeiMCN4UKO+BvJ9AluVfISuGJi2Ib4vRl1fBdzbVNIjRciURpJc249wWFmg0PqA8TgUoqdYAncniVYf1f49AuaNSaOcSdaVOgy2K/g0YA1tBZl33asizBdYVPvzFItwTQi5T3+8jOIEgB9Wxe6WA8xinHJcjXQOAubG9YUbBjgx8u1z7tqUQf2slaPuCvhdwZg=="},"publica":"BKnntADO5F9qfXXNyZTazu23oelpdfSAEw1sQZnLF57ut1mrztmXOhLFxrzxoBpMAwIne5bQWa4gZgJM/fVq71s=","token":{"efimera":"BAN9D1Ct3tTZhcwYl5KX8Dnjo36FvdZ7BsDvTONRQCYFKBOoKr9/iWiZitRFwIGGcofWsWa4Tc7P0E4LsgnoCF0=","iv":"VbqUfpApCOOpC5sR","datos":"8kNe4ECwKnv4OwEomqNNsZsIl61/hq5MKVhkOF4p/VLgt5uPiUa/Q6Xz5QIq3X4Eri9YhBrIQ4nZReONCo2LchK5UnuVJboIgiAo9ROSFVKJiTEsli3E8So5Ol60nErn6CAg/rfQKr8soJvqoA=="},"argon2":{"memoria":65536,"vueltas":3}}
+]
 }
