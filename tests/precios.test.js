@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import {
@@ -8,6 +9,8 @@ import {
   parecidosPorRevisar,
   precioPorMedida,
   preciosConError,
+  PROGRAMAS,
+  programasDe,
   resumir,
   tamaniosDistintos,
   validarPrecios,
@@ -18,25 +21,25 @@ const DIA = "https://diaonline.supermercadosdia.com.ar/leche-descremada-las-3-ni
 
 // Lo que escribe el lector de precios (ver changuito-datos/tests).
 const PRECIOS = {
-  version: 1,
+  version: 2,
   actualizado: "2026-12-02T10:00:00Z",
   links: {
     [CARREFOUR]: {
-      tienda: "carrefour", nombre: "Leche descremada larga vida Las tres niñas 1 l.",
+      nombre: "Leche descremada larga vida Las tres niñas 1 l.",
       marca: "Las Tres Niñas", cantidad: 1, unidad: "L", precio: 2980, precio_lista: 2980,
       disponible: true, consultado: "2026-12-02T10:00:00Z", ultimo_ok: "2026-12-02T10:00:00Z", error: null,
       promos: [
-        { etiqueta: "15% off", detalle: "Tarjeta Carrefour 15%", minimo: 1, factor: 0.85, condicion: "con Mi Carrefour", maximo: null, aplicada: false },
-        { etiqueta: "3x2", detalle: "PROMO-3x2 Max 24 unidades", minimo: 3, factor: 2 / 3, condicion: "", maximo: 24, aplicada: false },
+        { etiqueta: "15% off", minimo: 1, factor: 0.85, condicion: "con Mi Carrefour" },
+        { etiqueta: "3x2", minimo: 3, factor: 2 / 3, maximo: 24 },
       ],
     },
     [DIA]: {
-      tienda: "dia", nombre: "Leche", marca: "", precio: 2235, precio_lista: 2979, disponible: true,
+      nombre: "Leche", marca: "", precio: 2235, precio_lista: 2979, disponible: true,
       consultado: "2026-12-02T10:00:00Z", error: null,
-      promos: [{ etiqueta: "25% off", detalle: "25% off", minimo: 1, factor: 0.75, condicion: "" }],
+      promos: [{ etiqueta: "25% off", minimo: 1, factor: 0.75, condicion: "" }],
     },
-    "https://evil.example.com/x/p": { tienda: "carrefour", precio: 1 },
-    [`${CARREFOUR}?x=1`]: { tienda: "carrefour", precio: 1 },
+    "https://evil.example.com/x/p": { precio: 1 },
+    [`${CARREFOUR}?x=1`]: { precio: 1 },
   },
 };
 
@@ -89,7 +92,7 @@ test("precio con descuento: la promo que deja el menor precio por unidad", () =>
   // En Día la rebaja ya está en el precio: no hay otra promo que lo baje.
   const dia = resumir(precios.links.get(DIA));
   assert.deepEqual(dia.conDescuento, { precio: 2235, promo: null });
-  const sinStock = resumir(validarPrecios({ links: { [CARREFOUR]: { tienda: "carrefour", precio: 0 } } }).links.get(CARREFOUR));
+  const sinStock = resumir(validarPrecios({ links: { [CARREFOUR]: { precio: 0 } } }).links.get(CARREFOUR));
   assert.equal(sinStock.conDescuento, null);
 });
 
@@ -97,7 +100,7 @@ test("sin stock, error y datos raros", () => {
   const precios = validarPrecios({
     links: {
       [CARREFOUR]: {
-        tienda: "carrefour", precio: 0, precio_lista: 3000, disponible: true,
+        precio: 0, precio_lista: 3000, disponible: true,
         error: "La tienda no respondió (timeout).", ultimo_ok: "2026-11-30T10:00:00Z",
         promos: [{ etiqueta: "x", minimo: 0, factor: 2 }, null, { etiqueta: "", minimo: 2, factor: 0.5 }],
         nombre: { malicioso: true },
@@ -119,7 +122,7 @@ test("promo de Farmacity con su programa de beneficios", () => {
   const precios = validarPrecios({
     links: {
       [link]: {
-        tienda: "farmacity", precio: 3953, precio_lista: 3953, disponible: true,
+        precio: 3953, precio_lista: 3953, disponible: true,
         promos: [{ etiqueta: "40% off", minimo: 1, factor: 0.6, condicion: "con Tu Farmacity" }],
       },
     },
@@ -133,7 +136,7 @@ test("promo de Farmacity con su programa de beneficios", () => {
 test("links de los productos y los que no se pudieron actualizar", () => {
   const productos = [{ link: CARREFOUR, dia: DIA }, { link: CARREFOUR, dia: "" }, { link: "", dia: "" }];
   assert.deepEqual([...linksDe(productos)], [CARREFOUR, DIA]);
-  const precios = validarPrecios({ links: { [DIA]: { tienda: "dia", precio: 1, error: "falló" } } });
+  const precios = validarPrecios({ links: { [DIA]: { precio: 1, error: "falló" } } });
   assert.deepEqual(preciosConError(productos, precios), [{ producto: productos[0], tienda: "dia", error: "falló" }]);
 });
 
@@ -156,8 +159,8 @@ test("compara por kilo o litro cuando los envases son distintos", () => {
 
 test("un precio de hace más de tres días es viejo", () => {
   const entrada = validarPrecios(PRECIOS).links.get(CARREFOUR);
-  assert.ok(!resumir(entrada, Date.parse("2026-12-05T09:00:00Z")).viejo);
-  assert.ok(resumir(entrada, Date.parse("2026-12-05T11:00:00Z")).viejo);
+  assert.ok(!resumir(entrada, { ahora: Date.parse("2026-12-05T09:00:00Z") }).viejo);
+  assert.ok(resumir(entrada, { ahora: Date.parse("2026-12-05T11:00:00Z") }).viejo);
 });
 
 test("lo que encontró el lector en Día (por código de barras)", () => {
@@ -165,9 +168,9 @@ test("lo que encontró el lector en Día (por código de barras)", () => {
   const YERBA = "https://www.carrefour.com.ar/yerba-mate-playadito-suave-1-kg/p";
   const FIDEOS = "https://www.carrefour.com.ar/fideos-tirabuzon-matarazzo-500-g/p";
   const MALO = "https://www.carrefour.com.ar/malo-1-kg/p";
-  const ficha = { tienda: "carrefour", precio: 100, disponible: true };
+  const ficha = { precio: 100, disponible: true };
   const precios = validarPrecios({
-    version: 1,
+    version: 2,
     links: {
       [CARREFOUR]: { ...ficha, equivalente_dia: DIA },
       [ARROZ]: { ...ficha, equivalente_dia: "" }, // Día no lo tiene.
@@ -200,8 +203,8 @@ test("la dirección nueva de un producto que la tienda movió", () => {
   const NUEVO = "https://www.carrefour.com.ar/leche-descremada-1-l-nueva/p";
   const precios = validarPrecios({
     links: {
-      [CARREFOUR]: { tienda: "carrefour", error: "Ya no existe.", reemplazo: NUEVO },
-      [DIA]: { tienda: "dia", error: "Ya no existe.", reemplazo: NUEVO }, // De otra tienda: no se usa.
+      [CARREFOUR]: { error: "Ya no existe.", reemplazo: NUEVO },
+      [DIA]: { error: "Ya no existe.", reemplazo: NUEVO }, // De otra tienda: no se usa.
     },
   });
   assert.deepEqual(linksEncontrados([{ id: "p1", link: CARREFOUR, dia: DIA }], precios, new Set()), [
@@ -216,11 +219,79 @@ test("parecidos de Día para confirmar: el primero que no se descartó", () => {
     { link: DIA, nombre: "Leche Descremada", marca: "Las Tres Niñas", cantidad: 1, unidad: "L", precio: 2235 },
     { link: OTRO, nombre: "Otra leche" },
   ];
-  const precios = validarPrecios({ links: { [CARREFOUR]: { tienda: "carrefour", precio: 1, parecidos_dia: parecidos } } });
+  const precios = validarPrecios({ links: { [CARREFOUR]: { precio: 1, parecidos_dia: parecidos } } });
   const revisar = (producto) => parecidosPorRevisar([producto], precios).map(({ parecido }) => parecido.link);
   assert.deepEqual(revisar({ link: CARREFOUR, dia: "" }), [DIA]);
   assert.deepEqual(revisar({ link: CARREFOUR, dia: "", noDia: [DIA] }), [OTRO]);
   assert.deepEqual(revisar({ link: CARREFOUR, dia: "", noDia: [DIA, OTRO] }), []);
   assert.deepEqual(revisar({ link: CARREFOUR, dia: DIA }), [], "ya tiene link");
   assert.deepEqual(revisar({ link: "", dia: "" }), []);
+});
+
+test("el archivo que escribe el lector se entiende (el mismo ejemplo está en los dos repositorios)", async () => {
+  const crudo = JSON.parse(await readFile(new URL("precios-de-ejemplo.json", import.meta.url), "utf8"));
+  const { actualizado, links } = validarPrecios(crudo);
+  assert.equal(links.size, Object.keys(crudo.links).length);
+  const [leche, lecheDeDia, banana, ibuprofeno, faltante] = [
+    "leche-descremada-larga-vida-las-tres-ninas-1-l", "58462", "banana", "ibuprofeno", "ya-no-esta",
+  ].map((parte) => [...links].find(([link]) => link.includes(parte))[1]);
+  assert.deepEqual(
+    [leche, lecheDeDia, ibuprofeno].map(({ tienda }) => tienda),
+    ["carrefour", "dia", "farmacity"],
+  );
+  assert.deepEqual([leche.precio, leche.precioLista, leche.rubro, leche.paso], [2980, 2980, "1/7/70", null]);
+  assert.deepEqual([leche.consultado, leche.ultimoOk], [actualizado, actualizado]);
+  assert.deepEqual([banana.paso, banana.equivalenteDia, banana.promos[0].dias], [0.5, "", [2]]);
+  assert.match(leche.equivalenteDia, /58462\/p$/);
+  assert.equal(lecheDeDia.precioLista, 2979);
+  assert.deepEqual([faltante.disponible, faltante.ultimoOk], [false, ""]);
+  assert.match(faltante.error, /ya no tiene/);
+  // Todas las condiciones que escribe el lector son de una tarjeta o un programa conocido.
+  const condiciones = [...links.values()].flatMap(({ promos }) => promos.map((p) => p.condicion)).filter(Boolean);
+  assert.ok(condiciones.length);
+  for (const condicion of condiciones) assert.ok(condicion.replace(/^con /, "") in PROGRAMAS, condicion);
+});
+
+const ENTRADA = (cambios) =>
+  validarPrecios({ links: { [CARREFOUR]: { precio: 1000, disponible: true, ...cambios } } }).links.get(CARREFOUR);
+const HOY = new Date(2026, 11, 29, 10).getTime(); // Un martes.
+
+test("las promos valen solo en sus días y sus fechas", () => {
+  const con = (cuando, ahora = HOY) =>
+    resumir(ENTRADA({ promos: [{ etiqueta: "20% off", minimo: 1, factor: 0.8, ...cuando }] }), { ahora }).promos.length;
+  assert.equal(con({}), 1);
+  assert.equal(con({ dias: [2] }), 1);
+  assert.equal(con({ dias: [1, 3] }), 0);
+  assert.equal(con({ dias: [7] }, new Date(2027, 0, 3).getTime()), 1, "el domingo es el 7");
+  assert.equal(con({ desde: "2026-12-29", hasta: "2026-12-29" }), 1);
+  assert.equal(con({ hasta: "2026-12-28" }), 0);
+  assert.equal(con({ desde: "2026-12-30" }), 0);
+  assert.equal(con({ dias: "x", desde: "pronto", hasta: 3 }), 1, "lo que no se entiende no cuenta");
+});
+
+test("solo cuentan las tarjetas y los programas que tiene la persona", () => {
+  const promo = (etiqueta, factor, condicion) => ({ etiqueta, minimo: 1, factor, condicion });
+  const entrada = ENTRADA({
+    promos: [
+      promo("30% off", 0.7, "pagando con tarjeta"), // No se sabe cuál.
+      promo("20% off", 0.8, "con Tarjeta Carrefour"),
+      promo("10% off", 0.9, "con Mi Carrefour"),
+    ],
+  });
+  const mejor = (programas) => resumir(entrada, { ahora: HOY, programas }).conDescuento.precio;
+  assert.equal(mejor(null), 700, "si no los eligió, se cuentan todas");
+  assert.equal(mejor(["Tarjeta Carrefour", "Mi Carrefour"]), 800);
+  assert.equal(mejor(["Mi Carrefour"]), 900);
+  assert.equal(mejor([]), 1000);
+  assert.deepEqual(programasDe("carrefour", ["Mi Carrefour", "Tu Farmacity"]), ["Mi Carrefour"]);
+  assert.deepEqual(programasDe("carrefour", null), ["Tarjeta Carrefour", "Mi Carrefour"]);
+});
+
+test("un precio que ya incluye el descuento de un programa: sin él, se paga el de lista", () => {
+  const incluida = { etiqueta: "10% off", minimo: 1, factor: 0.9, condicion: "con Mi Carrefour", aplicada: true };
+  const entrada = ENTRADA({ precio: 900, precio_lista: 1000, promos: [incluida] });
+  const con = resumir(entrada, { ahora: HOY, programas: ["Mi Carrefour"] });
+  assert.deepEqual([con.precio, con.descuento, con.condicion], [900, 10, "con Mi Carrefour"]);
+  const sin = resumir(entrada, { ahora: HOY, programas: [] });
+  assert.deepEqual([sin.precio, sin.descuento, sin.condicion, sin.promos], [1000, 0, "", []]);
 });

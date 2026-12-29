@@ -141,6 +141,11 @@ export class Acciones {
     this.#hacer({ tipo: "orden", orden: alfabetico ? "alfabetico" : "libre" });
   }
 
+  /** Las tarjetas y los programas que tiene la persona: con ellos se eligen las promos. */
+  ponerProgramas(programas) {
+    this.#hacer({ tipo: "programas", programas });
+  }
+
   // --- Links que encontró el lector de precios --------------------------------------------
 
   /** Carga los links encontrados (ver linksEncontrados en precios.js). Devuelve true si había. */

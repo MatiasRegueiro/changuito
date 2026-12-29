@@ -135,6 +135,23 @@ export function esDeHoy(iso, ahora = new Date()) {
   return new Date(iso).toDateString() === ahora.toDateString();
 }
 
+/** La fecha en la compu de quien mira, para comparar: "2026-12-29". */
+export function fechaLocal(fecha) {
+  const dos = (numero) => String(numero).padStart(2, "0");
+  return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
+}
+
+/** De "2026-12-07" a "7/12". */
+export function diaYMes(fecha) {
+  const [, mes, dia] = fecha.split("-").map(Number);
+  return `${dia}/${mes}`;
+}
+
+/** De ["Ana", "Leo", "Sofi"] a "Ana, Leo y Sofi". */
+export function enumerar(cosas) {
+  return cosas.join(", ").replace(/, ([^,]*)$/, " y $1");
+}
+
 /** Para "Precios …": "de hoy a las 10:32", "de ayer a las 9:05", "del 28/11". */
 export function formatearFechaCon(iso, ahora = new Date()) {
   const texto = formatearFecha(iso, ahora);

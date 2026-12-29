@@ -13,13 +13,19 @@ import {
   sugerirNombre,
 } from "../modelo.js";
 import { resumir } from "../precios.js";
-import { escribirCantidad, formatearPrecio } from "../texto.js";
+import { enumerar, escribirCantidad, formatearPrecio } from "../texto.js";
 import { abrirDialogo, confirmar, mostrarError, prepararDialogo } from "./dialogos.js";
 import { $, crear } from "./dom.js";
 
 // Datos de la tienda que se reutilizan sin volver a consultar.
 const VIGENCIA_DATOS = 6 * 60 * 60 * 1000;
 const CATEGORIA_NUEVA = "__nueva__";
+const FASES = {
+  "": "Consultando la tienda",
+  "en cola": "Arrancando la consulta",
+  consultando: "Consultando la tienda",
+  guardando: "Guardando los datos",
+};
 const DOMINIO = Object.fromEntries(Object.entries(TIENDAS).map(([dominio, tienda]) => [tienda, dominio]));
 
 export class DialogoProducto {
@@ -254,7 +260,7 @@ export class DialogoProducto {
     const tienda = this.#pestania()?.tienda;
     const partes = [];
     for (const [campo, nombreTienda] of [["link", NOMBRE_TIENDA[tienda]], ["dia", NOMBRE_TIENDA.dia]]) {
-      const resumen = resumir(this.#precios.entrada(this.#campo(campo).value));
+      const resumen = this.#resumir(this.#precios.entrada(this.#campo(campo).value));
       if (resumen?.disponible) partes.push(`${nombreTienda}: ${formatearPrecio(resumen.precio)}`);
     }
     if (partes.length) this.#ayuda(`Último precio: ${partes.join(" · ")}.`);
@@ -268,7 +274,7 @@ export class DialogoProducto {
       this.#pedirLink();
       return;
     }
-    const entradas = await this.#consultar(() => Promise.all(pedidos.map((link) => this.#entradaDe(link))));
+    const entradas = await this.#consultar(pedidos);
     if (entradas) this.#completar(entradas.find((entrada) => entrada && !entrada.error) ?? entradas[0]);
   }
 
@@ -280,7 +286,7 @@ export class DialogoProducto {
       this.#pedirLink();
       return;
     }
-    const entrada = await this.#consultar(() => this.#entradaDe(link, { conDia: true }));
+    const [entrada] = (await this.#consultar([link], { conDia: true })) ?? [];
     if (!entrada) return;
     if (entrada.equivalenteDia) {
       this.#campo("dia").value = entrada.equivalenteDia;
@@ -301,45 +307,49 @@ export class DialogoProducto {
   }
 
   /**
-   * Hace la consulta mostrando cuánto lleva (tarda unos 15 segundos).
-   * Devuelve el resultado, o null si falló o si el diálogo se cerró mientras tanto.
+   * Los datos de la tienda de esos links, contando en qué va la consulta. Los que
+   * se consultaron hace poco no se vuelven a pedir (con `conDia`, si además ya se
+   * buscaron en Día). Devuelve null si falló o si se cerró el diálogo.
    */
-  async #consultar(tarea) {
-    const apertura = this.#apertura;
-    const botones = [$("#traer-datos"), $("#buscar-dia")];
-    for (const boton of botones) boton.disabled = true;
-    const inicio = Date.now();
-    const contarSegundos = () => {
-      const segundos = Math.round((Date.now() - inicio) / 1000);
-      this.#ayuda(`Consultando la tienda… ${segundos} s (suele tardar unos 15).`);
-    };
-    contarSegundos();
-    const reloj = setInterval(contarSegundos, 1000);
-    try {
-      const resultado = await tarea();
-      return apertura === this.#apertura && this.#dialogo.open ? resultado : null;
-    } catch (error) {
-      if (apertura === this.#apertura) {
-        this.#mostrarTienda();
-        mostrarError(this.#form, `No se pudieron traer los datos: ${error.message}`);
+  async #consultar(links, { conDia = false } = {}) {
+    const pedidos = links.filter((link) => !this.#esReciente(this.#precios.entrada(link), conDia));
+    if (pedidos.length) {
+      const apertura = this.#apertura;
+      const botones = [$("#traer-datos"), $("#buscar-dia")];
+      const inicio = Date.now();
+      const contar = () => {
+        const segundos = Math.round((Date.now() - inicio) / 1000);
+        this.#ayuda(`${FASES[this.#lector.fase(pedidos)]}… ${segundos} s (suele tardar unos 10).`);
+      };
+      for (const boton of botones) boton.disabled = true;
+      const reloj = setInterval(contar, 500);
+      try {
+        const consulta = this.#lector.traer(pedidos);
+        contar();
+        await consulta;
+        if (apertura !== this.#apertura || !this.#dialogo.open) return null;
+      } catch (error) {
+        if (apertura === this.#apertura) {
+          this.#mostrarTienda();
+          mostrarError(this.#form, `No se pudieron traer los datos: ${error.message}`);
+        }
+        return null;
+      } finally {
+        clearInterval(reloj);
+        for (const boton of botones) boton.disabled = false;
       }
-      return null;
-    } finally {
-      clearInterval(reloj);
-      for (const boton of botones) boton.disabled = false;
     }
+    return links.map((link) => this.#precios.entrada(link));
   }
 
-  /**
-   * Los datos de la tienda: los guardados si son recientes; si no (o si hace
-   * falta la búsqueda en Día y no se hizo), se consultan.
-   */
-  async #entradaDe(link, { conDia = false } = {}) {
-    const guardada = this.#precios.entrada(link);
-    const reciente = guardada && !guardada.error &&
-      Date.now() - Date.parse(guardada.consultado) < VIGENCIA_DATOS &&
-      (!conDia || guardada.equivalenteDia !== null);
-    return reciente ? guardada : this.#lector.traer(link);
+  #esReciente(entrada, conDia) {
+    if (!entrada || entrada.error || (conDia && entrada.equivalenteDia === null)) return false;
+    return Date.now() - Date.parse(entrada.consultado) < VIGENCIA_DATOS;
+  }
+
+  /** Una entrada de precios, con las promos que la persona puede usar. */
+  #resumir(entrada) {
+    return resumir(entrada, { programas: this.#lista().datos.ajustes.programas });
   }
 
   #completar(entrada) {
@@ -372,12 +382,12 @@ export class DialogoProducto {
       this.#campo("dia").value = entrada.equivalenteDia;
       completados.push("el link de Día");
     }
-    const resumen = resumir(entrada);
+    const resumen = this.#resumir(entrada);
     const precio = resumen.disponible ? formatearPrecio(resumen.precio) : "sin stock";
     const promos = resumen.promos.filter((p) => !p.aplicada && !p.condicion).map((p) => p.etiqueta);
     const textoPromos = promos.length ? ` (${promos.join(", ")})` : "";
     const textoCompletados = completados.length
-      ? `Se completó ${completados.join(", ").replace(/, ([^,]*)$/, " y $1")}. `
+      ? `Se completó ${enumerar(completados)}. `
       : "";
     mostrarError(this.#form, "");
     this.#ayuda(`${textoCompletados}Precio en ${NOMBRE_TIENDA[entrada.tienda]}: ${precio}${textoPromos}.`, true);

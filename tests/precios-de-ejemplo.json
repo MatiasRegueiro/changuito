@@ -1,0 +1,11 @@
+{
+"version":2,
+"actualizado":"2026-12-29T12:00:00Z",
+"links":{
+"https://diaonline.supermercadosdia.com.ar/leche-descremada-las-3-ninas-larga-vida-1-lt-58462/p":{"nombre":"Leche Descremada Las 3 Niñas Larga Vida 1 Lt.","marca":"LAS TRES NIÑAS","cantidad":1,"unidad":"L","precio":2235,"precio_lista":2979,"disponible":true,"promos":[{"etiqueta":"2do al 50%","minimo":2,"factor":0.75}],"producto":"58462","ean":"7798338290035","rubro":"3/9"},
+"https://www.carrefour.com.ar/banana-seleccion-x-kg-719074/p":{"nombre":"Banana selección x kg.","cantidad":1,"unidad":"kg","paso":0.5,"precio":1999,"disponible":true,"promos":[{"etiqueta":"20% off","minimo":1,"factor":0.8,"condicion":"con Tarjeta Carrefour","dias":[2]}],"producto":"719074","ean":"2300000719074","rubro":"8/80","dia_buscado":"2026-12-29","equivalente_dia":""},
+"https://www.carrefour.com.ar/leche-descremada-larga-vida-las-tres-ninas-1-l/p":{"nombre":"Leche descremada larga vida Las tres niñas 1 l.","marca":"Las Tres Niñas","cantidad":1,"unidad":"L","precio":2980,"disponible":true,"promos":[{"etiqueta":"15% off","minimo":1,"factor":0.85,"condicion":"con Tarjeta Carrefour"},{"etiqueta":"3x2","minimo":3,"factor":0.666667,"maximo":24}],"producto":"644672","ean":"7798338290035","rubro":"1/7/70","equivalente_dia":"https://diaonline.supermercadosdia.com.ar/leche-descremada-las-3-ninas-larga-vida-1-lt-58462/p","dia_buscado":"2026-12-29"},
+"https://www.farmacity.com/ibuprofeno-actron-x-20-capsulas-blandas/p":{"nombre":"Actron Ibuprofeno 400 mg x 20 Cáps","marca":"Actron","cantidad":20,"unidad":"u","precio":7340,"disponible":true,"promos":[{"etiqueta":"40% off","minimo":1,"factor":0.6,"condicion":"con Tu Farmacity"}],"producto":"25940","rubro":"50/51"},
+"https://www.farmacity.com/ya-no-esta/p":{"error":"La tienda ya no tiene este producto.","ultimo_ok":""}
+}
+}

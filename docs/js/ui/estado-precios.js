@@ -44,6 +44,7 @@ export class EstadoDePrecios {
       "": "Actualizar precios",
       "en cola": "En cola…",
       consultando: `Consultando ${plural(linksDe(datos?.productos ?? []).size, "precio")}…`,
+      guardando: "Guardando…",
     };
     $("span", this.#boton).textContent = textos[fase];
     this.#boton.disabled = fase !== "";

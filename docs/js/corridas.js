@@ -5,7 +5,7 @@ import { depurar } from "./depurar.js";
 import { ErrorDeGitHub, esperar } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 
-const INTERVALO = 3000;
+const INTERVALO = 1500;
 const SIN_NUMERO = 60_000;
 const LIMITE = 12 * 60_000;
 const CLAVE = "corridas";
@@ -14,16 +14,22 @@ export class LectorDePrecios extends EventTarget {
   #github;
   #repo;
   #precios;
-  #enCurso = new Map(); // link ("" = todos) → promesa
+  #enCurso = new Map(); // link ("" = todos) → { promesa, fase }
   #corridas = new Map(); // link → { id, link, desde }, para retomar al recargar
-  /** En qué va la actualización de todos los precios: "" | "en cola" | "consultando". */
-  fase = "";
 
   constructor({ github, repo, precios }) {
     super();
     this.#github = github;
     this.#repo = repo;
     this.#precios = precios;
+  }
+
+  /**
+   * En qué va la consulta de esos links (sin ninguno, la de todos): "en cola",
+   * "consultando", "guardando" o "" si no hay ninguna.
+   */
+  fase(links = []) {
+    return this.#enCurso.get(links.join(" "))?.fase ?? "";
   }
 
   get actualizandoTodo() {
@@ -35,10 +41,9 @@ export class LectorDePrecios extends EventTarget {
     return this.#pedir("");
   }
 
-  /** Consulta un solo producto y devuelve su entrada de precios. */
-  async traer(link) {
-    await this.#pedir(link);
-    return this.#precios.entrada(link);
+  /** Consulta solo esos links, todos en la misma corrida. */
+  traer(links) {
+    return this.#pedir(links.join(" "));
   }
 
   /** Retoma los pedidos que quedaron en curso al recargar la página. */
@@ -63,51 +68,50 @@ export class LectorDePrecios extends EventTarget {
       })();
       this.#registrar(link, promesa);
     }
-    return this.#enCurso.get(link);
+    return this.#enCurso.get(link).promesa;
   }
 
   #seguir(link, id, desde) {
     if (!this.#enCurso.has(link)) this.#registrar(link, this.#esperarCorrida(link, id, desde));
-    return this.#enCurso.get(link);
+    return this.#enCurso.get(link).promesa;
   }
 
   #registrar(link, promesa) {
-    if (link === "") this.fase = "en cola";
     const seguida = promesa.finally(() => {
-      if (link === "") this.fase = "";
       this.#enCurso.delete(link);
       this.#corridas.delete(link);
       this.#recordar();
       this.#avisar();
     });
     seguida.catch(() => {});
-    this.#enCurso.set(link, seguida);
+    this.#enCurso.set(link, { promesa: seguida, fase: "en cola" });
     this.#avisar();
   }
 
-  /** Espera a que termine la corrida y lee los precios (también si falló: pudo consultar algunos). */
+  /** Espera a que se guarden los precios y los lee (también si falló: pudo consultar algunos). */
   async #esperarCorrida(link, id, desde) {
     let exito = true;
     if (id === null) await esperar(SIN_NUMERO); // GitHub no informó cuál es: un tiempo prudente.
-    else exito = await this.#hastaQueTermine(link, id, desde);
+    else exito = await this.#hastaQueSeGuarden(link, id, desde);
     await this.#precios.cargar();
     this.dispatchEvent(new CustomEvent("precios"));
     if (!exito) throw new ErrorDeGitHub("El lector de precios terminó con un error.");
   }
 
-  /** Consulta cada tanto en qué va la corrida. Al terminar, devuelve si salió bien. */
-  async #hastaQueTermine(link, id, desde) {
+  /** Consulta cada tanto en qué va la corrida, hasta que guarda los precios o falla. Devuelve si salió bien. */
+  async #hastaQueSeGuarden(link, id, desde) {
     this.#corridas.set(link, { id, link, desde });
     this.#recordar();
     for (;;) {
       await esperar(INTERVALO);
-      const { enCola, terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
-      if (link === "" && !enCola && this.fase === "en cola") {
-        this.fase = "consultando";
+      const { fase, terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
+      depurar("Lector de precios: corrida", id, terminada ? (exito ? "guardó los precios" : "falló") : fase);
+      if (terminada) return exito;
+      const enCurso = this.#enCurso.get(link);
+      if (enCurso.fase !== fase) {
+        enCurso.fase = fase;
         this.#avisar();
       }
-      depurar("Lector de precios: corrida", id, terminada ? (exito ? "terminó bien" : "falló") : "en curso");
-      if (terminada) return exito;
       if (Date.now() - desde > LIMITE) {
         throw new ErrorDeGitHub("La consulta de precios está tardando demasiado. Probá más tarde.");
       }

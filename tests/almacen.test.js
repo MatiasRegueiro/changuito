@@ -170,7 +170,7 @@ test("precios: sin archivo todavía, y sin releer lo que no cambió", async () =
   assert.equal(await precios.cargar(), false);
   assert.equal(precios.actual.links.size, 0);
   const link = "https://www.carrefour.com.ar/arroz-gallo-1-kg/p";
-  github.poner("precios.json", { actualizado: "2026-12-02T10:00:00Z", links: { [link]: { tienda: "carrefour", precio: 1250 } } });
+  github.poner("precios.json", { actualizado: "2026-12-02T10:00:00Z", links: { [link]: { precio: 1250 } } });
   assert.equal(await precios.cargar(), true);
   assert.equal(precios.entrada(link).precio, 1250);
   assert.equal(await precios.cargar(), false, "sin cambios");
@@ -264,7 +264,7 @@ test("precios: cuáles cambiaron en la última lectura", async () => {
   const github = new GitHubFalso();
   const [arroz, leche] = ["arroz-1-kg", "leche-1-l"].map((slug) => `https://www.carrefour.com.ar/${slug}/p`);
   const con = (precioArroz, precioLeche) => ({
-    links: { [arroz]: { tienda: "carrefour", precio: precioArroz }, [leche]: { tienda: "carrefour", precio: precioLeche } },
+    links: { [arroz]: { precio: precioArroz }, [leche]: { precio: precioLeche } },
   });
   const precios = new Precios({ github, repo: "yo/changuito-datos" });
   github.poner("precios.json", con(1000, 2000));

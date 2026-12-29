@@ -20,6 +20,7 @@ import {
 } from "../cifrado.js";
 import { GitHub, NoEncontrado, rutaDeLista } from "../github.js";
 import { copiaDesmarcada, datosVacios, validarDatos } from "../modelo.js";
+import { PROGRAMAS } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { guardarAcceso, leerAcceso } from "../sesion.js";
 import { abrirDialogo, mostrarError, prepararDialogo } from "./dialogos.js";
@@ -39,9 +40,9 @@ export class DialogoCuenta {
    * `al.tokenNuevo(token)` se llama al reemplazar el token,
    * `al.rol(admin, adminNombre)` cuando se sabe quién administra,
    * `al.personas(acceso)` cuando se lee o cambia la lista de personas,
-   * `al.orden()` devuelve { alfabetico, de } de la lista que se ve (o null si
-   * no cargó), `al.ponerOrden(alfabetico)` lo cambia y `al.salir()` cierra la
-   * sesión.
+   * `al.ajustesDeLista()` devuelve { alfabetico, programas, de } de la lista que
+   * se ve (o null si no cargó), `al.ponerOrden(alfabetico)` y
+   * `al.ponerProgramas(programas)` los cambian y `al.salir()` cierra la sesión.
    */
   constructor({ sesion, github, al }) {
     this.#sesion = sesion;
@@ -50,7 +51,12 @@ export class DialogoCuenta {
     prepararDialogo(this.#dialogo);
     $("#orden-alfabetico").addEventListener("change", (evento) => {
       this.#al.ponerOrden(evento.target.checked);
-      this.#mostrarOrden();
+      this.#mostrarAjustesDeLista();
+    });
+    $("#programas").append(...Object.keys(PROGRAMAS).map(casillaDePrograma));
+    $("#programas").addEventListener("change", () => {
+      const elegidos = $$("input:checked", $("#programas")).map(({ value }) => value);
+      this.#al.ponerProgramas(elegidos);
     });
     $("#tema").addEventListener("change", (evento) => {
       guardarPreferencia("tema", evento.target.value || undefined);
@@ -76,7 +82,7 @@ export class DialogoCuenta {
       detalles.open = detalles.querySelector(`#form-${seccion}`) !== null;
     }
     this.#mostrarOpcionesDeAdmin(this.#sesion.admin === true);
-    this.#mostrarOrden();
+    this.#mostrarAjustesDeLista();
     $("#tema").value = leerPreferencia("tema", "");
     abrirDialogo(this.#dialogo);
     this.#cargarPersonas();
@@ -89,12 +95,20 @@ export class DialogoCuenta {
     for (const campo of $$('[name="usuario"]', this.#dialogo)) campo.value = this.#sesion.nombre;
   }
 
-  #mostrarOrden() {
-    const orden = this.#al.orden();
+  /** El orden y las tarjetas son de cada lista: se ven igual en todos los dispositivos. */
+  #mostrarAjustesDeLista() {
+    const ajustes = this.#al.ajustesDeLista();
+    const deQuien = ajustes?.de ? ` (lista de ${ajustes.de})` : "";
+    const programas = $("#programas");
+    programas.disabled = !ajustes;
+    for (const casilla of $$("input", programas)) {
+      casilla.checked = ajustes?.programas?.includes(casilla.value) ?? true;
+    }
+    $("#programas-ayuda").textContent =
+      `Las promos que piden una tarjeta o un programa se tienen en cuenta solo si lo marcás${deQuien}.`;
     const casilla = $("#orden-alfabetico");
-    casilla.disabled = !orden;
-    casilla.checked = orden?.alfabetico ?? true;
-    const deQuien = orden?.de ? ` (lista de ${orden.de})` : "";
+    casilla.disabled = !ajustes;
+    casilla.checked = ajustes?.alfabetico ?? true;
     $("#orden-ayuda").textContent = (casilla.checked
       ? "Si lo desactivás, acomodás categorías y productos arrastrándolos"
       : "Acomodá categorías y productos arrastrándolos") + `${deQuien}.`;
@@ -315,4 +329,10 @@ export class DialogoCuenta {
     this.#al.tokenNuevo(token);
     return "Listo: se guardó el token nuevo.";
   }
+}
+
+function casillaDePrograma(programa) {
+  const etiqueta = crear("label", { clase: "casilla-opcion" });
+  etiqueta.append(crear("input", { atributos: { type: "checkbox", value: programa } }), programa);
+  return etiqueta;
 }

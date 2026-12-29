@@ -451,6 +451,7 @@
           <span class="oculto">Cerrar</span>
         </button>
       </div>
+      <p class="ayuda" id="carrito-fecha"></p>
       <div class="filtros filtro-carrito" role="group" aria-label="Qué productos sumar">
         <button type="button" class="filtro" data-cuales="todos" aria-pressed="true">
           <span class="filtro-texto">Todos<span class="solo-compu"> los marcados</span></span> <span class="cuenta" data-cuenta-carrito="todos">0</span>
@@ -466,22 +467,18 @@
         <ul></ul>
       </details>
       <div class="pie-carrito pie-fijo" id="pie-carrito">
-        <div class="opcion-explicada">
+        <div id="carrito-programas">
           <label class="casilla-opcion">
-            <input type="checkbox" id="carrito-condicion">
-            Sumar promos con tarjeta o programa de la tienda
+            <input type="checkbox" id="carrito-condicion" aria-describedby="carrito-cuales">
+            Con mis tarjetas y programas
           </label>
-          <details class="plegado">
-            <summary>¿Qué es esto?</summary>
-            <p>Promos como «15% pagando con tarjeta» o «40% con Tu Farmacity», que valen solo si pagás así o tenés el programa. Las que son por cantidad (3x2, 2do al 50%…) se suman siempre.</p>
-          </details>
+          <p class="ayuda ayuda-de-casilla" id="carrito-cuales"></p>
         </div>
         <dl class="totales-carrito">
           <div class="con-ahorro"><dt>Sin promos</dt><dd id="carrito-sin-promo"></dd></div>
           <div class="con-ahorro"><dt>Ahorro con promos</dt><dd id="carrito-ahorro"></dd></div>
           <div class="total-final"><dt>Total</dt><dd id="carrito-total"></dd></div>
         </dl>
-        <p class="ayuda" id="carrito-fecha"></p>
       </div>
     </div>
   </dialog>
@@ -492,10 +489,11 @@
         <span class="principal"></span>
         <span class="detalle"></span>
       </div>
-      <div class="cantidad">
-        <button type="button" class="boton-icono menos" data-paso="-1"><span aria-hidden="true">−</span><span class="oculto"></span></button>
-        <input type="number" min="1" max="99" step="1" inputmode="numeric">
-        <button type="button" class="boton-icono mas" data-paso="1"><span aria-hidden="true">+</span><span class="oculto"></span></button>
+      <div class="contador">
+        <button type="button" class="boton-icono menos" data-suma="-1"><span aria-hidden="true">−</span><span class="oculto"></span></button>
+        <input type="text" autocomplete="off" maxlength="6">
+        <span class="en-kilos" aria-hidden="true">kg</span>
+        <button type="button" class="boton-icono mas" data-suma="1"><span aria-hidden="true">+</span><span class="oculto"></span></button>
       </div>
       <div class="item-precio">
         <span class="unitario"></span>
@@ -596,8 +594,14 @@
           <input type="checkbox" id="orden-alfabetico" aria-describedby="orden-ayuda">
           Ordenar todo alfabéticamente
         </label>
-        <p class="ayuda" id="orden-ayuda"></p>
+        <p class="ayuda ayuda-de-casilla" id="orden-ayuda"></p>
       </div>
+
+      <details class="seccion-cuenta" id="seccion-programas">
+        <summary>Mis tarjetas y programas</summary>
+        <fieldset class="lista-programas" id="programas" aria-describedby="programas-ayuda"></fieldset>
+        <p class="ayuda" id="programas-ayuda"></p>
+      </details>
 
       <details class="seccion-cuenta">
         <summary>Cambiar mi contraseña</summary>

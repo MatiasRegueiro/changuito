@@ -2,12 +2,20 @@
 // total) y el diálogo con cada producto marcado, su cantidad y su costo con
 // las promos de la tienda.
 
-import { armarCarrito, CANTIDAD_MAXIMA, cantidadValida, limpiarCantidades } from "../carrito.js";
+import { armarCarrito, cantidadMaxima, cantidadValida, limpiarCantidades } from "../carrito.js";
 import { NOMBRE_TIENDA } from "../enlaces.js";
 import { agrupar, contar, descripcion, detalle } from "../modelo.js";
-import { nombreCortoDePromo } from "../precios.js";
+import { nombreCortoDePromo, programasDe } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
-import { formatearFechaCon, formatearPrecio, formatearPrecioRedondo, plural } from "../texto.js";
+import {
+  enumerar,
+  escribirCantidad,
+  formatearFechaCon,
+  formatearPorMedida,
+  formatearPrecio,
+  formatearPrecioRedondo,
+  plural,
+} from "../texto.js";
 import { abrirDialogo, prepararDialogo } from "./dialogos.js";
 import { $, $$, clonar, crear } from "./dom.js";
 
@@ -30,15 +38,15 @@ export class DialogoCarrito {
     this.#boton.addEventListener("click", () => this.abrir());
     const lista = $("#lista-carrito");
     lista.addEventListener("click", (evento) => {
-      const boton = evento.target.closest("[data-paso]");
+      const boton = evento.target.closest("[data-suma]");
       if (!boton) return;
-      const item = boton.closest(".item-carrito");
-      const actual = cantidadValida($("input", item).value);
-      this.#ponerCantidad(item.dataset.id, actual + Number(boton.dataset.paso));
+      const { id, paso } = boton.closest(".item-carrito").dataset;
+      const actual = this.#cantidad(id, paso);
+      this.#ponerCantidad(id, actual + Number(boton.dataset.suma) * paso, paso);
     });
-    lista.addEventListener("change", (evento) => {
-      const item = evento.target.closest(".item-carrito");
-      if (item && evento.target.matches("input")) this.#ponerCantidad(item.dataset.id, evento.target.value);
+    lista.addEventListener("change", ({ target }) => {
+      const { id, paso } = target.closest(".item-carrito").dataset;
+      this.#ponerCantidad(id, target.value, paso);
     });
     for (const boton of $$("[data-cuales]", this.#dialogo)) {
       boton.addEventListener("click", () => {
@@ -47,10 +55,8 @@ export class DialogoCarrito {
         this.actualizar();
       });
     }
-    const condicion = $("#carrito-condicion");
-    condicion.checked = leerPreferencia("carritoCondicion", false) === true;
-    condicion.addEventListener("change", () => {
-      guardarPreferencia("carritoCondicion", condicion.checked);
+    $("#carrito-condicion").addEventListener("change", ({ target }) => {
+      guardarPreferencia("carritoCondicion", target.checked);
       this.actualizar();
     });
   }
@@ -61,10 +67,18 @@ export class DialogoCarrito {
     this.actualizar(); // Con el diálogo abierto, también dibuja su contenido.
   }
 
-  #ponerCantidad(id, valor) {
-    const cantidades = { ...this.#cantidades.leer(), [id]: cantidadValida(valor) };
-    this.#cantidades.guardar(cantidades);
+  #cantidad(id, paso) {
+    return cantidadValida(this.#cantidades.leer()[id] ?? 1, paso);
+  }
+
+  #ponerCantidad(id, valor, paso) {
+    this.#cantidades.guardar({ ...this.#cantidades.leer(), [id]: cantidadValida(valor, paso) });
     this.actualizar();
+  }
+
+  /** Si se cuentan las promos con tarjeta o programa: por omisión, cuando la persona dijo cuáles tiene. */
+  #conCondicion(programas) {
+    return leerPreferencia("carritoCondicion", Boolean(programas)) === true;
   }
 
   /** Recalcula el total del botón y, si está abierto, el diálogo. */
@@ -76,6 +90,7 @@ export class DialogoCarrito {
       return;
     }
     const { datos, pestania, precios } = actual;
+    const { programas } = datos.ajustes;
     // Las cantidades de productos que ya no están marcados se olvidan.
     const guardadas = this.#cantidades.leer();
     const cantidades = limpiarCantidades(guardadas, datos.productos);
@@ -83,8 +98,9 @@ export class DialogoCarrito {
 
     const productos = agrupar(datos, pestania.id).flatMap((grupo) => grupo.productos);
     const carrito = armarCarrito(productos, precios, cantidades, {
-      conCondicion: $("#carrito-condicion").checked,
+      conCondicion: this.#conCondicion(programas),
       soloUrgentes: this.#soloUrgentes,
+      programas,
     });
     const cuales = this.#soloUrgentes ? " (solo urgentes)" : "";
     this.#boton.hidden = false;
@@ -97,6 +113,10 @@ export class DialogoCarrito {
     this.#boton.title = `Carrito de ${pestania.nombre}${cuales}`;
     if (!this.#dialogo.open) return;
     this.#dibujar(carrito, pestania, contar(productos));
+    const propios = programasDe(pestania.tienda, programas);
+    $("#carrito-programas").hidden = propios.length === 0;
+    $("#carrito-condicion").checked = this.#conCondicion(programas);
+    $("#carrito-cuales").textContent = `${enumerar(propios)}. Se eligen en Ajustes.`;
     const { actualizado } = precios;
     $("#carrito-fecha").textContent = actualizado ? `Precios ${formatearFechaCon(actualizado)}.` : "";
   }
@@ -148,20 +168,26 @@ export class DialogoCarrito {
   }
 }
 
-function filaDeProducto({ producto, cantidad, costo }) {
+function filaDeProducto({ producto, cantidad, paso, costo }) {
   const fila = clonar("plantilla-item-carrito");
   fila.dataset.id = producto.id;
+  fila.dataset.paso = String(paso ?? 1);
   $(".principal", fila).textContent = producto.nombre;
   $(".detalle", fila).textContent = detalle(producto);
   const campo = $("input", fila);
-  campo.value = String(cantidad);
-  campo.max = String(CANTIDAD_MAXIMA);
-  campo.setAttribute("aria-label", `Cantidad de ${producto.nombre}`);
-  $(".menos .oculto", fila).textContent = `Uno menos de ${producto.nombre}`;
-  $(".mas .oculto", fila).textContent = `Uno más de ${producto.nombre}`;
-  $(".menos", fila).disabled = cantidad <= 1;
-  $(".mas", fila).disabled = cantidad >= CANTIDAD_MAXIMA;
-  $(".unitario", fila).textContent = `${formatearPrecio(costo.sinPromo / cantidad)} c/u`;
+  campo.value = escribirCantidad(cantidad);
+  campo.inputMode = paso ? "decimal" : "numeric";
+  campo.setAttribute("aria-label", `Cantidad de ${producto.nombre}${paso ? ", en kilos" : ""}`);
+  $(".en-kilos", fila).hidden = !paso;
+  const deACuanto = paso ? `${escribirCantidad(paso)} kg` : "Uno";
+  $(".menos .oculto", fila).textContent = `${deACuanto} menos de ${producto.nombre}`;
+  $(".mas .oculto", fila).textContent = `${deACuanto} más de ${producto.nombre}`;
+  $(".menos", fila).disabled = cantidad <= (paso ?? 1);
+  $(".mas", fila).disabled = cantidad >= cantidadMaxima(paso ?? 1);
+  const unidad = costo.sinPromo / cantidad;
+  $(".unitario", fila).textContent = paso
+    ? formatearPorMedida({ valor: unidad, medida: "kg" })
+    : `${formatearPrecio(unidad)} c/u`;
   $(".item-subtotal", fila).textContent = formatearPrecio(costo.total);
   const promo = $(".item-promo", fila);
   if (costo.promo) {

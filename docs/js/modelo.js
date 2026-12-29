@@ -12,6 +12,7 @@
 // hechos desde dos dispositivos.
 
 import { normalizarEnlace, tiendaDe, TIENDAS } from "./enlaces.js";
+import { PROGRAMAS } from "./precios.js";
 import {
   compararTextos,
   ErrorDeValidacion,
@@ -73,6 +74,7 @@ function copiar(datos) {
 /** Copia de una lista para otra persona: mismos productos, todos desmarcados. */
 export function copiaDesmarcada(datos) {
   const copia = copiar(datos);
+  delete copia.ajustes.programas; // Cada persona tiene sus tarjetas.
   for (const producto of copia.productos) producto.estado = "no_falta";
   return copia;
 }
@@ -99,6 +101,12 @@ export function categoriasDePestania(datos, idPestania) {
   return ordenAlfabetico(datos)
     ? categorias.sort((a, b) => compararTextos(a.nombre, b.nombre))
     : categorias;
+}
+
+/** El campo `programas` de los ajustes: las tarjetas y los programas que tiene (sin él, no los eligió). */
+function conProgramas(programas) {
+  if (!Array.isArray(programas)) return {};
+  return { programas: Object.keys(PROGRAMAS).filter((programa) => programas.includes(programa)) };
 }
 
 export function ordenAlfabetico(datos) {
@@ -137,7 +145,8 @@ export function productosDePestania(datos, idPestania) {
 export function validarDatos(crudo) {
   const fuente = crudo && typeof crudo === "object" ? crudo : {};
   const orden = ORDENES.includes(fuente.ajustes?.orden) ? fuente.ajustes.orden : "alfabetico";
-  const datos = { version: VERSION_DATOS, ajustes: { orden }, pestanias: [], categorias: [], productos: [] };
+  const ajustes = { orden, ...conProgramas(fuente.ajustes?.programas) };
+  const datos = { version: VERSION_DATOS, ajustes, pestanias: [], categorias: [], productos: [] };
   let descartados = 0;
   const vistos = new Set();
   const agregar = (destino, elemento) => {
@@ -537,6 +546,13 @@ const APLICAR = {
     datos.ajustes.orden = orden;
     datos.categorias.sort((a, b) => compararTextos(a.nombre, b.nombre));
     datos.productos.sort(compararProductos);
+    return true;
+  },
+
+  /** Las tarjetas y los programas de las tiendas que tiene la persona (ver PROGRAMAS). */
+  programas(datos, { programas }) {
+    if (!Array.isArray(programas)) return "Cambios inválidos.";
+    Object.assign(datos.ajustes, conProgramas(programas));
     return true;
   },
 

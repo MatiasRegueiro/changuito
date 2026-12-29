@@ -150,8 +150,9 @@ class Aplicacion {
         salir: () => this.#salir(),
         rol: (admin, adminNombre) => this.#cambiarSesion({ admin, adminNombre }),
         personas: (acceso) => this.#mostrarPersonas(acceso),
-        orden: () => this.#ordenDeLaLista(),
+        ajustesDeLista: () => this.#ajustesDeLaLista(),
         ponerOrden: (alfabetico) => acciones.ponerOrden(alfabetico),
+        ponerProgramas: (programas) => acciones.ponerProgramas(programas),
       },
     });
     this.#conexion = new Conexion({
@@ -198,11 +199,12 @@ class Aplicacion {
     };
   }
 
-  #ordenDeLaLista() {
+  #ajustesDeLaLista() {
     if (!this.#lista?.datos) return null;
     const ajena = this.#idLista !== this.#sesion.lista;
     return {
       alfabetico: ordenAlfabetico(this.#lista.datos),
+      programas: this.#lista.datos.ajustes.programas,
       de: ajena ? $("#ver-lista").selectedOptions[0]?.textContent ?? "" : "",
     };
   }
@@ -343,7 +345,7 @@ class Aplicacion {
   /** Lo que depende de los precios y no está en las filas: el botón, el aviso y el carrito. */
   #actualizarTotales() {
     this.#estadoDePrecios.mostrar({
-      fase: this.#lector.fase,
+      fase: this.#lector.fase(),
       precios: this.#precios.actual,
       datos: this.#lista?.datos ?? null,
       pestania: this.#vista.pestaniaActual,

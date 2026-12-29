@@ -15,6 +15,7 @@ const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const RUTAS_FIJAS = new Set(["precios.json", "docs/acceso.json"]);
 const RUTA_DE_LISTA = /^listas\/l-[a-z0-9]{8,40}\.json$/;
 const FLUJO_PRECIOS = "precios.yml";
+const PASO_DE_GUARDAR = "Guardar precios.json"; // Se llama así en ese flujo.
 // El archivo tal cual, en lugar de envuelto en base64: baja un 28% menos.
 const CRUDO = "application/vnd.github.raw+json";
 // Lo máximo que el navegador termina de mandar aunque se cierre la página.
@@ -208,7 +209,8 @@ export class GitHub {
   }
 
   /**
-   * Dispara el lector de precios. Sin link actualiza todos los productos.
+   * Dispara el lector de precios. Sin link (o varios, separados por un espacio)
+   * actualiza todos los productos.
    * Devuelve el número de corrida (o null si GitHub no lo informa).
    */
   async pedirPrecios(repo, link = "") {
@@ -241,17 +243,26 @@ export class GitHub {
     return null;
   }
 
-  /** { enCola, terminada, exito } de una corrida del lector de precios. */
+  /**
+   * En qué va una corrida del lector de precios: { fase, terminada, exito }.
+   * `fase` es "en cola", "consultando" o "guardando". Termina cuando los precios
+   * ya están guardados: lo que sigue (cerrar la máquina) no hace falta esperarlo.
+   */
   async estadoCorrida(repo, id) {
     const { datos } = await this.#pedir(
       "GET",
-      `/repos/${validarRepo(repo)}/actions/runs/${encodeURIComponent(id)}`,
+      `/repos/${validarRepo(repo)}/actions/runs/${encodeURIComponent(id)}/jobs`,
     );
-    const estado = datos?.status;
+    const { status, conclusion, steps = [] } = datos?.jobs?.[0] ?? {};
+    const guardar = steps.find((paso) => paso.name === PASO_DE_GUARDAR);
+    const guardados = guardar?.conclusion === "success";
+    let fase = "consultando";
+    if (guardar?.status === "in_progress") fase = "guardando";
+    else if (status !== "in_progress") fase = "en cola";
     return {
-      enCola: estado !== "in_progress" && estado !== "completed",
-      terminada: estado === "completed",
-      exito: datos?.conclusion === "success",
+      fase,
+      terminada: guardados || status === "completed",
+      exito: guardados || conclusion === "success",
     };
   }
 }

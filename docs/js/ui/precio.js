@@ -3,20 +3,33 @@
 
 import { NOMBRE_TIENDA } from "../enlaces.js";
 import { nombreCortoDePromo, precioElegido, precioPorMedida } from "../precios.js";
-import { formatearFechaCon, formatearPorMedida, formatearPrecio, formatearPrecioRedondo } from "../texto.js";
+import {
+  diaYMes,
+  enumerar,
+  formatearFechaCon,
+  formatearPorMedida,
+  formatearPrecio,
+  formatearPrecioRedondo,
+} from "../texto.js";
 import { $, cerrarAlDeslizar, crear, icono, mostrarGlobo } from "./dom.js";
 
 const DEMORA = 300; // ms con el mouse encima antes de mostrar el detalle
 
 const detalles = new WeakMap(); // Celda → líneas de su detalle.
 
+const DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"];
+
+/** "3x2: llevando 3, $ 1.987 c/u (máximo 24, hasta el 7/1)". */
 function lineaDePromo(promo) {
+  const cual = promo.condicion ? `${promo.etiqueta.replace(/ off$/, "")} ${promo.condicion}` : promo.etiqueta;
   const precio = formatearPrecioRedondo(promo.porUnidad);
-  const maximo = promo.maximo ? ` (máximo ${promo.maximo})` : "";
-  if (promo.condicion) return `${promo.etiqueta.replace(/ off$/, "")} ${promo.condicion}: ${precio}${maximo}`;
-  return promo.minimo > 1
-    ? `${promo.etiqueta}: llevando ${promo.minimo}, ${precio} c/u${maximo}`
-    : `${promo.etiqueta}: ${precio}${maximo}`;
+  const cuanto = promo.minimo > 1 ? `llevando ${promo.minimo}, ${precio} c/u` : precio;
+  const limites = [
+    promo.maximo ? `máximo ${promo.maximo}` : "",
+    promo.dias.length ? `solo los ${enumerar(promo.dias.map((dia) => DIAS[dia - 1]))}` : "",
+    promo.hasta ? `hasta el ${diaYMes(promo.hasta)}` : "",
+  ].filter(Boolean);
+  return `${cual}: ${cuanto}${limites.length ? ` (${limites.join(", ")})` : ""}`;
 }
 
 /**
@@ -28,7 +41,8 @@ export function lineasDeDetalle(resumen, { conDescuento = false } = {}) {
   const lineas = [];
   if (resumen.disponible) {
     if (resumen.descuento) {
-      lineas.push(`${resumen.descuento}% de rebaja: antes ${formatearPrecio(resumen.precioLista)}`);
+      const condicion = resumen.condicion && ` ${resumen.condicion}`;
+      lineas.push(`${resumen.descuento}% de rebaja${condicion}: antes ${formatearPrecio(resumen.precioLista)}`);
     }
     if (conDescuento && resumen.conDescuento.promo) lineas.push(`Sin promos: ${formatearPrecio(resumen.precio)}`);
     const { general, conCondicion } = resumen.mejoresPromos;

@@ -482,3 +482,15 @@ test("descartar un parecido de Día", () => {
   assert.equal(aplicarOperacion(datos, { tipo: "descartarDia", id: "p2", link: "https://evil.example.com/x/p" }).aplicada, false);
   assert.equal(aplicarOperacion(datos, { tipo: "descartarDia", id: "p99", link: ARROZ_DIA }).aplicada, false);
 });
+
+test("las tarjetas y los programas que tiene la persona", () => {
+  const datos = datosDePrueba();
+  assert.equal(datos.ajustes.programas, undefined, "todavía no los eligió");
+  const elegir = (programas) => aplicarOperacion(datos, { tipo: "programas", programas });
+  const { datos: con } = elegir(["Tu Farmacity", "Tarjeta Carrefour", "Otra"]);
+  assert.deepEqual(con.ajustes, { orden: "alfabetico", programas: ["Tarjeta Carrefour", "Tu Farmacity"] });
+  assert.deepEqual(validarDatos(con).datos.ajustes, con.ajustes, "se guardan con la lista");
+  assert.deepEqual(elegir([]).datos.ajustes.programas, []);
+  assert.ok(!elegir("todas").aplicada);
+  assert.equal(copiaDesmarcada(con).ajustes.programas, undefined, "la copia es para otra persona");
+});

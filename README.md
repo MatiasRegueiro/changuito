@@ -131,7 +131,7 @@ entrar** y listo.
 1. Editá un producto (lápiz al pasar el mouse) y pegá el link de la tienda
    de su pestaña (**Link de Carrefour** o **Link de Farmacity**): la
    dirección de la página del producto, que termina en `/p`.
-2. Tocá **Actualizar precios** (arriba a la derecha): tarda menos de un minuto.
+2. Tocá **Actualizar precios** (arriba a la derecha): tarda unos 15 segundos.
    Desde el día siguiente se actualizan solos la primera vez que abrís Changuito.
 
 ### 8. En el celular, como una app
@@ -174,11 +174,16 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
 - **Carrito**: el botón de arriba a la derecha muestra cuánto suman los
   productos marcados de la pestaña. Al tocarlo, ves cada uno con su cantidad
   (con − y +), su precio y la promo que se le aplica (3x2, 2do al 50%...); si
-  te falta poco para una promo, te avisa («Llevando 1 más: 3x2»). Arriba
-  elegís si suma **Todos los marcados** o **Solo urgentes**. Las promos con
-  tarjeta o con el programa de la tienda (Tu Farmacity...) se suman solo si
-  marcás la casilla. Los que no tienen precio quedan al final, plegados. Las
-  cantidades se recuerdan en ese dispositivo hasta que desmarcás el producto.
+  te falta poco para una promo, te avisa («Llevando 1 más: 3x2»). Lo que se
+  vende por kilo va en kilos, de a lo que vende la tienda (por ejemplo, de a
+  0,5 kg). Arriba elegís si suma **Todos los marcados** o **Solo urgentes**, y
+  abajo, si cuenta las promos de tus tarjetas y programas. Los que no tienen
+  precio quedan al final, plegados. Las cantidades se recuerdan en ese
+  dispositivo hasta que desmarcás el producto.
+- **Mis tarjetas y programas** (en **Ajustes**): marcá los que tenés (Tarjeta
+  Carrefour, Mi Carrefour, Tu Farmacity, ClubDía) y Changuito tiene en cuenta
+  solo esas promos en los precios y en el carrito. Es de cada lista: se ve igual
+  en todos los dispositivos.
 - **Mover de categoría o de pestaña**: arrastrá el producto (de la
   agarradera ⋮⋮ que aparece a la izquierda) hasta otra categoría, o hasta otra
   pestaña: ahí va a la categoría del mismo nombre (si no existe, se crea) y se
@@ -195,7 +200,7 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   van a quedar. Se guarda en la lista: se ve igual en todos los dispositivos.
 - **Agregar un producto**: pegá el link de la tienda de la pestaña y tocá
   **Traer datos**: completa el nombre, la marca, el tamaño y el precio (tarda
-  unos 15 segundos) y, si es de Carrefour, también el link de Día. En
+  unos 10 segundos) y, si es de Carrefour, también el link de Día. En
   **Categoría** también podés crear una nueva. En el celular, **Agregar
   producto** es el botón azul de abajo a la derecha.
 - **Buscar en Día**: para los productos de Carrefour, Changuito busca en Día
@@ -212,7 +217,8 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   link a la página del producto en la tienda). Si tiene rebaja o promociones
   aparece un ícono de etiqueta: pasá el mouse por el precio (o tocá el ícono)
   para ver la más conveniente, por ejemplo «3x2: llevando 3, $ 1.987 c/u». Una
-  promo con tarjeta o programa se muestra solo si conviene más. Los precios que
+  promo con tarjeta o programa se muestra solo si conviene más, y las que son de
+  un día («solo los martes») o hasta una fecha, solo cuando valen. Los precios que
   cambiaron se resaltan un momento. Si uno no se pudo actualizar, tiene un ícono
   rojo; y si pasaron más de tres días, se ve en gris y con su fecha.
 - **Actualizar precios**: se hace solo la primera vez que abrís Changuito en el
@@ -221,7 +227,7 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   actualizar: al tocar el ícono rojo ves cuáles, y tocando uno vas hasta él.
 - **Precios con descuento**: muestra el precio por unidad con la promo más
   conveniente (por cantidad, con tarjeta o con el programa de la tienda) y,
-  debajo, cuál es, por ejemplo «3x2» o «15% con tarjeta».
+  debajo, cuál es, por ejemplo «3x2» o «15% Tarjeta Carrefour».
 - **Comparar con Día** (solo en la pestaña de Carrefour): muestra la columna
   de Día y encierra en un círculo el más barato. Si los envases son distintos,
   compara y muestra el precio por kilo o por litro. Con **Precios con

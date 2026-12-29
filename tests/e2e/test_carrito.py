@@ -2,10 +2,10 @@
 
 import re
 
-from ayudas import captura, pestania, producto
+from ayudas import abrir_ajustes, captura, hasta_que, pestania, producto
 from conftest import Abrir
 from playwright.sync_api import Locator, Page, expect
-from simulacion import IBU_F, GitHubSimulado
+from simulacion import BANANA_C, IBU_F, GitHubSimulado
 
 
 def fila(page: Page, nombre: str) -> Locator:
@@ -100,3 +100,59 @@ def test_promos_con_programa_en_farmacity(abrir: Abrir, github: GitHubSimulado) 
     expect(total).to_have_text(re.compile(r"\$\s4\.404$"))
     page.uncheck("#carrito-condicion")
     expect(total).to_have_text(re.compile(r"\$\s7\.340$"))
+
+
+def test_solo_cuentan_mis_tarjetas(abrir: Abrir, github: GitHubSimulado) -> None:
+    page = abrir()
+    page.click("#abrir-carrito")
+    casilla, total = page.locator("#carrito-condicion"), page.locator("#carrito-total")
+    expect(casilla).not_to_be_checked()  # Todavía no dijo cuáles tiene.
+    expect(page.locator("#carrito-cuales")).to_have_text(
+        "Tarjeta Carrefour y Mi Carrefour. Se eligen en Ajustes."
+    )
+    sin_tarjeta = total.text_content() or ""
+    page.keyboard.press("Escape")
+    abrir_ajustes(page, "Mis tarjetas y programas")
+    captura(page, "ajustes-tarjetas")
+    page.get_by_label("ClubDía").uncheck()
+    page.get_by_label("Mi Carrefour").uncheck()
+    elegidos = ["Tarjeta Carrefour", "Tu Farmacity"]
+    hasta_que(page, lambda: github.lista()["ajustes"].get("programas") == elegidos, "se guardó")
+    page.keyboard.press("Escape")
+    page.click("#abrir-carrito")
+    expect(casilla).to_be_checked()  # Como ya los eligió, se cuentan solas.
+    expect(page.locator("#carrito-cuales")).to_have_text("Tarjeta Carrefour. Se eligen en Ajustes.")
+    promo = fila(page, "Leche descremada").locator(".item-promo")
+    expect(promo).to_have_text(re.compile(r"^15% Tarjeta Carrefour: ahorrás \$\s447$"))
+    expect(total).not_to_have_text(sin_tarjeta)
+    page.keyboard.press("Escape")
+    abrir_ajustes(page, "Mis tarjetas y programas")
+    page.get_by_label("Tarjeta Carrefour").uncheck()
+    page.keyboard.press("Escape")
+    page.click("#abrir-carrito")
+    expect(page.locator("#carrito-programas")).to_be_hidden()
+    expect(total).to_have_text(sin_tarjeta)
+
+
+def test_lo_que_se_vende_por_kilo(abrir: Abrir, github: GitHubSimulado) -> None:
+    github.cambiar_producto("Banana", link=BANANA_C, estado="falta")
+    github.correr()
+    page = abrir()
+    page.click("#abrir-carrito")
+    banana = fila(page, "Banana")
+    cantidad, subtotal = banana.locator("input"), banana.locator(".item-subtotal")
+    expect(cantidad).to_have_value("1")
+    expect(banana.locator(".en-kilos")).to_be_visible()
+    expect(banana.locator(".unitario")).to_have_text(re.compile(r"\$\s1\.999 por kg$"))
+    banana.locator(".mas").click()  # De a medio kilo, como lo vende la tienda.
+    expect(cantidad).to_have_value("1,5")
+    expect(subtotal).to_have_text(re.compile(r"\$\s2\.998,50$"))
+    cantidad.fill("0,7")
+    cantidad.press("Tab")
+    expect(cantidad).to_have_value("0,5")
+    expect(banana.locator(".menos")).to_be_disabled()
+    captura(page, "carrito-por-kilo")
+    page.reload()
+    expect(page.locator(".producto")).to_have_count(140, timeout=10000)
+    page.click("#abrir-carrito")
+    expect(cantidad).to_have_value("0,5")

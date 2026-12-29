@@ -127,7 +127,8 @@ export class VistaLista {
   #ponerAlDia() {
     if (!this.#datos || this.#arrastre.activo) return; // Al soltar lo arrastrado, se pone al día.
     if (!this.pestaniaActual) this.#pestania = this.#datos.pestanias[0].id;
-    const firma = firmaDe(this.#datos, this.#pestania, [this.#comparar, this.#descuentos]);
+    const { programas } = this.#datos.ajustes;
+    const firma = firmaDe(this.#datos, this.#pestania, [this.#comparar, this.#descuentos, programas]);
     const soloEstados = firma === this.#firma;
     const esLaMisma = this.#dibujada === this.#pestania;
     this.#firma = firma;
@@ -290,8 +291,9 @@ export class VistaLista {
     // Las filas sin link no reservan lugar para el precio.
     if (!producto.link && !linkDeDia) return;
     fila.classList.add("con-precio");
-    const principal = resumir(this.#precios.entrada(producto.link));
-    const dia = resumir(this.#precios.entrada(linkDeDia));
+    const { programas } = this.#datos.ajustes;
+    const principal = resumir(this.#precios.entrada(producto.link), { programas });
+    const dia = resumir(this.#precios.entrada(linkDeDia), { programas });
     const barata = comparando ? masBarata(principal, dia, { conDescuento: this.#descuentos }) : null;
     const porMedida = comparando && tamaniosDistintos(principal, dia);
     const columnas = [["principal", producto.link, principal, tienda], ["dia", linkDeDia, dia, "dia"]];

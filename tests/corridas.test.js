@@ -48,13 +48,15 @@ async function esperarConReloj(promesa) {
 }
 
 test("actualizar todo: pide la corrida, la sigue y recarga los precios", async () => {
-  const github = githubSimulado([{ enCola: true }, { enCola: false }, { terminada: true, exito: true }]);
+  const github = githubSimulado([
+    { fase: "en cola" }, { fase: "consultando" }, { fase: "guardando" }, { terminada: true, exito: true },
+  ]);
   const precios = preciosSimulados();
   const lector = new LectorDePrecios({ github, repo: "matias/changuito-datos", precios });
   const eventos = [];
   lector.addEventListener("precios", () => eventos.push("precios"));
   const fases = [];
-  lector.addEventListener("estado", () => fases.push(lector.fase));
+  lector.addEventListener("estado", () => fases.push(lector.fase()));
   const promesa = lector.actualizarTodo();
   assert.equal(lector.actualizandoTodo, true);
   assert.equal(lector.actualizarTodo(), promesa, "un segundo pedido espera al primero");
@@ -62,7 +64,7 @@ test("actualizar todo: pide la corrida, la sigue y recarga los precios", async (
   assert.deepEqual(github.pedidos, [{ repo: "matias/changuito-datos", link: "" }]);
   assert.equal(precios.cargas, 1);
   assert.deepEqual(eventos, ["precios"]);
-  assert.deepEqual(fases, ["en cola", "consultando", ""]);
+  assert.deepEqual(fases, ["en cola", "consultando", "guardando", ""]);
   assert.equal(lector.actualizandoTodo, false);
   assert.deepEqual(leerPreferencia("corridas", null), [], "ya no queda nada en curso");
 });
@@ -75,12 +77,18 @@ test("si el lector falla, avisa (y los precios se recargan igual)", async () => 
   assert.equal(precios.cargas, 1);
 });
 
-test("traer un producto devuelve su entrada", async () => {
-  const github = githubSimulado([{ terminada: true, exito: true }]);
-  const lector = new LectorDePrecios({ github, repo: "matias/changuito-datos", precios: preciosSimulados() });
-  const link = "https://www.carrefour.com.ar/yerba-mate-playadito-suave-1-kg/p";
-  assert.deepEqual(await esperarConReloj(lector.traer(link)), { link });
-  assert.deepEqual(github.pedidos, [{ repo: "matias/changuito-datos", link }]);
+test("los dos links de un producto se piden en la misma corrida", async () => {
+  const github = githubSimulado([{ fase: "consultando" }, { terminada: true, exito: true }]);
+  const precios = preciosSimulados();
+  const lector = new LectorDePrecios({ github, repo: "matias/changuito-datos", precios });
+  const links = ["https://www.carrefour.com.ar/yerba-1-kg/p", "https://diaonline.supermercadosdia.com.ar/yerba-1/p"];
+  const promesa = lector.traer(links);
+  assert.equal(lector.fase(links), "en cola");
+  assert.equal(lector.fase(), "", "no se están actualizando todos");
+  await esperarConReloj(promesa);
+  assert.equal(lector.fase(links), "");
+  assert.deepEqual(github.pedidos, [{ repo: "matias/changuito-datos", link: links.join(" ") }]);
+  assert.equal(precios.cargas, 1);
 });
 
 test("al recargar la página se retoman las corridas en curso (no las viejas)", async () => {
@@ -90,7 +98,7 @@ test("al recargar la página se retoman las corridas en curso (no las viejas)", 
     { id: 78, link: "https://www.carrefour.com.ar/x-1-kg/p", desde: ahora - 60 * 60_000 }, // Vieja.
     { id: "basura", link: 3, desde: 0 },
   ]));
-  const github = githubSimulado([{ terminada: false }, { terminada: true, exito: true }]);
+  const github = githubSimulado([{ fase: "consultando" }, { terminada: true, exito: true }]);
   const precios = preciosSimulados();
   const lector = new LectorDePrecios({ github, repo: "matias/changuito-datos", precios });
   lector.reanudar();

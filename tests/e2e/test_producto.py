@@ -149,6 +149,7 @@ def test_no_se_pierde_lo_escrito_sin_preguntar(abrir: Abrir) -> None:
         cerrar()
         expect(pregunta).to_have_text("¿Cerrar sin guardar lo que escribiste?")
         page.click('#dialogo-confirmar [data-valor="no"]')
+        expect(pregunta).to_be_hidden()
         expect(page.locator("#producto-nombre")).to_have_value("Queso crema")
     page.keyboard.press("Escape")
     confirmar(page)

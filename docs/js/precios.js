@@ -4,11 +4,28 @@
 // mostrarlo, y en la pantalla se muestra siempre como texto.
 
 import { tiendaDe } from "./enlaces.js";
-import { limpiar, UNIDADES } from "./texto.js";
+import { fechaLocal, limpiar, UNIDADES } from "./texto.js";
 import { redondear, UN_DIA } from "./utiles.js";
 
 const PRECIO_MAXIMO = 100_000_000;
+const RUBRO = /^\d+(?:\/\d+)*$/;
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const LARGO_TEXTO = 200;
+// Tarjetas y programas de las tiendas que piden algunas promos. En las promos aparecen
+// como condición, con un «con» adelante (ver promos.py en el repositorio de datos).
+export const PROGRAMAS = Object.freeze({
+  "Tarjeta Carrefour": "carrefour",
+  "Mi Carrefour": "carrefour",
+  "Tu Farmacity": "farmacity",
+  "ClubDía": "dia",
+});
+
+/** Los de una tienda que tiene la persona (todos, si no los eligió). */
+export function programasDe(tienda, programas) {
+  return Object.keys(PROGRAMAS).filter((programa) =>
+    PROGRAMAS[programa] === tienda && (!programas || programas.includes(programa)));
+}
+
 // Diferencia mínima para decir que una tienda es más barata que la otra.
 const DIFERENCIA_MINIMA = 0.01;
 // Desde cuándo un precio se muestra como viejo (con su fecha).
@@ -39,6 +56,10 @@ function entradaValida(entrada, tienda, actualizado) {
     marca: texto(entrada.marca),
     cantidad: numero(entrada.cantidad) || null,
     unidad: UNIDADES.includes(entrada.unidad) ? entrada.unidad : null,
+    // Lo que se vende por kilo: de a cuántos (el precio es el de un kilo).
+    paso: numero(entrada.paso) || null,
+    // Dónde está en la tienda, de lo general a lo particular: "1/7/70".
+    rubro: RUBRO.test(entrada.rubro) ? entrada.rubro : "",
     precio,
     precioLista: Math.max(numero(entrada.precio_lista), precio),
     disponible: entrada.disponible === true && precio > 0,
@@ -117,12 +138,15 @@ function promoValida(promo) {
   if (!(factor > 0 && factor <= 1)) return null;
   return {
     etiqueta,
-    detalle: texto(promo.detalle),
     minimo,
     factor,
     condicion: texto(promo.condicion).slice(0, 40),
     maximo: Number.isInteger(promo.maximo) && promo.maximo >= minimo && promo.maximo <= 999 ? promo.maximo : null,
     aplicada: promo.aplicada === true,
+    // Cuándo vale: qué días (1 = lunes) y entre qué fechas ("2026-01-07"); vacío = siempre.
+    dias: (Array.isArray(promo.dias) ? promo.dias : []).filter((dia) => Number.isInteger(dia) && dia >= 1 && dia <= 7),
+    desde: FECHA.test(promo.desde) ? promo.desde : "",
+    hasta: FECHA.test(promo.hasta) ? promo.hasta : "",
   };
 }
 
@@ -139,12 +163,22 @@ function fecha(valor) {
   return typeof valor === "string" && !Number.isNaN(Date.parse(valor)) ? valor : "";
 }
 
+/** true si la promo vale en ese momento (hay de ciertos días o entre ciertas fechas). */
+function vale({ dias, desde, hasta }, ahora) {
+  const momento = new Date(ahora);
+  const hoy = fechaLocal(momento);
+  const esElDia = !dias.length || dias.includes(momento.getDay() || 7);
+  return esElDia && (!desde || desde <= hoy) && (!hasta || hoy <= hasta);
+}
+
 /**
- * Resume una entrada para mostrarla:
- * - `descuento`: % de rebaja directa (el precio publicado ya la incluye).
- * - `promos`: promociones por cantidad o con condición (tarjeta, programa de
- *   la tienda), con lo que se paga por unidad llevando la cantidad mínima
- *   (`porUnidad`).
+ * Resume una entrada para mostrarla, con las promos que valen ahora y que la
+ * persona puede usar: `programas` son las tarjetas y los programas que tiene
+ * (ver PROGRAMAS); si no los eligió, se cuentan todas.
+ * - `descuento`: % de rebaja directa (el precio publicado ya la incluye), y
+ *   `condicion`, lo que hay que tener para esa rebaja ("" si es para todos).
+ * - `promos`: promociones por cantidad o con condición, con lo que se paga por
+ *   unidad llevando la cantidad mínima (`porUnidad`).
  * - `mejor`: el precio de una unidad sin promos (dependen de cuánto se lleve o
  *   de cómo se pague), para comparar tiendas; null sin stock.
  * - `mejoresPromos`: { general, conCondicion }: la que deja el menor precio por
@@ -153,23 +187,30 @@ function fecha(valor) {
  *   por unidad (promo null si ninguna baja el precio); null sin stock.
  * - `viejo`: hace más de DIAS_PRECIO_VIEJO días que no se puede actualizar.
  */
-export function resumir(entrada, ahora = Date.now()) {
+export function resumir(entrada, { ahora = Date.now(), programas = null } = {}) {
   if (!entrada) return null;
-  const { precio, precioLista } = entrada;
+  const laTiene = ({ condicion }) =>
+    !condicion || !programas || programas.some((programa) => condicion === `con ${programa}`);
+  // Si el precio publicado es solo para quienes tienen un programa, sin él se paga el de lista.
+  const incluida = entrada.promos.find((promo) => promo.aplicada && promo.condicion);
+  const { precioLista } = entrada;
+  const precio = incluida && !laTiene(incluida) ? precioLista : entrada.precio;
   const descuento = precio > 0 && precioLista > precio
     ? Math.round((1 - precio / precioLista) * 100)
     : 0;
-  const promos = entrada.promos.map((promo) => {
-    const yaIncluida =
-      promo.aplicada ||
-      (!promo.condicion && promo.minimo === 1 && descuento > 0 &&
-        Math.abs((1 - promo.factor) * 100 - descuento) <= 1);
-    return {
-      ...promo,
-      aplicada: yaIncluida,
-      porUnidad: yaIncluida || precio <= 0 ? null : redondear(precio * promo.factor),
-    };
-  });
+  const promos = entrada.promos
+    .filter((promo) => laTiene(promo) && vale(promo, ahora))
+    .map((promo) => {
+      const yaIncluida =
+        promo.aplicada ||
+        (!promo.condicion && promo.minimo === 1 && descuento > 0 &&
+          Math.abs((1 - promo.factor) * 100 - descuento) <= 1);
+      return {
+        ...promo,
+        aplicada: yaIncluida,
+        porUnidad: yaIncluida || precio <= 0 ? null : redondear(precio * promo.factor),
+      };
+    });
   const convenientes = promos.filter((p) => p.porUnidad !== null && p.porUnidad < precio);
   const general = laMejor(convenientes.filter((p) => !p.condicion));
   const promo = laMejor(convenientes);
@@ -177,6 +218,7 @@ export function resumir(entrada, ahora = Date.now()) {
     precio,
     precioLista,
     descuento,
+    condicion: descuento ? incluida?.condicion ?? "" : "",
     disponible: entrada.disponible,
     promos,
     mejor: entrada.disponible ? precio : null,
@@ -188,6 +230,7 @@ export function resumir(entrada, ahora = Date.now()) {
     viejo: ahora - Date.parse(entrada.ultimoOk) > DIAS_PRECIO_VIEJO * UN_DIA,
     cantidad: entrada.cantidad,
     unidad: entrada.unidad,
+    paso: entrada.paso,
   };
 }
 
@@ -252,6 +295,6 @@ export function preciosConError(productos, precios) {
 /** "3x2", "2do al 50%", "15% con tarjeta", "40% Tu Farmacity". */
 export function nombreCortoDePromo(promo) {
   if (!promo.condicion) return promo.etiqueta;
-  const condicion = promo.condicion.replace(/^pagando /, "").replace(/^con (?=[A-ZÁÉÍÓÚ])/u, "");
+  const condicion = promo.condicion.replace(/^pagando /, "").replace(/^con (?=\p{Lu})/u, "");
   return `${promo.etiqueta.replace(/ off$/, "")} ${condicion}`;
 }

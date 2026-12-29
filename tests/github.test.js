@@ -146,20 +146,38 @@ test("borrar un archivo pide su sha", async () => {
   assert.deepEqual(pedidos[0].body, { message: "Lista borrada", sha: "abc" });
 });
 
-test("pedir precios y seguir la corrida", async () => {
+test("pedir precios", async () => {
   const { fetch, pedidos } = fetchFalso({
     "GET /repos/yo/changuito-datos": { cuerpo: { default_branch: "main", private: true } },
     "POST /repos/yo/changuito-datos/actions/workflows/precios.yml/dispatches": {
       cuerpo: { workflow_run_id: 42, run_url: "u", html_url: "h" },
     },
-    "GET /repos/yo/changuito-datos/actions/runs/42": { cuerpo: { status: "completed", conclusion: "success" } },
   });
   const github = new GitHub("t", { fetch });
   const link = "https://www.carrefour.com.ar/arroz-gallo-1-kg/p";
   assert.equal(await github.pedirPrecios("yo/changuito-datos", link), 42);
   const disparo = pedidos.find((p) => p.method === "POST");
   assert.deepEqual(disparo.body, { ref: "main", inputs: { link }, return_run_details: true });
-  assert.deepEqual(await github.estadoCorrida("yo/changuito-datos", 42), { enCola: false, terminada: true, exito: true });
+});
+
+test("en qué va la corrida: termina cuando los precios ya están guardados", async () => {
+  const guardar = (status, conclusion = null) => [
+    { name: "Consultar las tiendas", status: "completed", conclusion: "success" },
+    { name: "Guardar precios.json", status, conclusion },
+  ];
+  const casos = [
+    [[], { fase: "en cola", terminada: false, exito: false }],
+    [[{ status: "queued" }], { fase: "en cola", terminada: false, exito: false }],
+    [[{ status: "in_progress", steps: guardar("pending") }], { fase: "consultando", terminada: false, exito: false }],
+    [[{ status: "in_progress", steps: guardar("in_progress") }], { fase: "guardando", terminada: false, exito: false }],
+    [[{ status: "in_progress", steps: guardar("completed", "success") }], { fase: "consultando", terminada: true, exito: true }],
+    [[{ status: "completed", conclusion: "failure", steps: guardar("completed", "failure") }],
+      { fase: "en cola", terminada: true, exito: false }],
+  ];
+  for (const [jobs, esperado] of casos) {
+    const { fetch } = fetchFalso({ "GET /repos/yo/changuito-datos/actions/runs/42/jobs": { cuerpo: { jobs } } });
+    assert.deepEqual(await new GitHub("t", { fetch }).estadoCorrida("yo/changuito-datos", 42), esperado);
+  }
 });
 
 test("si GitHub no dice el número de corrida, se busca la última", async (t) => {
