@@ -27,7 +27,7 @@ export class Lista extends EventTarget {
   #repo;
   #ruta;
   #usuario;
-  #servidor = null; // { datos, sha, etag }; sha null = el archivo todavía no existe
+  #servidor = null; // { datos, sha }; sha null = el archivo todavía no existe
   #pendientes = [];
   #shasVistos = new Set(); // Versiones ya conocidas: una lectura con una de estas está atrasada.
   #guardando = null;
@@ -51,12 +51,13 @@ export class Lista extends EventTarget {
     this.#memoriaDePendientes = memoriaDePendientes;
   }
 
-  async #leer(etag = null) {
+  /** Lee el archivo; con `sha`, solo si cambió. */
+  async #leer(sha = null) {
     try {
-      return await this.#github.leer(this.#repo, this.#ruta, etag);
+      return await this.#github.leer(this.#repo, this.#ruta, sha);
     } catch (error) {
       if (!(error instanceof NoEncontrado)) throw error;
-      return { sinCambios: false, contenido: datosVacios(), sha: null, etag: null };
+      return { sinCambios: false, contenido: datosVacios(), sha: null };
     }
   }
 
@@ -73,8 +74,8 @@ export class Lista extends EventTarget {
     if (!copia || typeof copia !== "object" || !copia.datos) return false;
     const pendientes = this.#memoriaDePendientes?.leer();
     this.#pendientes = Array.isArray(pendientes) ? pendientes.filter((p) => typeof p?.tipo === "string") : [];
-    const texto = (valor) => (typeof valor === "string" ? valor : null);
-    this.#ponerServidor(validarDatos(copia.datos).datos, texto(copia.sha), texto(copia.etag), false);
+    const sha = typeof copia.sha === "string" ? copia.sha : null;
+    this.#ponerServidor(validarDatos(copia.datos).datos, sha, false);
     this.#recalcular();
     return true;
   }
@@ -91,23 +92,20 @@ export class Lista extends EventTarget {
   }
 
   async #cargar() {
-    const leido = await this.#leer(this.#servidor?.etag ?? null);
-    if (leido.sinCambios) return { descartados: 0, cambio: false };
-    if (this.#servidor && leido.sha && leido.sha === this.#servidor.sha) {
-      this.#servidor.etag = leido.etag;
+    const leido = await this.#leer(this.#servidor?.sha);
+    // Sin cambios, o atrasado: mientras se leía se guardó una versión más nueva.
+    if (leido.sinCambios || (this.#servidor && this.#shasVistos.has(leido.sha))) {
       return { descartados: 0, cambio: false };
     }
-    // Mientras se leía, se guardó una versión más nueva: lo leído está atrasado.
-    if (this.#servidor && leido.sha && this.#shasVistos.has(leido.sha)) return { descartados: 0, cambio: false };
     const { datos, descartados } = validarDatos(leido.contenido);
-    this.#ponerServidor(datos, leido.sha, leido.etag);
+    this.#ponerServidor(datos, leido.sha);
     this.#recalcular();
     return { descartados, cambio: true };
   }
 
   /**
    * Aplica una operación (se ve enseguida) y programa el guardado. Devuelve
-   * los avisos de la operación (por ejemplo, que se quitó un link).
+   * { sinLinks }: cuántos productos perdieron un link que ya no corresponde.
    */
   hacer(operacion) {
     const resultado = aplicarOperacion(this.datos, operacion);
@@ -117,7 +115,7 @@ export class Lista extends EventTarget {
     this.datos = resultado.datos;
     this.#avisar("cambio", { origen: "local" });
     this.#programar();
-    return resultado.avisos;
+    return { sinLinks: resultado.sinLinks };
   }
 
   /** Guarda ya lo pendiente (al cerrar la pestaña o cambiar de ventana). */
@@ -155,7 +153,9 @@ export class Lista extends EventTarget {
         const enviadas = this.#pendientes.slice();
         const { datos, rechazadas } = aplicarOperaciones(this.#servidor.datos, enviadas);
         try {
-          const sha = await this.#github.guardar(
+          // Al reabrir puede quedar pendiente algo que sí se había llegado a guardar.
+          const yaEstaba = this.#servidor.sha && JSON.stringify(datos) === JSON.stringify(this.#servidor.datos);
+          const sha = yaEstaba ? this.#servidor.sha : await this.#github.guardar(
             this.#repo,
             this.#ruta,
             datos,
@@ -163,7 +163,7 @@ export class Lista extends EventTarget {
             `Cambios de ${this.#usuario} desde Changuito`,
           );
           depurar(`Guardados ${enviadas.length} cambios`, rechazadas.length ? { rechazadas } : "");
-          this.#ponerServidor(datos, sha, null);
+          this.#ponerServidor(datos, sha);
           this.#ponerPendientes(this.#pendientes.slice(enviadas.length));
           this.error = null;
           this.#recalcular();
@@ -186,13 +186,13 @@ export class Lista extends EventTarget {
 
   async #releer() {
     const leido = await this.#leer();
-    this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha, leido.etag);
+    this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha);
   }
 
-  #ponerServidor(datos, sha, etag, recordar = true) {
-    this.#servidor = { datos, sha, etag };
+  #ponerServidor(datos, sha, recordar = true) {
+    this.#servidor = { datos, sha };
     if (sha) this.#shasVistos.add(sha);
-    if (recordar) this.#memoria?.guardar({ datos, sha, etag });
+    if (recordar) this.#memoria?.guardar({ datos, sha });
   }
 
   #ponerPendientes(pendientes) {
@@ -203,15 +203,11 @@ export class Lista extends EventTarget {
   /** Trae los cambios hechos desde otro dispositivo. Devuelve true si hubo cambios. */
   async refrescar() {
     if (this.#guardando || this.#pendientes.length) return false;
-    const leido = await this.#leer(this.#servidor.etag);
-    if (leido.sinCambios || leido.sha === this.#servidor.sha) {
-      if (!leido.sinCambios) this.#servidor.etag = leido.etag;
-      return false;
-    }
-    // Una versión que ya se reemplazó: GitHub respondió con datos atrasados.
-    if (this.#shasVistos.has(leido.sha)) return false;
+    const leido = await this.#leer(this.#servidor.sha);
+    // Sin cambios, o una versión que ya se reemplazó: GitHub contestó con datos atrasados.
+    if (leido.sinCambios || leido.sha === this.#servidor.sha || this.#shasVistos.has(leido.sha)) return false;
     if (this.#guardando || this.#pendientes.length) return false;
-    this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha, leido.etag);
+    this.#ponerServidor(validarDatos(leido.contenido).datos, leido.sha);
     this.#recalcular();
     depurar("Cambios desde otro dispositivo:", leido.sha);
     this.#avisar("cambio", { origen: "remoto" });
@@ -244,7 +240,7 @@ export class Precios {
   #github;
   #repo;
   #memoria;
-  #etag = null;
+  #sha = null;
   actual = validarPrecios({});
   /** Links cuyo precio cambió en la última lectura (para resaltarlos). */
   cambiados = new Set();
@@ -260,7 +256,7 @@ export class Precios {
     const copia = this.#memoria?.leer();
     if (!copia || typeof copia !== "object" || !copia.contenido) return false;
     this.actual = validarPrecios(copia.contenido);
-    this.#etag = typeof copia.etag === "string" ? copia.etag : null;
+    this.#sha = typeof copia.sha === "string" ? copia.sha : null;
     return true;
   }
 
@@ -268,20 +264,20 @@ export class Precios {
   async cargar() {
     let leido;
     try {
-      leido = await this.#github.leer(this.#repo, "precios.json", this.#etag);
+      leido = await this.#github.leer(this.#repo, "precios.json", this.#sha);
     } catch (error) {
       if (error instanceof NoEncontrado) return false; // Todavía no se consultó ningún precio.
       throw error;
     }
     if (leido.sinCambios) return false;
-    this.#etag = leido.etag;
+    this.#sha = leido.sha;
     const anteriores = this.actual.links;
     this.actual = validarPrecios(leido.contenido);
     this.cambiados = new Set(
       [...this.actual.links].filter(([link, { precio }]) => (anteriores.get(link)?.precio ?? precio) !== precio)
         .map(([link]) => link),
     );
-    this.#memoria?.guardar({ etag: leido.etag, contenido: leido.contenido });
+    this.#memoria?.guardar({ sha: leido.sha, contenido: leido.contenido });
     return true;
   }
 

@@ -6,14 +6,12 @@
 // un archivo robado) no alcanza para sacar el token.
 
 import { cifrar, descifrar } from "./cifrado.js";
+import { aBytes, deBytes } from "./utiles.js";
 
 const BASE = "changuito";
 const ALMACEN = "claves";
 const CLAVE = "sesion";
 const CONTEXTO = "changuito:sesion";
-
-const codificador = new TextEncoder();
-const decodificador = new TextDecoder();
 
 function esperarPedido(pedido) {
   return new Promise((resolver, rechazar) => {
@@ -52,14 +50,14 @@ async function leerOCrearClave() {
 }
 
 export async function cifrarEnDispositivo(texto) {
-  return cifrar(await leerOCrearClave(), codificador.encode(texto), CONTEXTO);
+  return cifrar(await leerOCrearClave(), aBytes(texto), CONTEXTO);
 }
 
 /** Lanza un error si la clave ya no está o los datos no son de este dispositivo. */
 export async function descifrarEnDispositivo(cifrado) {
   const clave = await leerClave();
   if (!clave) throw new Error("No está la clave de este dispositivo.");
-  return decodificador.decode(await descifrar(clave, cifrado, CONTEXTO));
+  return deBytes(await descifrar(clave, cifrado, CONTEXTO));
 }
 
 /** Borra la clave: lo que se haya cifrado con ella ya no se puede leer. */

@@ -6,9 +6,8 @@ import { NOMBRE_TIENDA } from "../enlaces.js";
 import { descripcion, productosDePestania } from "../modelo.js";
 import { linksDe, preciosConError } from "../precios.js";
 import { formatearFechaCon, plural } from "../texto.js";
+import { UN_DIA } from "../utiles.js";
 import { $, cerrarAlDeslizar, crear, mostrarGlobo } from "./dom.js";
-
-const UN_DIA = 24 * 60 * 60_000;
 
 export class EstadoDePrecios {
   #boton = $("#actualizar-precios");

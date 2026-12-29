@@ -3,8 +3,9 @@
 // cada promoción. Todo lo que viene de las tiendas se valida acá antes de
 // mostrarlo, y en la pantalla se muestra siempre como texto.
 
-import { esEnlaceNormalizado } from "./enlaces.js";
+import { tiendaDe } from "./enlaces.js";
 import { limpiar, UNIDADES } from "./texto.js";
+import { redondear, UN_DIA } from "./utiles.js";
 
 const PRECIO_MAXIMO = 100_000_000;
 const LARGO_TEXTO = 200;
@@ -16,18 +17,22 @@ const DIAS_PRECIO_VIEJO = 3;
 /** Valida precios.json y devuelve { actualizado, links: Map<link, entrada> }. */
 export function validarPrecios(crudo) {
   const fuente = crudo && typeof crudo === "object" ? crudo : {};
+  const actualizado = fecha(fuente.actualizado);
   const links = new Map();
   const entradas = fuente.links && typeof fuente.links === "object" ? fuente.links : {};
   for (const [link, entrada] of Object.entries(entradas)) {
-    const tienda = entrada?.tienda;
-    if (!esEnlaceNormalizado(link, tienda)) continue;
-    links.set(link, entradaValida(entrada, tienda));
+    const tienda = tiendaDe(link);
+    if (tienda && entrada && typeof entrada === "object") {
+      links.set(link, entradaValida(entrada, tienda, actualizado));
+    }
   }
-  return { actualizado: fecha(fuente.actualizado), links };
+  return { actualizado, links };
 }
 
-function entradaValida(entrada, tienda) {
+/** El lector no escribe lo que se puede deducir: por ejemplo, la fecha si es la de `actualizado`. */
+function entradaValida(entrada, tienda, actualizado) {
   const precio = numero(entrada.precio);
+  const consultado = fecha(entrada.consultado) || actualizado;
   return {
     tienda,
     nombre: texto(entrada.nombre),
@@ -38,8 +43,8 @@ function entradaValida(entrada, tienda) {
     precioLista: Math.max(numero(entrada.precio_lista), precio),
     disponible: entrada.disponible === true && precio > 0,
     promos: (Array.isArray(entrada.promos) ? entrada.promos : []).map(promoValida).filter(Boolean),
-    consultado: fecha(entrada.consultado),
-    ultimoOk: fecha(entrada.ultimo_ok),
+    consultado,
+    ultimoOk: "ultimo_ok" in entrada ? fecha(entrada.ultimo_ok) : consultado,
     error: entrada.error ? texto(entrada.error) || "Error desconocido." : "",
     // Si la tienda movió el producto, su dirección nueva (mismo código de barras).
     reemplazo: linkValido(entrada.reemplazo, tienda),
@@ -51,7 +56,7 @@ function entradaValida(entrada, tienda) {
 }
 
 function linkValido(link, tienda) {
-  return typeof link === "string" && esEnlaceNormalizado(link, tienda) ? link : "";
+  return typeof link === "string" && tiendaDe(link) === tienda ? link : "";
 }
 
 /** Productos de Día parecidos a uno de Carrefour, del más al menos parecido. */
@@ -180,7 +185,7 @@ export function resumir(entrada, ahora = Date.now()) {
     error: entrada.error,
     consultado: entrada.consultado,
     ultimoOk: entrada.ultimoOk,
-    viejo: ahora - Date.parse(entrada.ultimoOk) > DIAS_PRECIO_VIEJO * 24 * 60 * 60_000,
+    viejo: ahora - Date.parse(entrada.ultimoOk) > DIAS_PRECIO_VIEJO * UN_DIA,
     cantidad: entrada.cantidad,
     unidad: entrada.unidad,
   };
@@ -201,10 +206,6 @@ export function precioPorMedida(precio, { cantidad, unidad }) {
   if (!precio || !cantidad || !MEDIDAS[unidad] || (unidad === "u" && cantidad === 1)) return null;
   const [medida, factor] = MEDIDAS[unidad];
   return { valor: (precio / cantidad) * factor, medida };
-}
-
-function redondear(valor) {
-  return Math.round(valor * 100) / 100;
 }
 
 /** El precio que se compara o se muestra: el de una unidad o, si se pide, con la mejor promo. */

@@ -7,16 +7,13 @@
 // app.js) hasta que el producto se desmarca.
 
 import { resumir } from "./precios.js";
+import { redondear } from "./utiles.js";
 
 export const CANTIDAD_MAXIMA = 99;
 
 export function cantidadValida(valor) {
   const numero = Number.parseInt(valor, 10);
   return Number.isInteger(numero) ? Math.min(Math.max(numero, 1), CANTIDAD_MAXIMA) : 1;
-}
-
-function redondear(valor) {
-  return Math.round(valor * 100) / 100;
 }
 
 /** Lo que cuestan `cantidad` unidades con una promo (respeta su mínimo y su máximo). */

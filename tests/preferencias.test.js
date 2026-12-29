@@ -2,24 +2,11 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { borrarPreferencias, guardarPreferencia, leerPreferencia } from "../docs/js/preferencias.js";
+import { almacenamiento } from "./memoria.js";
 
 afterEach(() => {
   delete globalThis.localStorage;
 });
-
-function almacenamiento(inicial = {}) {
-  const valores = new Map(Object.entries(inicial));
-  return {
-    valores,
-    get length() {
-      return valores.size;
-    },
-    key: (indice) => [...valores.keys()][indice] ?? null,
-    getItem: (clave) => valores.get(clave) ?? null,
-    setItem: (clave, valor) => valores.set(clave, String(valor)),
-    removeItem: (clave) => valores.delete(clave),
-  };
-}
 
 test("guarda y lee como JSON, con el prefijo de Changuito", () => {
   globalThis.localStorage = almacenamiento();

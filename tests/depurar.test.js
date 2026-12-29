@@ -1,21 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { almacenamiento } from "./memoria.js";
+
 const consola = console.debug;
 afterEach(() => {
   console.debug = consola;
   delete globalThis.localStorage;
   delete globalThis.location;
 });
-
-function almacenamiento(inicial = {}) {
-  const valores = new Map(Object.entries(inicial));
-  return {
-    getItem: (clave) => valores.get(clave) ?? null,
-    setItem: (clave, valor) => valores.set(clave, String(valor)),
-    valores,
-  };
-}
 
 async function cargar(nombre) {
   const escritos = [];

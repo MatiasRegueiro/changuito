@@ -7,6 +7,7 @@
 // leer ni escribir otro archivo del repositorio.
 
 import { depurar } from "./depurar.js";
+import { aBase64, aBytes, deBytes } from "./utiles.js";
 
 const API = "https://api.github.com";
 const VERSION_API = "2026-03-10";
@@ -14,6 +15,10 @@ const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const RUTAS_FIJAS = new Set(["precios.json", "docs/acceso.json"]);
 const RUTA_DE_LISTA = /^listas\/l-[a-z0-9]{8,40}\.json$/;
 const FLUJO_PRECIOS = "precios.yml";
+// El archivo tal cual, en lugar de envuelto en base64: baja un 28% menos.
+const CRUDO = "application/vnd.github.raw+json";
+// Lo máximo que el navegador termina de mandar aunque se cierre la página.
+const MAXIMO_AL_CERRAR = 60_000;
 
 export class ErrorDeGitHub extends Error {
   name = "ErrorDeGitHub";
@@ -59,25 +64,30 @@ export function rutaDeLista(id) {
   return validarRuta(`listas/${id}.json`);
 }
 
-const codificador = new TextEncoder();
-const decodificador = new TextDecoder();
-
-export function textoABase64(texto) {
-  const bytes = codificador.encode(texto);
-  let binario = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binario);
-}
-
-export function base64ATexto(base64) {
-  const binario = atob(String(base64).replace(/\s/g, ""));
-  return decodificador.decode(Uint8Array.from(binario, (caracter) => caracter.charCodeAt(0)));
-}
-
+/**
+ * JSON con un elemento por renglón: ocupa poco y en el historial de GitHub se
+ * sigue viendo qué cambió.
+ */
 export function json(datos) {
-  return `${JSON.stringify(datos, null, 1)}\n`;
+  const campos = Object.entries(datos).map(([clave, valor]) => {
+    const enRenglones = Array.isArray(valor) && valor.length > 0;
+    const texto = enRenglones ? `[\n${valor.map((v) => JSON.stringify(v)).join(",\n")}\n]` : JSON.stringify(valor);
+    return `${JSON.stringify(clave)}: ${texto}`;
+  });
+  return `{\n${campos.join(",\n")}\n}\n`;
+}
+
+/**
+ * El identificador que le da git a un archivo con ese contenido. Es también su
+ * ETag: con él se le puede preguntar a GitHub si el archivo sigue igual.
+ */
+export async function shaDeGit(bytes) {
+  const encabezado = aBytes(`blob ${bytes.length}\0`);
+  const todo = new Uint8Array(encabezado.length + bytes.length);
+  todo.set(encabezado);
+  todo.set(bytes, encabezado.length);
+  const resumen = new Uint8Array(await crypto.subtle.digest("SHA-1", todo));
+  return Array.from(resumen, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export class GitHub {
@@ -95,19 +105,23 @@ export class GitHub {
     this.#token = token;
   }
 
-  async #pedir(metodo, ruta, { cuerpo, encabezados = {} } = {}) {
+  /** Hace un pedido. Devuelve { estado, datos }: el JSON o, con `crudo`, los bytes. */
+  async #pedir(metodo, ruta, { cuerpo, encabezados = {}, crudo = false } = {}) {
+    const texto = cuerpo === undefined ? undefined : JSON.stringify(cuerpo);
     let respuesta;
     try {
       respuesta = await this.#fetch(`${API}${ruta}`, {
         method: metodo,
         headers: {
-          Accept: "application/vnd.github+json",
+          Accept: crudo ? CRUDO : "application/vnd.github+json",
           Authorization: `Bearer ${this.#token}`,
           "X-GitHub-Api-Version": VERSION_API,
           ...(cuerpo === undefined ? {} : { "Content-Type": "application/json" }),
           ...encabezados,
         },
-        body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+        body: texto,
+        // Si se está cerrando la página, el navegador termina igual de mandarlo.
+        keepalive: Boolean(globalThis.document?.hidden && texto && texto.length < MAXIMO_AL_CERRAR),
         cache: "no-store",
         credentials: "omit",
         referrerPolicy: "no-referrer",
@@ -117,10 +131,11 @@ export class GitHub {
       throw new ErrorDeRed("No hay conexión con GitHub. Revisá Internet y probá de nuevo.");
     }
     depurar("GitHub:", metodo, ruta, respuesta.status);
-    if (respuesta.status === 304) return { estado: 304, datos: null, etag: null };
+    const estado = respuesta.status;
+    if (estado === 204 || estado === 304) return { estado, datos: null };
     if (respuesta.ok) {
-      const datos = respuesta.status === 204 ? null : await respuesta.json();
-      return { estado: respuesta.status, datos, etag: respuesta.headers.get("ETag") };
+      const datos = crudo ? new Uint8Array(await respuesta.arrayBuffer()) : await respuesta.json();
+      return { estado, datos };
     }
     throw await errorDeRespuesta(respuesta);
   }
@@ -134,29 +149,30 @@ export class GitHub {
   }
 
   /**
-   * Lee un archivo JSON. Con `etag`, si no cambió devuelve { sinCambios: true }.
+   * Lee un archivo JSON: { contenido, sha }. Con `sha` (el de la versión que ya
+   * se tiene), si no cambió devuelve { sinCambios: true } sin volver a bajarlo.
    * Si no existe lanza NoEncontrado.
    */
-  async leer(repo, ruta, etag = null) {
-    const { estado, datos, etag: nuevaEtag } = await this.#pedir(
+  async leer(repo, ruta, sha = null) {
+    const { estado, datos: bytes } = await this.#pedir(
       "GET",
       `/repos/${validarRepo(repo)}/contents/${validarRuta(ruta)}`,
-      { encabezados: etag ? { "If-None-Match": etag } : {} },
+      { crudo: true, encabezados: sha ? { "If-None-Match": `"${sha}"` } : {} },
     );
     if (estado === 304) return { sinCambios: true };
-    if (datos?.encoding !== "base64" || typeof datos.content !== "string") {
-      throw new ErrorDeGitHub(`No se pudo leer ${ruta} (¿es demasiado grande?).`);
-    }
     let contenido;
     try {
-      contenido = JSON.parse(base64ATexto(datos.content));
+      contenido = JSON.parse(deBytes(bytes));
     } catch {
       throw new ErrorDeGitHub(`${ruta} está dañado (no es JSON válido).`);
     }
-    return { sinCambios: false, contenido, sha: datos.sha, etag: nuevaEtag };
+    return { sinCambios: false, contenido, sha: await shaDeGit(bytes) };
   }
 
-  /** Guarda un archivo JSON. `sha` es el de la versión que se leyó (null si es nuevo). */
+  /**
+   * Guarda un archivo JSON y devuelve su sha nuevo. `sha` es el de la versión
+   * que se leyó (null si es nuevo).
+   */
   async guardar(repo, ruta, contenido, sha, mensaje) {
     const { datos } = await this.#pedir(
       "PUT",
@@ -164,7 +180,7 @@ export class GitHub {
       {
         cuerpo: {
           message: mensaje,
-          content: textoABase64(json(contenido)),
+          content: aBase64(aBytes(json(contenido))),
           ...(sha ? { sha } : {}),
         },
       },

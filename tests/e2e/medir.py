@@ -13,11 +13,11 @@ instantáneo.
 import os
 import statistics
 
-import prueba_completa as e2e
+from conftest import CELULAR, configurar, contexto_nuevo
 from playwright.sync_api import Page, expect, sync_playwright
+from simulacion import SITIO, GitHubSimulado, servir
 
 REPETICIONES = 5
-CONTRASENIA = "mate con tostadas"
 HACER_Y_MEDIR = """async (selector) => {
   const inicio = performance.now();
   document.querySelector(selector).click();
@@ -43,19 +43,6 @@ ACCIONES = {
 }
 
 
-def preparar(page: Page, github: e2e.GitHubSimulado) -> None:
-    """Configura Changuito con la lista de ejemplo (140 productos)."""
-    page.goto(f"http://127.0.0.1:{e2e.PUERTO}/")
-    page.fill("#conf-github", "matias")
-    page.fill("#conf-token", e2e.TOKEN)
-    page.fill("#conf-nombre-1", "Matías")
-    page.fill("#conf-clave-1", CONTRASENIA)
-    page.fill("#conf-repetir-1", CONTRASENIA)
-    page.click("#form-configurar button[type=submit]")
-    expect(page.locator("#pantalla-lista")).to_be_visible(timeout=20_000)
-    github.cargar_lista_de_ejemplo("Matías")
-
-
 def medir_apertura(page: Page) -> float:
     """Desde que se pide la página hasta que se ve la lista."""
     page.reload(wait_until="commit")
@@ -65,24 +52,17 @@ def medir_apertura(page: Page) -> float:
 
 def main() -> None:
     """Imprime una tabla con los tiempos."""
-    e2e.servir()
-    github = e2e.GitHubSimulado()
+    servidor, direccion = servir(SITIO)
+    github = GitHubSimulado()
     with sync_playwright() as p:
         navegador = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
-        contexto, page = e2e.contexto_nuevo(
-            navegador,
-            github,
-            [],
-            viewport={"width": 390, "height": 844},
-            device_scale_factor=2,
-            is_mobile=True,
-            has_touch=True,
-            service_workers="allow",
-        )
-        preparar(page, github)
+        contexto = contexto_nuevo(navegador, github, service_workers="allow", **CELULAR)
+        page = contexto.new_page()
+        configurar(page, direccion)
+        github.cargar_lista_de_ejemplo()  # 140 productos.
+        github.correr()
         contexto.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": 4})
         tiempos = {"abrir": [medir_apertura(page) for _ in range(REPETICIONES)]}
-        page.wait_for_timeout(12_000)  # Que termine la actualización de precios.
         for nombre, selectores in ACCIONES.items():
             tiempos[nombre] = []
             for _ in range(REPETICIONES):
@@ -92,6 +72,7 @@ def main() -> None:
         textos = ["leche", "", "a", ""]
         tiempos["buscar"] = [page.evaluate(BUSCAR_Y_MEDIR, texto) for texto in textos]
         navegador.close()
+    servidor.shutdown()
     for nombre, valores in tiempos.items():
         print(f"{nombre:<34}{statistics.median(valores):>6.0f} ms")
 

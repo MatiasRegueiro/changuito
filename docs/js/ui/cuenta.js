@@ -1,7 +1,7 @@
 // Diálogo "Ajustes": tema, orden de la lista (alfabético o libre), cambiar la
 // contraseña y salir. La persona administradora además ve a todas las personas,
 // puede sumar perfiles (con una lista vacía o una copia de la suya), ponerles
-// una contraseña nueva, borrarlos (con su lista) y reemplazar el token de GitHub.
+// una contraseña nueva, eliminarlos (con su lista) y reemplazar el token de GitHub.
 
 import {
   abrirAcceso,
@@ -22,13 +22,18 @@ import { GitHub, NoEncontrado, rutaDeLista } from "../github.js";
 import { copiaDesmarcada, datosVacios, validarDatos } from "../modelo.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { guardarAcceso, leerAcceso } from "../sesion.js";
-import { $, $$, confirmar, crear, mostrarError, prepararDialogo } from "./dom.js";
+import { abrirDialogo, mostrarError, prepararDialogo } from "./dialogos.js";
+import { $, $$, crear } from "./dom.js";
+
+// El repositorio de la página es público: el historial no dice quién hizo qué.
+const MENSAJE = "Acceso actualizado";
 
 export class DialogoCuenta {
   #dialogo = $("#dialogo-cuenta");
   #sesion;
   #github;
   #al;
+  #porEliminar = null; // { clave, nombre } de la persona, mientras se pide la contraseña.
 
   /**
    * `al.tokenNuevo(token)` se llama al reemplazar el token,
@@ -56,9 +61,10 @@ export class DialogoCuenta {
     this.#alEnviar("#form-persona", () => this.#agregarPersona());
     this.#alEnviar("#form-clave-ajena", () => this.#cambiarContraseniaAjena());
     this.#alEnviar("#form-token", () => this.#reemplazarToken());
-    $("#lista-personas").addEventListener("click", (evento) => {
-      const boton = evento.target.closest("button");
-      if (boton) this.#trabajar(boton, () => this.#borrarPersona(boton.dataset.clave, boton.dataset.nombre));
+    this.#alEnviar("#form-eliminar", () => this.#eliminarPersona());
+    $("#no-eliminar").addEventListener("click", () => this.#preguntarAntesDeEliminar(null));
+    $("#lista-personas").addEventListener("click", ({ target }) => {
+      if (target.dataset.clave) this.#preguntarAntesDeEliminar({ ...target.dataset });
     });
   }
 
@@ -72,12 +78,13 @@ export class DialogoCuenta {
     this.#mostrarOpcionesDeAdmin(this.#sesion.admin === true);
     this.#mostrarOrden();
     $("#tema").value = leerPreferencia("tema", "");
-    this.#dialogo.showModal();
+    abrirDialogo(this.#dialogo);
     this.#cargarPersonas();
   }
 
   #limpiar() {
     for (const formulario of $$("form", this.#dialogo)) formulario.reset();
+    this.#preguntarAntesDeEliminar(null);
     // Para que el navegador sepa de quién es la contraseña que se escribe.
     for (const campo of $$('[name="usuario"]', this.#dialogo)) campo.value = this.#sesion.nombre;
   }
@@ -166,8 +173,8 @@ export class DialogoCuenta {
         if (usuario.clave !== this.#sesion.clave) {
           const boton = crear("button", {
             clase: "enlace enlace-peligro",
-            texto: "Borrar",
-            atributos: { type: "button", "aria-label": `Borrar a ${nombreVisible(usuario)}` },
+            texto: "Eliminar",
+            atributos: { type: "button", "aria-label": `Eliminar a ${nombreVisible(usuario)}` },
           });
           boton.dataset.clave = usuario.clave;
           boton.dataset.nombre = nombreVisible(usuario);
@@ -182,14 +189,14 @@ export class DialogoCuenta {
    * Lee acceso.json, comprueba la contraseña (y, si hace falta, que sea la
    * persona administradora), aplica `cambio(acceso, token)` y lo guarda.
    */
-  async #modificarAcceso({ contrasenia, cambio, mensaje, soloAdmin, github = this.#github }) {
+  async #modificarAcceso({ contrasenia, cambio, soloAdmin, github = this.#github }) {
     const { acceso, sha } = await leerAcceso(github, this.#sesion.repoSitio);
     if (soloAdmin && !esAdministrador(acceso, this.#sesion.clave)) {
       throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede hacer esto.`);
     }
     const { token } = await abrirAcceso(acceso, this.#sesion.clave, contrasenia);
     await cambio(acceso, token);
-    await guardarAcceso(github, this.#sesion.repoSitio, acceso, sha, mensaje);
+    await guardarAcceso(github, this.#sesion.repoSitio, acceso, sha, MENSAJE);
   }
 
   async #cambiarContrasenia() {
@@ -197,7 +204,6 @@ export class DialogoCuenta {
     await this.#modificarAcceso({
       contrasenia: $("#cuenta-actual").value,
       cambio: (acceso, token) => cambiarContrasenia(acceso, token, this.#sesion.clave, nueva),
-      mensaje: `Cambio de contraseña de ${this.#sesion.nombre}`,
     });
     return "Listo: la próxima vez entrá con la contraseña nueva.";
   }
@@ -217,7 +223,6 @@ export class DialogoCuenta {
           await this.#crearLista(lista, copiar, nombre);
           creada = true;
         },
-        mensaje: `${this.#sesion.nombre} sumó a una persona`,
         soloAdmin: true,
       });
     } catch (error) {
@@ -239,7 +244,6 @@ export class DialogoCuenta {
     await this.#modificarAcceso({
       contrasenia: $("#ajena-mia").value,
       cambio: (acceso, token) => cambiarContrasenia(acceso, token, clave, nueva),
-      mensaje: `${this.#sesion.nombre} le cambió la contraseña a ${nombre}`,
       soloAdmin: true,
     });
     return `Listo: ${nombre} ya puede entrar con la contraseña nueva (puede tardar un par de minutos).`;
@@ -261,23 +265,32 @@ export class DialogoCuenta {
     await github.guardar(repoDatos, rutaDeLista(id), datos, null, `Lista nueva de ${nombre}`);
   }
 
-  async #borrarPersona(clave, nombre) {
-    const seguro = await confirmar(
-      `¿Borrar a ${nombre}? Se borra también su lista. No va a poder volver a entrar, y si ` +
-        "tiene Changuito abierto, se le cierra la próxima vez que lo abra.",
-      "Borrar",
-    );
-    if (!seguro) return "";
-    const { acceso, sha } = await leerAcceso(this.#github, this.#sesion.repoSitio);
-    if (!esAdministrador(acceso, this.#sesion.clave)) {
-      throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede borrar personas.`);
-    }
-    const lista = listaDe(usuariosDe(acceso).find((u) => u.clave === clave));
-    quitarUsuario(acceso, clave);
-    await guardarAcceso(this.#github, this.#sesion.repoSitio, acceso, sha, `${this.#sesion.nombre} borró a ${nombre}`);
+  /** Muestra el formulario para eliminar a `persona` ({ clave, nombre }); con null, lo esconde. */
+  #preguntarAntesDeEliminar(persona) {
+    this.#porEliminar = persona;
+    $("#form-eliminar").hidden = !persona;
+    if (!persona) return;
+    this.#mensaje("", "");
+    $("#eliminar-pregunta").textContent =
+      `¿Eliminar a ${persona.nombre}? Se elimina también su lista. No va a poder volver a entrar, y si ` +
+      "tiene Changuito abierto, se le cierra la próxima vez que lo abra.";
+    $("#eliminar-mia").focus();
+  }
+
+  async #eliminarPersona() {
+    const { clave, nombre } = this.#porEliminar;
+    let lista = null;
+    await this.#modificarAcceso({
+      contrasenia: $("#eliminar-mia").value,
+      cambio: (acceso) => {
+        lista = listaDe(usuariosDe(acceso).find((usuario) => usuario.clave === clave));
+        quitarUsuario(acceso, clave);
+      },
+      soloAdmin: true,
+    });
     if (lista) await this.#borrarLista(lista, nombre);
     await this.#cargarPersonas();
-    return `Listo: se borró a ${nombre}. Si no querés que pueda seguir usando el token que ya tenía, reemplazalo acá abajo.`;
+    return `Listo: se eliminó a ${nombre}. Si no querés que pueda seguir usando el token que ya tenía, reemplazalo acá abajo.`;
   }
 
   async #borrarLista(id, nombre) {
@@ -296,7 +309,6 @@ export class DialogoCuenta {
     await this.#modificarAcceso({
       contrasenia: $("#token-mia").value,
       cambio: (acceso) => cambiarToken(acceso, token),
-      mensaje: "Token de GitHub reemplazado",
       soloAdmin: true,
       github: new GitHub(token),
     });

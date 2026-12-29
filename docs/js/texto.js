@@ -78,8 +78,14 @@ export function formatearPorMedida({ valor, medida }) {
   return `${PESOS_REDONDOS.format(valor)} ${medida === "u" ? "c/u" : `por ${medida}`}`;
 }
 
-export function formatearCantidad(valor) {
+/** Para mostrar: "1,5", "1.500". */
+function formatearCantidad(valor) {
   return NUMERO.format(valor);
+}
+
+/** Para escribir en un campo, sin el punto de los miles: "1,5", "1500". */
+export function escribirCantidad(valor) {
+  return String(valor).replace(".", ",");
 }
 
 /** "1,5 L", "500 g"; vacío si falta la cantidad o la unidad. */
@@ -87,9 +93,15 @@ export function formatearTamanio(cantidad, unidad) {
   return cantidad && unidad ? `${formatearCantidad(cantidad)} ${unidad}` : "";
 }
 
-/** Lee una cantidad escrita a mano ("1,5" o "1.5"). Devuelve null si está vacía. */
+const CON_MILES = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/;
+
+/**
+ * Lee una cantidad escrita a mano: "1,5" o "1.5" (uno y medio), "1500" o
+ * "1.500" (mil quinientos). Devuelve null si está vacía.
+ */
 export function leerCantidad(texto) {
-  const limpio = limpiar(texto).replace(",", ".");
+  const escrito = limpiar(texto);
+  const limpio = (CON_MILES.test(escrito) ? escrito.replaceAll(".", "") : escrito).replace(",", ".");
   if (!limpio) return null;
   if (!/^\d{1,6}(?:\.\d{1,3})?$/.test(limpio)) {
     throw new ErrorDeValidacion("El tamaño tiene que ser un número, por ejemplo 500 o 1,5.");

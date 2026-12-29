@@ -8,7 +8,8 @@ import { agrupar, contar, descripcion, detalle } from "../modelo.js";
 import { nombreCortoDePromo } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
 import { formatearFechaCon, formatearPrecio, formatearPrecioRedondo, plural } from "../texto.js";
-import { $, $$, clonar, crear, prepararDialogo } from "./dom.js";
+import { abrirDialogo, prepararDialogo } from "./dialogos.js";
+import { $, $$, clonar, crear } from "./dom.js";
 
 export class DialogoCarrito {
   #dialogo = $("#dialogo-carrito");
@@ -56,7 +57,7 @@ export class DialogoCarrito {
 
   abrir() {
     if (!this.#obtener()) return;
-    this.#dialogo.showModal();
+    abrirDialogo(this.#dialogo);
     this.actualizar(); // Con el diálogo abierto, también dibuja su contenido.
   }
 

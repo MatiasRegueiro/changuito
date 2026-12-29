@@ -1117,6 +1117,10 @@ button {
   margin: 0;
 }
 
+.en-otras-pestanias {
+  display: contents;
+}
+
 .error {
   margin: 0;
   padding: 0.75rem 1rem;
@@ -1132,22 +1136,38 @@ button {
   font-weight: 700;
 }
 
+/* Entra y se va con suavidad (y, como todo popover, por encima de los diálogos). */
 .notificacion {
   position: fixed;
-  left: 50%;
-  bottom: 1.5rem;
-  z-index: 30;
-  display: flex;
-  align-items: center;
+  inset: auto auto 1.5rem 50%;
   gap: 1rem;
-  translate: -50% 0;
+  align-items: center;
+  width: max-content;
   max-width: min(38rem, calc(100% - 2rem));
+  margin: 0;
   padding: 0.75rem 1.25rem;
+  border: 0;
   border-radius: var(--radio);
   background: var(--tinta);
   color: var(--papel);
+  font-size: var(--normal);
   font-weight: 700;
   box-shadow: var(--sombra);
+  opacity: 0;
+  translate: -50% 0.75rem;
+  transition: opacity 0.15s ease-out, translate 0.15s ease-out, display 0.15s allow-discrete,
+    overlay 0.15s allow-discrete;
+}
+
+.notificacion:popover-open {
+  display: flex;
+  opacity: 1;
+  translate: -50% 0;
+
+  @starting-style {
+    opacity: 0;
+    translate: -50% 0.75rem;
+  }
 }
 
 .notificacion .enlace {
@@ -2031,6 +2051,17 @@ input[aria-invalid="true"] {
 
 .seccion-cuenta .lista-personas {
   margin-bottom: 0.75rem;
+}
+
+/* Lo que no se puede deshacer, con el margen rojo del cuaderno. */
+.seccion-cuenta .formulario-peligro {
+  margin-bottom: 0.75rem;
+  padding-left: 1rem;
+  border-left: 4px solid var(--lapicera);
+}
+
+.formulario-peligro p {
+  margin: 0;
 }
 
 /* Una sección adentro de otra (en «Personas»). */

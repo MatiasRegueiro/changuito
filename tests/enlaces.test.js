@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { analizarEnlace, esEnlaceNormalizado, normalizarEnlace } from "../docs/js/enlaces.js";
+import { analizarEnlace, normalizarEnlace, tiendaDe } from "../docs/js/enlaces.js";
 
 const LECHE = "https://www.carrefour.com.ar/leche-descremada-larga-vida-las-tres-ninas-1-l/p";
 
@@ -34,8 +34,7 @@ for (const texto of [
 test("controla que cada link vaya en el campo de su tienda", () => {
   assert.throws(() => analizarEnlace(LECHE, "dia"), /es de Carrefour/);
   assert.equal(normalizarEnlace("  ", "dia"), "");
-  assert.ok(esEnlaceNormalizado(LECHE, "carrefour"));
-  assert.ok(!esEnlaceNormalizado(`${LECHE}?x=1`, "carrefour"));
-  assert.ok(!esEnlaceNormalizado(LECHE, "dia"));
-  assert.ok(!esEnlaceNormalizado(undefined, "dia"));
+  assert.equal(tiendaDe(LECHE), "carrefour");
+  assert.equal(tiendaDe(`${LECHE}?x=1`), null);
+  assert.equal(tiendaDe(undefined), null);
 });

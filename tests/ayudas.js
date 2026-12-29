@@ -7,7 +7,7 @@ export const OTRO_TOKEN = ["github", "pat", "Z9y8X7w6V5".repeat(8)].join("_");
 /**
  * Node no tiene los trabajadores del navegador: este corre el mismo programa
  * (argon2-trabajador.js) sin salir de la prueba. En el navegador lo prueba
- * tests/e2e/prueba_completa.py.
+ * tests/e2e/test_entrar.py.
  */
 globalThis.self = {};
 await import("../docs/js/argon2-trabajador.js");

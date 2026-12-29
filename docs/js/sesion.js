@@ -5,10 +5,10 @@ import { listaDe } from "./cifrado.js";
 import { depurar } from "./depurar.js";
 import { validarRepo } from "./github.js";
 import { borrarPreferencias, guardarPreferencia, leerPreferencia } from "./preferencias.js";
+import { UN_DIA } from "./utiles.js";
 
 const RUTA_ACCESO = "docs/acceso.json";
 const DIAS_SIN_USO = 90;
-const UN_DIA = 24 * 60 * 60_000;
 
 /** Lee acceso.json publicado en la página. Devuelve null si no existe. */
 export async function leerAccesoPublicado() {

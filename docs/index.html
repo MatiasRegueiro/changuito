@@ -291,7 +291,8 @@
       <p class="cargando" id="cargando" role="status" hidden>Cargando la lista…</p>
       <div class="sin-resultados" id="sin-resultados" hidden>
         <p></p>
-        <button type="button" class="boton" hidden>
+        <span class="en-otras-pestanias" id="en-otras-pestanias"></span>
+        <button type="button" class="boton" id="agregar-buscado" hidden>
           <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>
           <span></span>
         </button>
@@ -623,6 +624,18 @@
       <details class="seccion-cuenta" data-solo-admin hidden>
         <summary>Personas</summary>
         <ul class="lista-personas" id="lista-personas"></ul>
+        <form id="form-eliminar" class="formulario formulario-peligro" novalidate hidden>
+          <p id="eliminar-pregunta"></p>
+          <div class="campo">
+            <input name="usuario" autocomplete="username" hidden>
+            <label for="eliminar-mia">Tu contraseña</label>
+            <input id="eliminar-mia" type="password" autocomplete="current-password" maxlength="200">
+          </div>
+          <div class="acciones">
+            <button class="boton boton-peligro" type="submit">Eliminar</button>
+            <button class="boton" type="button" id="no-eliminar">Cancelar</button>
+          </div>
+        </form>
         <details class="seccion-cuenta">
           <summary>Sumar a una persona</summary>
           <form id="form-persona" class="formulario" novalidate>
@@ -740,7 +753,8 @@
   <!-- Detalle del precio que se está señalando. -->
   <div class="globo" id="detalle-precio" popover aria-hidden="true"></div>
 
-  <div class="notificacion" id="notificacion" role="status" hidden>
+  <!-- Los avisos («Deshacer») se ven por encima de todo, también de los diálogos (ver avisos.js). -->
+  <div class="notificacion" id="notificacion" role="status" popover="manual">
     <span></span>
     <button type="button" class="enlace" hidden>Deshacer</button>
   </div>

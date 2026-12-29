@@ -64,11 +64,12 @@ export function normalizarEnlace(texto, tiendaEsperada) {
   return String(texto ?? "").trim() ? analizarEnlace(texto, tiendaEsperada).normalizado : "";
 }
 
-/** true si es un link ya normalizado de la tienda indicada. */
-export function esEnlaceNormalizado(texto, tienda) {
+/** La tienda de un link ya normalizado, o null si no lo es. */
+export function tiendaDe(link) {
   try {
-    return analizarEnlace(texto, tienda).normalizado === texto;
+    const { tienda, normalizado } = analizarEnlace(link);
+    return normalizado === link ? tienda : null;
   } catch {
-    return false;
+    return null;
   }
 }

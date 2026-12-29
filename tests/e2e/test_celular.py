@@ -1,0 +1,169 @@
+"""En un celular: todo entra a lo ancho y se maneja con el dedo."""
+
+import pytest
+from ayudas import (
+    Dedo,
+    abrir_ajustes,
+    aviso,
+    caja_de,
+    captura,
+    categoria,
+    deshacer,
+    menu,
+    pestania,
+    producto,
+)
+from conftest import CELULAR, Abrir
+from playwright.sync_api import Page, expect
+from simulacion import GitHubSimulado
+
+
+@pytest.fixture
+def cel(abrir: Abrir) -> Page:
+    """Matías en un celular."""
+    page = abrir(**CELULAR)
+    assert page.evaluate("matchMedia('(hover: none) and (pointer: coarse)').matches")
+    return page
+
+
+def test_todo_entra_en_la_pantalla(cel: Page) -> None:
+    for ancho in (320, 360, 390):
+        cel.set_viewport_size({"width": ancho, "height": 844})
+        desborde = cel.evaluate("""() => {
+          const { scrollWidth, clientWidth } = document.documentElement;
+          return scrollWidth - clientWidth;
+        }""")
+        assert desborde <= 0, f"a {ancho} px la página se desborda {desborde} px"
+    captura(cel, "celular-lista")
+    # Lo que se toca mide al menos 44 px de alto (2,75rem).
+    chicos = cel.evaluate("""() => [...document.querySelectorAll(
+        '#pantalla-lista :is(button:not([hidden]), input, select)')]
+      .filter((e) => e.offsetParent && !e.closest('[hidden], dialog, .menu'))
+      .map((e) => [e.id || e.className, e.getBoundingClientRect().height])
+      .filter(([, alto]) => alto < 43.5)""")
+    assert not chicos, f"botones chicos para el dedo: {chicos[:8]}"
+    # Ningún producto ocupa más de una fila por los botones (el precio sí va abajo).
+    partidas = cel.evaluate("""() => [...document.querySelectorAll('.producto:not(.con-precio)')]
+      .filter((f) => !f.hidden && f.querySelector('.editar').getBoundingClientRect().top
+                     > f.querySelector('.tilde').getBoundingClientRect().top + 10)
+      .map((f) => f.querySelector('.principal').textContent)""")
+    assert not partidas, f"filas partidas: {partidas[:5]}"
+
+
+def test_barra_fija_y_boton_flotante(cel: Page) -> None:
+    agregar = cel.locator("#agregar-producto")
+    caja = caja_de(agregar)
+    assert caja["y"] + caja["height"] > 844 - 40
+    assert caja["x"] + caja["width"] > 390 - 40
+    cel.evaluate("scrollTo(0, 1500)")
+    expect(agregar).to_be_in_viewport()
+    expect(cel.locator(".encabezado-lista")).to_be_in_viewport()
+    captura(cel, "celular-deslizada")
+    cel.evaluate("scrollTo(0, 0)")
+    # Los diálogos entran en la pantalla.
+    for abrir, dialogo in (
+        ("#agregar-producto", "#dialogo-producto"),
+        ("#abrir-carrito", "#dialogo-carrito"),
+        ("#abrir-cuenta", "#dialogo-cuenta"),
+    ):
+        cel.click(abrir)
+        caja = caja_de(cel.locator(dialogo))
+        assert caja["x"] >= 0, dialogo
+        assert caja["x"] + caja["width"] <= 390, dialogo
+        cel.wait_for_timeout(300)  # Que termine de aparecer.
+        captura(cel, f"celular{dialogo.removeprefix('#dialogo')}")
+        cel.keyboard.press("Escape")
+        expect(cel.locator(dialogo)).to_be_hidden()
+
+
+def test_los_interruptores_estan_en_el_menu(cel: Page) -> None:
+    expect(cel.locator("#comparar-dia")).to_be_hidden()
+    for opcion in ("descuentos", "comparar"):
+        boton = menu(cel).locator(f'[data-menu="{opcion}"]')
+        expect(boton).to_have_attribute("aria-checked", "false")
+        boton.click()
+        expect(menu(cel).locator(f'[data-menu="{opcion}"]')).to_have_attribute(
+            "aria-checked", "true"
+        )
+        if opcion == "descuentos":
+            captura(cel, "celular-menu")
+        cel.keyboard.press("Escape")
+    expect(cel.locator(".hoja")).to_have_attribute("data-comparar", "")
+    captura(cel, "celular-comparar")
+
+
+def test_tocar_marca_y_desplazar_no_arrastra(cel: Page, github: GitHubSimulado) -> None:
+    banana = producto(cel, "Banana")
+    banana.scroll_into_view_if_needed()
+    estado = banana.get_attribute("data-estado") or ""
+    banana.locator(".tilde").tap()
+    expect(banana).not_to_have_attribute("data-estado", estado)
+    cel.wait_for_timeout(900)
+    jugo = producto(cel, "Jugo de naranja")
+    jugo.scroll_into_view_if_needed()
+    caja = caja_de(jugo.locator(".tilde"))
+    dedo, x, y = Dedo(cel), caja["x"] + 20, caja["y"] + caja["height"] / 2
+    dedo.apoyar(x, y, espera=0)
+    dedo.mover(x, y - 60)
+    cel.wait_for_timeout(600)
+    expect(cel.locator(".arrastrando, .fantasma-arrastre")).to_have_count(0)
+    dedo.levantar()
+    # Mantener apretado y soltar en el mismo lugar: no cambia nada.
+    guardados = len(github.guardados)
+    dedo.arrastrar(jugo.locator(".principal"), jugo.locator(".principal"))
+    cel.wait_for_timeout(900)
+    expect(cel.locator(".fantasma-arrastre, .arrastrando, .destino")).to_have_count(0)
+    assert jugo.get_attribute("data-estado") == "no_falta"
+    assert len(github.guardados) == guardados
+
+
+def test_arrastrar_con_el_dedo(cel: Page) -> None:
+    jugo = producto(cel, "Jugo de naranja")
+    botiquin = categoria(cel, "Botiquín")
+    dedo = Dedo(cel)
+    cel.evaluate("(y) => scrollBy(0, y)", caja_de(jugo)["y"] - 300)
+    dedo.arrastrar(jugo.locator(".principal"), botiquin.locator("h2"))
+    expect(aviso(cel)).to_contain_text("«Jugo de naranja» pasó a Botiquín.")
+    expect(botiquin.locator(".principal", has_text="Jugo de naranja")).to_have_count(1)
+    expect(cel.locator(".fantasma-arrastre, .arrastrando")).to_have_count(0)
+    assert jugo.get_attribute("data-estado") == "no_falta"  # Soltar no cuenta como tocar.
+    captura(cel, "celular-arrastre")
+    deshacer(cel)
+    expect(botiquin.locator(".principal", has_text="Jugo de naranja")).to_have_count(0)
+    # A la pestaña Farmacity (las pestañas quedan arriba, fijas).
+    jugo.scroll_into_view_if_needed()
+    dedo.arrastrar(jugo.locator(".principal"), pestania(cel, "Farmacity"))
+    expect(aviso(cel)).to_contain_text("«Jugo de naranja» pasó a Farmacity (Bebidas)")
+    deshacer(cel)
+    expect(jugo).to_have_count(1)
+
+
+def test_con_el_dedo_en_el_borde_la_lista_se_desliza_sola(cel: Page) -> None:
+    jugo = producto(cel, "Jugo de naranja")
+    cel.evaluate("(y) => scrollBy(0, y)", caja_de(jugo)["y"] - 300)
+    caja = caja_de(jugo.locator(".principal"))
+    dedo, x = Dedo(cel), caja["x"] + 30
+    dedo.apoyar(x, caja["y"] + caja["height"] / 2)
+    antes = cel.evaluate("scrollY")
+    dedo.mover(x, 820)
+    cel.wait_for_timeout(900)
+    assert cel.evaluate("scrollY") > antes + 300
+    dedo.mover(x, 420)
+    cel.wait_for_timeout(100)
+    debajo = cel.evaluate(
+        "(x) => document.elementFromPoint(x, 420).closest('.categoria')"
+        ".querySelector('h2').textContent",
+        x,
+    )
+    dedo.levantar()
+    expect(aviso(cel)).to_contain_text(f"«Jugo de naranja» pasó a {debajo}.")
+
+
+def test_modo_oscuro(cel: Page) -> None:
+    abrir_ajustes(cel)
+    cel.select_option("#tema", label="Oscuro")
+    cel.keyboard.press("Escape")
+    expect(cel.locator("html")).to_have_attribute("data-tema", "oscuro")
+    captura(cel, "celular-oscuro")
+    cel.reload()
+    expect(cel.locator("html")).to_have_attribute("data-tema", "oscuro")

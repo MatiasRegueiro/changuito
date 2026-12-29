@@ -3,7 +3,8 @@
 
 import { descripcion } from "../modelo.js";
 import { formatearPrecio } from "../texto.js";
-import { $, clonar, prepararDialogo } from "./dom.js";
+import { abrirDialogo, prepararDialogo } from "./dialogos.js";
+import { $, clonar } from "./dom.js";
 
 export class DialogoParecidos {
   #dialogo = $("#dialogo-parecidos");
@@ -29,7 +30,7 @@ export class DialogoParecidos {
 
   abrir() {
     this.#dibujar();
-    this.#dialogo.showModal();
+    abrirDialogo(this.#dialogo);
   }
 
   #dibujar() {

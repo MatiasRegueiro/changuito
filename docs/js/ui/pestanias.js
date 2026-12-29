@@ -3,7 +3,8 @@
 import { NOMBRE_TIENDA } from "../enlaces.js";
 import { armarPestania, productosDePestania } from "../modelo.js";
 import { plural } from "../texto.js";
-import { $, confirmar, mostrarError, prepararDialogo } from "./dom.js";
+import { abrirDialogo, confirmar, mostrarError, prepararDialogo } from "./dialogos.js";
+import { $ } from "./dom.js";
 
 export class DialogoPestania {
   #dialogo = $("#dialogo-pestania");
@@ -12,7 +13,7 @@ export class DialogoPestania {
   #al;
   #id = null;
 
-  /** `al.elegir(id)` muestra la pestaña recién creada. */
+  /** `lista()` es la que se está viendo; `al.elegir(id)` muestra la pestaña recién creada. */
   constructor({ lista, al }) {
     this.#lista = lista;
     this.#al = al;
@@ -24,14 +25,9 @@ export class DialogoPestania {
     $("#eliminar-pestania").addEventListener("click", () => this.#eliminar());
   }
 
-  /** Cambia la lista con la que trabaja (al ver la lista de otra persona). */
-  ponerLista(lista) {
-    this.#lista = lista;
-  }
-
   /** Abre el diálogo: con `id` para editar esa pestaña; con null, para agregar una. */
   abrir(id = null) {
-    const pestania = this.#lista.datos.pestanias.find((p) => p.id === id) ?? null;
+    const pestania = this.#lista().datos.pestanias.find((p) => p.id === id) ?? null;
     this.#id = pestania?.id ?? null;
     this.#form.reset();
     mostrarError(this.#form, "");
@@ -44,8 +40,8 @@ export class DialogoPestania {
     fija.textContent = pestania?.tienda
       ? `Muestra los precios de ${NOMBRE_TIENDA[pestania.tienda]}.`
       : "No muestra precios.";
-    $("#eliminar-pestania").hidden = !pestania || this.#lista.datos.pestanias.length < 2;
-    this.#dialogo.showModal();
+    $("#eliminar-pestania").hidden = !pestania || this.#lista().datos.pestanias.length < 2;
+    abrirDialogo(this.#dialogo);
     $("#pestania-nombre").focus();
   }
 
@@ -53,10 +49,10 @@ export class DialogoPestania {
     try {
       const pestania = armarPestania(
         { nombre: $("#pestania-nombre").value, tienda: $("#pestania-tienda").value },
-        this.#lista.datos,
+        this.#lista().datos,
         this.#id ?? undefined,
       );
-      this.#lista.hacer({ tipo: "pestania", pestania });
+      this.#lista().hacer({ tipo: "pestania", pestania });
       this.#dialogo.close();
       if (!this.#id) this.#al.elegir(pestania.id);
     } catch (error) {
@@ -65,7 +61,7 @@ export class DialogoPestania {
   }
 
   async #eliminar() {
-    const datos = this.#lista.datos;
+    const datos = this.#lista().datos;
     const pestania = datos.pestanias.find((p) => p.id === this.#id);
     if (!pestania) return;
     const productos = productosDePestania(datos, pestania.id).length;
@@ -79,7 +75,7 @@ export class DialogoPestania {
     }
     if (!(await confirmar(`¿Eliminar la pestaña «${pestania.nombre}»?`))) return;
     try {
-      this.#lista.hacer({ tipo: "borrarPestania", id: pestania.id });
+      this.#lista().hacer({ tipo: "borrarPestania", id: pestania.id });
       this.#dialogo.close();
     } catch (error) {
       mostrarError(this.#form, error.message);

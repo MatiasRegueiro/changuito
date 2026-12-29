@@ -4,6 +4,7 @@
 import { NOMBRE_TIENDA } from "../enlaces.js";
 import {
   agrupar,
+  buscador,
   comparaConDia,
   contar,
   descripcion,
@@ -11,11 +12,10 @@ import {
   ordenAlfabetico,
   pestaniaDeProducto,
   productosDePestania,
-  textoDeBusqueda,
 } from "../modelo.js";
 import { masBarata, resumir, tamaniosDistintos } from "../precios.js";
 import { guardarPreferencia, leerPreferencia } from "../preferencias.js";
-import { plural, sinTildes } from "../texto.js";
+import { plural } from "../texto.js";
 import { deslizarCambio, seVe } from "./animar.js";
 import { Arrastre } from "./arrastre.js";
 import { $, $$, clonar, crear, senalar } from "./dom.js";
@@ -36,11 +36,14 @@ export class VistaLista {
   #retenidos = new Set();
   #datos = null;
   #precios = null;
+  #dibujada = ""; // La pestaña que está en la pantalla.
   #firma = "";
   #cuentas = null;
   #comparar;
   #descuentos;
   #parecidos = 0;
+  #arrastre;
+  #buscando = false;
 
   /**
    * `al` tiene las acciones: cambiarEstado(id, estado), editar(id),
@@ -86,33 +89,55 @@ export class VistaLista {
     return this.#datos?.pestanias.find((p) => p.id === this.#pestania) ?? null;
   }
 
+  /** Mientras se espera otra lista: que no quede a la vista la anterior. */
+  vaciar() {
+    this.#hoja.replaceChildren();
+    this.#pestanias.replaceChildren();
+    this.#buscador.placeholder = "Buscar";
+    for (const id of ["#sin-categorias", "#sin-resultados", "#comparar-dia", "#con-descuento"]) $(id).hidden = true;
+    for (const cuenta of $$("[data-cuenta]")) cuenta.textContent = "0";
+  }
+
   /** Al cambiar de lista (la propia o, para quien administra, la de otra persona). */
   ponerLista(idLista) {
     this.#idLista = idLista;
     this.#pestania = String(leerPreferencia(`pestania:${idLista}`, ""));
     this.#datos = null;
+    this.#dibujada = "";
     this.#firma = "";
     this.#retenidos.clear();
+  }
+
+  mostrar(datos, precios) {
+    this.#datos = datos;
+    this.#precios = precios;
+    this.#ponerAlDia();
+  }
+
+  /** Vuelve a dibujar todo (por ejemplo, cuando llegan precios nuevos). */
+  redibujar() {
+    this.#firma = "";
+    this.#ponerAlDia();
   }
 
   /**
    * Dibuja la lista. Si solo cambiaron estados, actualiza en el lugar (se ve
    * pasar el resaltador); si algo cambió de lugar, se desliza hasta el nuevo.
    */
-  mostrar(datos, precios) {
-    const anterior = this.#firma && this.#pestania;
-    this.#datos = datos;
-    this.#precios = precios;
-    if (!this.pestaniaActual) this.#pestania = datos.pestanias[0].id;
-    const firma = firmaDe(datos, this.#pestania, [this.#comparar, this.#descuentos]);
+  #ponerAlDia() {
+    if (!this.#datos || this.#arrastre.activo) return; // Al soltar lo arrastrado, se pone al día.
+    if (!this.pestaniaActual) this.#pestania = this.#datos.pestanias[0].id;
+    const firma = firmaDe(this.#datos, this.#pestania, [this.#comparar, this.#descuentos]);
     const soloEstados = firma === this.#firma;
+    const esLaMisma = this.#dibujada === this.#pestania;
     this.#firma = firma;
+    this.#dibujada = this.#pestania;
     this.#dibujarPestanias();
     if (soloEstados) {
       this.#actualizarEstados();
       this.#recontar();
       this.#aplicarFiltros();
-    } else if (anterior === this.#pestania) {
+    } else if (esLaMisma) {
       deslizarCambio(this.#elementosALaVista, () => this.#dibujar());
     } else {
       this.#dibujar();
@@ -124,11 +149,6 @@ export class VistaLista {
     .filter((seccion) => seVe(seccion.getBoundingClientRect()))
     .flatMap((seccion) => $$(".titulo-categoria, .producto:not([hidden])", seccion));
 
-  /** Vuelve a dibujar todo (por ejemplo, cuando llegan precios nuevos). */
-  redibujar() {
-    if (this.#datos) this.#dibujar();
-  }
-
   /** Cuántos productos parecidos de Día hay para revisar (se ofrece en el menú). */
   ponerParecidos(cantidad) {
     this.#parecidos = cantidad;
@@ -139,8 +159,7 @@ export class VistaLista {
     this.#pestania = id;
     guardarPreferencia(`pestania:${this.#idLista}`, id);
     this.#retenidos.clear();
-    this.#firma = "";
-    this.mostrar(this.#datos, this.#precios);
+    this.#ponerAlDia();
     this.#al.pestaniaElegida();
   }
 
@@ -171,13 +190,13 @@ export class VistaLista {
   #ponerComparar(activo) {
     this.#comparar = activo;
     guardarPreferencia("comparar", activo);
-    this.mostrar(this.#datos, this.#precios);
+    this.#ponerAlDia();
   }
 
   #ponerDescuentos(activo) {
     this.#descuentos = activo;
     guardarPreferencia("descuentos", activo);
-    this.mostrar(this.#datos, this.#precios);
+    this.#ponerAlDia();
   }
 
   // --- Dibujo ---------------------------------------------------------------------
@@ -253,7 +272,6 @@ export class VistaLista {
     const fila = clonar("plantilla-producto");
     fila.id = `p-${producto.id}`;
     fila.dataset.id = producto.id;
-    fila.dataset.busqueda = textoDeBusqueda(producto);
     $(".principal", fila).textContent = producto.nombre;
     $(".detalle", fila).textContent = detalle(producto);
     const texto = descripcion(producto);
@@ -369,58 +387,77 @@ export class VistaLista {
 
   // --- Filtros y búsqueda -------------------------------------------------------------
 
-  #seMuestra(fila, consulta) {
-    const estado = fila.dataset.estado;
-    if (!this.#retenidos.has(fila.dataset.id)) {
-      if (this.#filtro === "faltan" && estado === "no_falta") return false;
-      if (this.#filtro === "urgentes" && estado !== "urgente") return false;
-    }
-    return !consulta || fila.dataset.busqueda.includes(consulta);
+  #pasaElFiltro({ id, estado }) {
+    if (this.#filtro === "todo" || this.#retenidos.has(id)) return true;
+    return this.#filtro === "faltan" ? estado !== "no_falta" : estado === "urgente";
   }
 
   #aplicarFiltros() {
     if (!this.#datos) return;
-    const consulta = sinTildes(this.#buscador.value);
+    const consulta = this.#buscador.value.trim();
+    const coincide = buscador(consulta);
+    const seMuestran = new Set(
+      productosDePestania(this.#datos, this.#pestania)
+        .filter((producto) => this.#pasaElFiltro(producto) && coincide(producto))
+        .map(({ id }) => id),
+    );
     const filtrando = consulta !== "" || this.#filtro !== "todo";
     this.#hoja.classList.toggle("filtrando", filtrando);
     this.#hoja.dataset.filtro = this.#filtro;
-    let total = 0;
     for (const seccion of $$(".categoria", this.#hoja)) {
       let visibles = 0;
       for (const fila of $$(".producto", seccion)) {
-        const mostrar = this.#seMuestra(fila, consulta);
-        fila.hidden = !mostrar;
-        if (mostrar) visibles += 1;
+        fila.hidden = !seMuestran.has(fila.dataset.id);
+        if (!fila.hidden) visibles += 1;
       }
       seccion.hidden = filtrando && visibles === 0;
-      // Mientras se busca, las categorías con resultados se abren solas.
+      // Mientras se busca, las categorías con resultados se abren solas; después, vuelven a estar como antes.
       if (consulta && visibles) $("details", seccion).open = true;
-      total += visibles;
+      else if (this.#buscando && !consulta) $("details", seccion).open = !this.#cerradas.has(seccion.dataset.categoria);
     }
-    this.#mostrarVacio(total, consulta);
+    this.#buscando = consulta !== "";
+    this.#mostrarVacio(seMuestran.size, consulta);
   }
 
+  /** Qué decir cuando no hay nada para mostrar. */
   #mostrarVacio(total, consulta) {
     const caja = $("#sin-resultados");
-    const texto = this.#buscador.value.trim();
     const hayProductos = productosDePestania(this.#datos, this.#pestania).length > 0;
-    const nombre = this.pestaniaActual.nombre;
+    const enTodo = this.#filtro === "todo";
     let mensaje = "";
     if (total === 0 && consulta) {
-      mensaje = this.#filtro === "todo"
-        ? `No hay ningún producto que coincida con «${texto}» en ${nombre}.`
-        : `No hay productos que coincidan con «${texto}» en este filtro.`;
-    } else if (total === 0 && this.#filtro === "faltan" && hayProductos) {
+      mensaje = enTodo
+        ? `No hay ningún producto que coincida con «${consulta}» en ${this.pestaniaActual.nombre}.`
+        : `No hay productos que coincidan con «${consulta}» en este filtro.`;
+    } else if (total === 0 && hayProductos && this.#filtro === "faltan") {
       mensaje = "No falta nada. Marcá lo que se esté por terminar.";
-    } else if (total === 0 && this.#filtro === "urgentes" && hayProductos) {
+    } else if (total === 0 && hayProductos && this.#filtro === "urgentes") {
       mensaje = "No hay nada urgente.";
     }
     caja.hidden = mensaje === "";
     $("p", caja).textContent = mensaje;
-    const boton = $("button", caja);
+    const buscarOtra = total === 0 && consulta !== "";
+    $("#en-otras-pestanias").replaceChildren(...(buscarOtra ? this.#enOtrasPestanias(consulta) : []));
+    const agregar = $("#agregar-buscado");
     const hayCategorias = this.#datos.categorias.some((c) => c.pestania === this.#pestania);
-    boton.hidden = !(total === 0 && consulta && this.#filtro === "todo" && hayCategorias);
-    $("span", boton).textContent = `Agregar «${texto}»`;
+    agregar.hidden = !(buscarOtra && enTodo && hayCategorias);
+    $("span", agregar).textContent = `Agregar «${consulta}»`;
+  }
+
+  /** Un botón por cada otra pestaña que tiene lo que se busca: «En Farmacity hay 2». */
+  #enOtrasPestanias(consulta) {
+    const coincide = buscador(consulta);
+    return this.#datos.pestanias.filter(({ id }) => id !== this.#pestania).flatMap(({ id, nombre }) => {
+      const cuantos = productosDePestania(this.#datos, id).filter(coincide).length;
+      if (!cuantos) return [];
+      const boton = crear("button", {
+        clase: "boton",
+        texto: `En ${nombre} hay ${cuantos}`,
+        atributos: { type: "button" },
+      });
+      boton.dataset.pestania = id;
+      return [boton];
+    });
   }
 
   #elegirFiltro(filtro) {
@@ -435,7 +472,7 @@ export class VistaLista {
 
   #recordarApertura(id, abierta) {
     if (abierta !== this.#cerradas.has(id)) return; // Ya estaba anotado (o recién se dibujó).
-    if (sinTildes(this.#buscador.value)) return; // No recordar aperturas automáticas.
+    if (this.#buscando) return; // No recordar aperturas automáticas.
     if (abierta) this.#cerradas.delete(id);
     else this.#cerradas.add(id);
     guardarPreferencia("cerradas", [...this.#cerradas]);
@@ -478,19 +515,26 @@ export class VistaLista {
         this.#aplicarFiltros();
       }
     });
-    $("#sin-resultados button").addEventListener("click", () => {
+    $("#agregar-buscado").addEventListener("click", () => {
       this.#al.agregar({ nombre: this.#buscador.value.trim() });
+    });
+    $("#en-otras-pestanias").addEventListener("click", ({ target }) => {
+      if (target.dataset.pestania) {
+        this.#elegirFiltro("todo");
+        this.elegirPestania(target.dataset.pestania);
+      }
     });
     $('[data-accion="categorias"]').addEventListener("click", () => this.#al.categorias());
     prepararMenu($("#abrir-acciones"), $("#menu-acciones"), {
       alAbrir: () => this.#prepararMenu(),
       alElegir: (opcion) => this.#elegirDelMenu(opcion),
     });
-    new Arrastre({
+    this.#arrastre = new Arrastre({
       hoja: this.#hoja,
       pestanias: this.#pestanias,
       contexto: () => ({ pestania: this.#pestania, libre: !ordenAlfabetico(this.#datos) }),
       al: this.#al,
+      alSoltar: () => this.#ponerAlDia(),
     });
   }
 

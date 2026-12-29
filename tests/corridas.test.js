@@ -3,15 +3,10 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 
 import { LectorDePrecios } from "../docs/js/corridas.js";
 import { leerPreferencia } from "../docs/js/preferencias.js";
+import { almacenamiento } from "./memoria.js";
 
-// Un localStorage en memoria (las corridas en curso se recuerdan ahí).
 beforeEach(() => {
-  const valores = new Map();
-  globalThis.localStorage = {
-    getItem: (clave) => valores.get(clave) ?? null,
-    setItem: (clave, valor) => valores.set(clave, String(valor)),
-    removeItem: (clave) => valores.delete(clave),
-  };
+  globalThis.localStorage = almacenamiento(); // Las corridas en curso se recuerdan ahí.
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-19T12:00:00Z") });
 });
 

@@ -11,7 +11,7 @@
 // se vuelven a aplicar sobre su versión. Así nunca se pisan los cambios
 // hechos desde dos dispositivos.
 
-import { esEnlaceNormalizado, normalizarEnlace, TIENDAS } from "./enlaces.js";
+import { normalizarEnlace, tiendaDe, TIENDAS } from "./enlaces.js";
 import {
   compararTextos,
   ErrorDeValidacion,
@@ -23,6 +23,7 @@ import {
   UNIDADES,
   validarTexto,
 } from "./texto.js";
+import { codigoAlAzar } from "./utiles.js";
 
 const VERSION_DATOS = 3;
 const ESTADOS = Object.freeze(["no_falta", "falta", "urgente"]);
@@ -45,8 +46,7 @@ const MAXIMO_DESCARTADOS = 10; // Links de Día que la persona dijo que no son e
 
 /** Identificador nuevo, por ejemplo "p-k3j9x0a1". */
 export function nuevoId(prefijo) {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  return `${prefijo}-${Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")}`;
+  return `${prefijo}-${codigoAlAzar(8)}`;
 }
 
 export function datosVacios() {
@@ -59,15 +59,22 @@ export function datosVacios() {
   };
 }
 
-/** Copia de una lista para otra persona: mismos productos, todos desmarcados. */
-export function copiaDesmarcada(datos) {
+/** Una copia que se puede cambiar sin tocar la original. */
+function copiar(datos) {
   return {
     version: VERSION_DATOS,
     ajustes: { ...datos.ajustes },
     pestanias: datos.pestanias.map((pestania) => ({ ...pestania })),
     categorias: datos.categorias.map((categoria) => ({ ...categoria })),
-    productos: datos.productos.map((producto) => ({ ...producto, estado: "no_falta" })),
+    productos: datos.productos.map((producto) => ({ ...producto })),
   };
+}
+
+/** Copia de una lista para otra persona: mismos productos, todos desmarcados. */
+export function copiaDesmarcada(datos) {
+  const copia = copiar(datos);
+  for (const producto of copia.productos) producto.estado = "no_falta";
+  return copia;
 }
 
 // --- Consultas sobre la estructura -------------------------------------------------
@@ -234,7 +241,7 @@ function productoValido(producto) {
 
 /** { noDia } con los links de Día descartados; nada si no hay (así no ocupa lugar en el archivo). */
 function conDescartados(links) {
-  const validos = lista(links, 100).filter((link) => esEnlaceNormalizado(link, "dia"));
+  const validos = lista(links, 100).filter((link) => tiendaDe(link) === "dia");
   return validos.length ? { noDia: [...new Set(validos)].slice(-MAXIMO_DESCARTADOS) } : {};
 }
 
@@ -256,8 +263,8 @@ function ponerDia(producto, nuevo) {
  */
 function ajustarEnlaces(producto, pestania) {
   const antes = `${producto.link}|${producto.dia}`;
-  if (!pestania?.tienda || !esEnlaceNormalizado(producto.link, pestania.tienda)) producto.link = "";
-  if (!comparaConDia(pestania) || !esEnlaceNormalizado(producto.dia, "dia")) producto.dia = "";
+  if (!pestania?.tienda || tiendaDe(producto.link) !== pestania.tienda) producto.link = "";
+  if (!comparaConDia(pestania) || tiendaDe(producto.dia) !== "dia") producto.dia = "";
   return antes !== `${producto.link}|${producto.dia}`;
 }
 
@@ -345,38 +352,31 @@ export function armarPestania({ nombre: nombreEscrito, tienda }, datos, id = nue
 
 /**
  * Aplica una operación sobre una copia de `datos`.
- * Devuelve { datos, aplicada, motivo, avisos }: si no se puede aplicar (por
+ * Devuelve { datos, aplicada, motivo, sinLinks }: si no se puede aplicar (por
  * ejemplo, porque el producto se eliminó desde otro dispositivo), `aplicada` es
- * false. `avisos` explica efectos secundarios (como quitar un link).
+ * false. `sinLinks` es a cuántos productos se les quitó un link que no
+ * corresponde a su pestaña nueva.
  */
 export function aplicarOperacion(datos, operacion) {
-  const copia = {
-    version: VERSION_DATOS,
-    ajustes: { ...datos.ajustes },
-    pestanias: datos.pestanias.map((pestania) => ({ ...pestania })),
-    categorias: datos.categorias.map((categoria) => ({ ...categoria })),
-    productos: datos.productos.map((producto) => ({ ...producto })),
-  };
-  const avisos = [];
+  const copia = copiar(datos);
+  const efectos = { sinLinks: 0 };
   const aplicar = Object.hasOwn(APLICAR, operacion?.tipo) ? APLICAR[operacion.tipo] : () => "Operación desconocida.";
-  const motivo = aplicar(copia, operacion, avisos);
+  const motivo = aplicar(copia, operacion, efectos);
   return motivo === true
-    ? { datos: copia, aplicada: true, motivo: "", avisos }
-    : { datos, aplicada: false, motivo, avisos: [] };
+    ? { datos: copia, aplicada: true, motivo: "", ...efectos }
+    : { datos, aplicada: false, motivo, sinLinks: 0 };
 }
 
 const YA_NO_EXISTE = "El producto ya no existe (lo eliminaron desde otro dispositivo).";
 const CATEGORIA_NO_EXISTE = "La categoría ya no existe (la eliminaron desde otro dispositivo).";
 
-function moverACategoria(datos, producto, idCategoria, avisos, antesDe = null) {
+function moverACategoria(datos, producto, idCategoria, efectos, antesDe = null) {
   const destino = pestaniaDeCategoria(datos, idCategoria);
   if (!destino) return CATEGORIA_NO_EXISTE;
   const movido = { ...producto, categoria: idCategoria };
   const repetido = buscarRepetido(datos, movido);
   if (repetido) return `«${descripcion(repetido)}» ya está en ${destino.nombre}.`;
-  if (ajustarEnlaces(movido, destino)) {
-    avisos.push(`Se quitó el link que no corresponde a ${destino.nombre}.`);
-  }
+  if (ajustarEnlaces(movido, destino)) efectos.sinLinks += 1;
   Object.assign(producto, movido);
   ubicar(datos.productos, producto, (p) => p.categoria === idCategoria, antesDe);
   return true;
@@ -449,10 +449,17 @@ const APLICAR = {
     return true;
   },
 
+  /** Varios productos a la vez, como estaban (al deshacer). Los que no se pueden poner se saltean. */
+  productos(datos, { productos }) {
+    if (!Array.isArray(productos)) return "Cambios inválidos.";
+    for (const producto of productos) APLICAR.producto(datos, { producto });
+    return true;
+  },
+
   /** A otra categoría (de la misma pestaña o de otra), o a otro lugar de la misma. */
-  mover(datos, { id, categoria, antesDe = null }, avisos) {
+  mover(datos, { id, categoria, antesDe = null }, efectos) {
     const producto = datos.productos.find((p) => p.id === id);
-    return producto ? moverACategoria(datos, producto, categoria, avisos, antesDe) : YA_NO_EXISTE;
+    return producto ? moverACategoria(datos, producto, categoria, efectos, antesDe) : YA_NO_EXISTE;
   },
 
   /**
@@ -460,7 +467,7 @@ const APLICAR = {
    * productos. Si la otra pestaña ya tiene una categoría con ese nombre, se
    * juntan. A los productos se les quitan los links de otra tienda.
    */
-  moverCategoria(datos, { id, pestania: idPestania, antesDe = null }, avisos) {
+  moverCategoria(datos, { id, pestania: idPestania, antesDe = null }, efectos) {
     const categoria = datos.categorias.find((c) => c.id === id);
     if (!categoria) return CATEGORIA_NO_EXISTE;
     const pestania = datos.pestanias.find((p) => p.id === idPestania);
@@ -477,14 +484,7 @@ const APLICAR = {
       const repetido = enDestino.find((otro) => claveProducto(otro) === clave);
       if (repetido) return `«${descripcion(repetido)}» ya está en ${pestania.nombre}.`;
     }
-    const conLinkQuitado = productos.filter((producto) => ajustarEnlaces(producto, pestania)).length;
-    if (conLinkQuitado) {
-      avisos.push(
-        conLinkQuitado === 1
-          ? `Se quitó un link que no corresponde a ${pestania.nombre}.`
-          : `Se quitaron ${conLinkQuitado} links que no corresponden a ${pestania.nombre}.`,
-      );
-    }
+    efectos.sinLinks = productos.filter((producto) => ajustarEnlaces(producto, pestania)).length;
     const igual = buscarCategoria(datos, idPestania, categoria.nombre);
     if (igual) {
       // Se juntan: los productos pasan al final de la categoría que ya estaba.
@@ -514,7 +514,7 @@ const APLICAR = {
       if (!producto || !["link", "dia"].includes(campo) || producto[campo] !== de) continue;
       const pestania = pestaniaDeProducto(datos, producto);
       const tienda = campo === "dia" ? comparaConDia(pestania) && "dia" : pestania.tienda;
-      if (!tienda || (a !== "" && !esEnlaceNormalizado(a, tienda))) continue;
+      if (!tienda || (a !== "" && tiendaDe(a) !== tienda)) continue;
       if (campo === "dia") ponerDia(producto, a);
       else producto.link = a;
     }
@@ -525,7 +525,7 @@ const APLICAR = {
   descartarDia(datos, { id, link }) {
     const producto = datos.productos.find((p) => p.id === id);
     if (!producto) return YA_NO_EXISTE;
-    if (!esEnlaceNormalizado(link, "dia")) return "El link no es de Día.";
+    if (tiendaDe(link) !== "dia") return "El link no es de Día.";
     Object.assign(producto, conDescartados([...(producto.noDia ?? []), link]));
     return true;
   },
@@ -545,7 +545,7 @@ const APLICAR = {
    * `categoriaNueva` (su id viene en la operación, así el resultado es el
    * mismo al volver a aplicarla).
    */
-  moverAPestania(datos, { id, pestania, categoriaNueva }, avisos) {
+  moverAPestania(datos, { id, pestania, categoriaNueva }, efectos) {
     const producto = datos.productos.find((p) => p.id === id);
     if (!producto) return YA_NO_EXISTE;
     if (!datos.pestanias.some((p) => p.id === pestania)) return "La pestaña ya no existe.";
@@ -556,7 +556,7 @@ const APLICAR = {
       destino = { id: categoriaNueva.id, nombre: actual?.nombre ?? SIN_CATEGORIA, pestania };
       datos.categorias.push(destino);
     }
-    return moverACategoria(datos, producto, destino.id, avisos);
+    return moverACategoria(datos, producto, destino.id, efectos);
   },
 
   borrarProducto(datos, { id }) {
@@ -677,8 +677,13 @@ export function descripcion(producto) {
   return [producto.nombre, detalle(producto).replaceAll(" · ", " ")].filter(Boolean).join(" ");
 }
 
-export function textoDeBusqueda(producto) {
-  return sinTildes(descripcion(producto));
+/** Una función que dice si un producto tiene todas las palabras de `consulta`, en cualquier orden. */
+export function buscador(consulta) {
+  const palabras = sinTildes(consulta).split(" ").filter(Boolean);
+  return (producto) => {
+    const texto = sinTildes(descripcion(producto));
+    return palabras.every((palabra) => texto.includes(palabra));
+  };
 }
 
 // --- Datos traídos de la tienda ---------------------------------------------------

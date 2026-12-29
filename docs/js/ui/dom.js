@@ -37,44 +37,12 @@ export function icono(simbolo) {
   return svg;
 }
 
-/** Muestra (o esconde, con texto vacío) un mensaje de error de un formulario. */
-export function mostrarError(contenedor, texto) {
-  const caja = contenedor.querySelector(".error");
-  caja.textContent = texto;
-  caja.hidden = !texto;
-  if (texto) caja.scrollIntoView({ block: "nearest" }); // Está arriba: puede no verse.
-}
-
 /** Señala un elemento que se agregó o cambió: lo muestra y lo resalta un momento. */
 export function senalar(elemento) {
   elemento.classList.remove("recien-movido");
   void elemento.offsetWidth; // Reinicia la animación.
   elemento.classList.add("recien-movido");
   elemento.scrollIntoView({ block: "nearest", behavior: "smooth" });
-}
-
-// --- Notificación al pie ---------------------------------------------------------
-
-let temporizador = 0;
-
-/** Muestra un aviso breve; con `accion` agrega un botón (por ejemplo, "Deshacer"). */
-export function avisar(texto, { accion = null, etiqueta = "Deshacer", duracion = 6000 } = {}) {
-  const caja = document.getElementById("notificacion");
-  const [mensaje, boton] = [caja.querySelector("span"), caja.querySelector("button")];
-  mensaje.textContent = texto;
-  boton.hidden = !accion;
-  boton.textContent = etiqueta;
-  boton.onclick = accion
-    ? () => {
-        caja.hidden = true;
-        accion();
-      }
-    : null;
-  caja.hidden = false;
-  clearTimeout(temporizador);
-  temporizador = setTimeout(() => {
-    caja.hidden = true;
-  }, duracion);
 }
 
 // --- Globos (elementos con el atributo popover) -----------------------------------
@@ -96,46 +64,4 @@ export function mostrarGlobo(globo, referencia) {
 /** Los globos quedan fijos en la pantalla: si la página se desliza, se cierran. */
 export function cerrarAlDeslizar(globo) {
   window.addEventListener("scroll", () => globo.matches(":popover-open") && globo.hidePopover(), { passive: true });
-}
-
-// --- Diálogos ----------------------------------------------------------------------
-
-/** Conecta los botones [data-cerrar] de un diálogo. */
-export function prepararDialogo(dialogo) {
-  for (const boton of $$("[data-cerrar]", dialogo)) {
-    boton.addEventListener("click", () => dialogo.close());
-  }
-  // Clic fuera del recuadro: cierra. Tiene que empezar afuera: al seleccionar un
-  // texto y soltar el mouse afuera, no.
-  let empezoAfuera = false;
-  dialogo.addEventListener("pointerdown", ({ target }) => {
-    empezoAfuera = target === dialogo;
-  });
-  dialogo.addEventListener("click", ({ target }) => {
-    if (target === dialogo && empezoAfuera) dialogo.close();
-  });
-}
-
-/** Pregunta antes de algo que no se puede deshacer. Devuelve true si se confirma. */
-export function confirmar(texto, etiqueta = "Eliminar") {
-  const dialogo = document.getElementById("dialogo-confirmar");
-  $("#confirmar-texto", dialogo).textContent = texto;
-  $('[data-valor="si"]', dialogo).textContent = etiqueta;
-  return new Promise((resolver) => {
-    const responder = (evento) => {
-      const boton = evento.target.closest("[data-valor]");
-      if (boton) dialogo.close(boton.dataset.valor);
-    };
-    dialogo.addEventListener("click", responder);
-    dialogo.addEventListener(
-      "close",
-      () => {
-        dialogo.removeEventListener("click", responder);
-        resolver(dialogo.returnValue === "si");
-      },
-      { once: true },
-    );
-    dialogo.returnValue = "";
-    dialogo.showModal();
-  });
 }

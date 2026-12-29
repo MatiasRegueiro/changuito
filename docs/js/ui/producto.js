@@ -13,8 +13,9 @@ import {
   sugerirNombre,
 } from "../modelo.js";
 import { resumir } from "../precios.js";
-import { formatearCantidad, formatearPrecio } from "../texto.js";
-import { $, confirmar, crear, mostrarError, prepararDialogo } from "./dom.js";
+import { escribirCantidad, formatearPrecio } from "../texto.js";
+import { abrirDialogo, confirmar, mostrarError, prepararDialogo } from "./dialogos.js";
+import { $, crear } from "./dom.js";
 
 // Datos de la tienda que se reutilizan sin volver a consultar.
 const VIGENCIA_DATOS = 6 * 60 * 60 * 1000;
@@ -31,18 +32,19 @@ export class DialogoProducto {
   #lector;
   #id = null;
   #apertura = 0;
+  #alAbrir = ""; // Lo que decían los campos, para saber si se escribió algo.
 
   /**
-   * `al` tiene guardar(producto, esNuevo, categoriaNueva) y
-   * eliminar(producto). `categoriaNueva` es la categoría a crear antes de
-   * guardar el producto (o null).
+   * `lista()` es la que se está viendo. `al` tiene
+   * guardar(producto, { esNuevo, categoriaNueva }) y eliminar(producto).
+   * `categoriaNueva` es la categoría a crear antes de guardar el producto (o null).
    */
   constructor({ lista, precios, lector, al }) {
     this.#lista = lista;
     this.#precios = precios;
     this.#lector = lector;
     this.#al = al;
-    prepararDialogo(this.#dialogo);
+    prepararDialogo(this.#dialogo, { antesDeCerrar: () => this.#sePuedeCerrar() });
     this.#form.addEventListener("submit", (evento) => {
       evento.preventDefault();
       this.#guardar();
@@ -60,9 +62,14 @@ export class DialogoProducto {
     return this.#dialogo.open;
   }
 
-  /** Cambia la lista con la que trabaja (al ver la lista de otra persona). */
-  ponerLista(lista) {
-    this.#lista = lista;
+  /** Con algo escrito sin guardar, pregunta. */
+  #sePuedeCerrar() {
+    if (this.#escrito() === this.#alAbrir) return true;
+    return confirmar("¿Cerrar sin guardar lo que escribiste?", "Cerrar sin guardar");
+  }
+
+  #escrito() {
+    return JSON.stringify(this.#leerCampos());
   }
 
   /**
@@ -70,7 +77,7 @@ export class DialogoProducto {
    * `pestania` (y en `categoria`, si se indica).
    */
   abrir({ id = null, pestania = null, categoria = null, nombre = "" } = {}) {
-    const datos = this.#lista.datos;
+    const datos = this.#lista().datos;
     const producto = id ? datos.productos.find((p) => p.id === id) : null;
     if (id && !producto) return;
     this.#id = producto?.id ?? null;
@@ -104,7 +111,7 @@ export class DialogoProducto {
 
     this.#campo("nombre").value = valores.nombre;
     this.#campo("marca").value = valores.marca;
-    this.#campo("cantidad").value = valores.cantidad ? formatearCantidad(valores.cantidad) : "";
+    this.#campo("cantidad").value = valores.cantidad ? escribirCantidad(valores.cantidad) : "";
     this.#campo("unidad").value = valores.unidad ?? "";
     this.#campo("estado").value = valores.estado;
     this.#campo("link").value = valores.link;
@@ -114,19 +121,20 @@ export class DialogoProducto {
     $("#titulo-producto").textContent = producto ? "Editar producto" : "Agregar producto";
     $('button[type="submit"]', this.#form).textContent = producto ? "Guardar cambios" : "Agregar producto";
     $("#eliminar-producto").hidden = !producto;
-    this.#dialogo.showModal();
+    this.#alAbrir = this.#escrito();
+    abrirDialogo(this.#dialogo);
     const primerCampo = producto || !this.#pestania()?.tienda ? "nombre" : "link";
     this.#campo(nombre && !producto ? "marca" : primerCampo).focus();
   }
 
   #pestania() {
-    return this.#lista.datos.pestanias.find((p) => p.id === this.#campo("pestania").value) ?? null;
+    return this.#lista().datos.pestanias.find((p) => p.id === this.#campo("pestania").value) ?? null;
   }
 
   /** Categorías de la pestaña elegida, más la opción de crear una. */
   #llenarCategorias(elegida = "") {
     const idPestania = this.#campo("pestania").value;
-    const categorias = categoriasDePestania(this.#lista.datos, idPestania);
+    const categorias = categoriasDePestania(this.#lista().datos, idPestania);
     const select = this.#campo("categoria");
     select.replaceChildren(
       ...categorias.map((c) => crear("option", { texto: c.nombre, atributos: { value: c.id } })),
@@ -153,7 +161,7 @@ export class DialogoProducto {
     $("#campo-dia").hidden = !comparaConDia(pestania);
     this.#ayuda(
       `Pegá el link del producto en ${NOMBRE_TIENDA[tienda]} y tocá «Traer datos»: ` +
-        "completa la marca, el tamaño y el precio.",
+        "completa el nombre, la marca, el tamaño y el precio.",
     );
     this.#mostrarPreciosGuardados();
   }
@@ -184,7 +192,7 @@ export class DialogoProducto {
   }
 
   #guardar() {
-    const datos = this.#lista.datos;
+    const datos = this.#lista().datos;
     const campos = this.#leerCampos();
     let categoriaNueva = null;
     let producto;
@@ -204,11 +212,11 @@ export class DialogoProducto {
     }
     const esNuevo = this.#id === null;
     this.#dialogo.close();
-    this.#al.guardar(producto, esNuevo, categoriaNueva);
+    this.#al.guardar(producto, { esNuevo, categoriaNueva });
   }
 
   async #eliminar() {
-    const producto = this.#lista.datos.productos.find((p) => p.id === this.#id);
+    const producto = this.#lista().datos.productos.find((p) => p.id === this.#id);
     if (!producto) return;
     if (await confirmar(`¿Eliminar «${producto.nombre}» de la lista?`)) {
       this.#dialogo.close();
@@ -293,7 +301,7 @@ export class DialogoProducto {
   }
 
   /**
-   * Hace la consulta mostrando cuánto lleva (tarda alrededor de medio minuto).
+   * Hace la consulta mostrando cuánto lleva (tarda unos 15 segundos).
    * Devuelve el resultado, o null si falló o si el diálogo se cerró mientras tanto.
    */
   async #consultar(tarea) {
@@ -303,7 +311,7 @@ export class DialogoProducto {
     const inicio = Date.now();
     const contarSegundos = () => {
       const segundos = Math.round((Date.now() - inicio) / 1000);
-      this.#ayuda(`Consultando la tienda… ${segundos} s (tarda alrededor de medio minuto).`);
+      this.#ayuda(`Consultando la tienda… ${segundos} s (suele tardar unos 15).`);
     };
     contarSegundos();
     const reloj = setInterval(contarSegundos, 1000);
@@ -356,7 +364,7 @@ export class DialogoProducto {
       completados.push("la marca");
     }
     if (!this.#campo("cantidad").value.trim() && entrada.cantidad && entrada.unidad) {
-      this.#campo("cantidad").value = formatearCantidad(entrada.cantidad);
+      this.#campo("cantidad").value = escribirCantidad(entrada.cantidad);
       this.#campo("unidad").value = entrada.unidad;
       completados.push("el tamaño");
     }

@@ -117,7 +117,7 @@ Abrí https://changuito.dev.ar. Como todavía no hay personas cargadas, aparece
 
 Cada persona tiene su propia lista, que empieza con dos pestañas: Carrefour y
 Farmacity. La primera persona queda como **administradora**: es la única que
-ve, en **Ajustes**, la lista de personas (para sumar o borrar perfiles y
+ve, en **Ajustes**, la lista de personas (para sumarlas, eliminarlas o
 ponerles una contraseña nueva) y el cambio de token, y la única que puede ver
 y editar las listas de las demás. Las demás pueden cambiar su contraseña y el
 orden de su lista.
@@ -194,8 +194,8 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   en orden libre: los acomodás arrastrándolos, y una raya azul muestra dónde
   van a quedar. Se guarda en la lista: se ve igual en todos los dispositivos.
 - **Agregar un producto**: pegá el link de la tienda de la pestaña y tocá
-  **Traer datos**: completa nombre, marca, tamaño y precio (tarda alrededor de
-  medio minuto) y, si es de Carrefour, también el link de Día. En
+  **Traer datos**: completa el nombre, la marca, el tamaño y el precio (tarda
+  unos 15 segundos) y, si es de Carrefour, también el link de Día. En
   **Categoría** también podés crear una nueva. En el celular, **Agregar
   producto** es el botón azul de abajo a la derecha.
 - **Buscar en Día**: para los productos de Carrefour, Changuito busca en Día
@@ -232,7 +232,9 @@ En los dos: **Settings** → **Advanced Security** → activá **Dependabot aler
   **Lista de**; elegí a la persona para ver y editar su lista. Mientras no
   sea la tuya, el selector queda resaltado en amarillo.
 - **Tema**: en **Ajustes**, claro, oscuro o como el dispositivo.
-- **Buscar**: tecla `/` (busca en la pestaña que estás viendo).
+- **Buscar** (tecla `/`): busca en la pestaña que estás viendo, por nombre, marca o
+  tamaño, en cualquier orden («leche 1 l»). Si no está ahí, te dice en qué
+  pestaña hay.
 
 Los cambios se guardan solos en unos segundos y se ven en otro dispositivo al
 volver a Changuito. Si dos cambian la misma lista a la vez, se combinan: no se
@@ -252,7 +254,7 @@ abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
   último precio conocido. El motivo está en el ícono rojo de debajo de
   **Actualizar precios**. Si la tienda cambió el link, se corrige solo.
 - **«El lector de precios terminó con un error»**: en `changuito-datos` →
-  **Actions** se ve el detalle de cada consulta.
+  **Actions**, la última corrida dice qué falló.
 - **«Este navegador no pudo comprobar la contraseña»**: comprobarla usa 64 MB de
   memoria. Cerrá otras pestañas y probá de nuevo; si sigue igual, actualizá el
   navegador o usá otro.
@@ -267,9 +269,9 @@ abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
     usuario (algo como `l-k3j9x0a1qz`) y dejá el archivo así, con tu valor:
     `{"usuarios": [], "lista": "l-k3j9x0a1qz"}`. Después
     repetí el paso 6 con un token nuevo: tu lista se conserva.
-- **Borrar a alguien**: **Ajustes → Personas → Borrar** (solo quien
-  administra). Se borra también su lista (queda en el historial de
-  `changuito-datos` por si hiciera falta recuperarla). Si esa persona tenía
+- **Eliminar a alguien**: **Ajustes → Personas → Eliminar** (solo quien
+  administra, con su contraseña). Se elimina también su lista (queda en el
+  historial de `changuito-datos` por si hiciera falta recuperarla). Si esa persona tenía
   Changuito abierto, se le cierra la sesión la próxima vez que lo abra. Como
   todos usan el mismo token, para cortarle el acceso del todo creá un token
   nuevo, cargalo en **Ajustes → Token de GitHub** y borrá el viejo en GitHub.
@@ -335,23 +337,24 @@ http://localhost:8000.
 
 | Carpeta | Qué tiene |
 |---|---|
-| `docs/js/` | La lógica: lista (`modelo.js`), guardado (`almacen.js`, `github.js`), precios, cifrado y sesión |
+| `docs/js/` | La lógica: lista (`modelo.js`, `acciones.js`), guardado (`almacen.js`, `github.js`, `conexion.js`), precios, cifrado y sesión |
 | `docs/js/ui/` | La pantalla: la lista, los diálogos y las animaciones |
 | `herramientas/` | Lo que arma la página (`construir.mjs`, `sw.js`) y dibuja los íconos |
-| `tests/` | Pruebas unitarias y, en `e2e/`, la de punta a punta |
+| `tests/` | Pruebas unitarias y, en `e2e/`, las de punta a punta |
 
-Prueba de punta a punta (en Chrome, con GitHub y el lector simulados, en la
+Pruebas de punta a punta (en Chrome, con GitHub y el lector simulados, en la
 compu y en un celular), con [uv](https://docs.astral.sh/uv/), que instala
 Python y Playwright con las versiones exactas de `uv.lock`:
 
 ```
 uv run playwright install chromium   # solo la primera vez
 npm run construir                    # prueba la página construida
-uv run tests/e2e/prueba_completa.py
+uv run pytest -n auto                # todas, varias a la vez
+uv run pytest -k carrito             # solo las del carrito
 uv run tests/e2e/medir.py            # cuánto tarda en un celular lento
 ```
 
-Usa una lista inventada (`tests/e2e/lista-de-ejemplo.json`) y deja capturas
+Usan una lista inventada (`tests/e2e/lista-de-ejemplo.json`) y dejan capturas
 de pantalla en una carpeta temporal (o en `$CAPTURAS`).
 
 En GitHub, el flujo **Pruebas** corre todo esto con cada cambio de código (si la

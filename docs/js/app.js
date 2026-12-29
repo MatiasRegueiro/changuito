@@ -1,37 +1,32 @@
-// Changuito: arranque de la app y coordinación entre pantalla y datos.
+// Changuito: arranque de la página y coordinación entre la pantalla y los datos.
+//
+// Lo que hace la persona con la lista está en acciones.js; los precios, en
+// precios-al-dia.js; y qué pasa cuando GitHub no contesta, en conexion.js.
 
+import { Acciones } from "./acciones.js";
 import { guardarPagina } from "./actualizaciones.js";
 import { Lista, Precios } from "./almacen.js";
 import { administrador, esAdministrador, listaDe, nombreVisible, usuariosDe } from "./cifrado.js";
+import { Conexion, mantenerAlDia } from "./conexion.js";
 import { LectorDePrecios } from "./corridas.js";
-import { depurar } from "./depurar.js";
-import { ErrorDeRed, ErrorDeToken, GitHub, rutaDeLista } from "./github.js";
-import {
-  comparaConDia,
-  descripcion,
-  nuevoId,
-  ordenAlfabetico,
-  productosDePestania,
-  siguienteCategoria,
-  siguienteProducto,
-} from "./modelo.js";
-import { linksDe, linksEncontrados, parecidosPorRevisar } from "./precios.js";
+import { ErrorDeRed, GitHub, rutaDeLista } from "./github.js";
+import { ordenAlfabetico } from "./modelo.js";
+import { PreciosAlDia } from "./precios-al-dia.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
-import { esDeHoy, plural } from "./texto.js";
+import { plural } from "./texto.js";
 import { mostrarAcceso, mostrarConfiguracion } from "./ui/acceso.js";
+import { avisar, cerrarAviso } from "./ui/avisos.js";
 import { DialogoCarrito } from "./ui/carrito.js";
 import { DialogoCategorias } from "./ui/categorias.js";
 import { DialogoCuenta } from "./ui/cuenta.js";
-import { $, avisar, confirmar, crear } from "./ui/dom.js";
+import { confirmar } from "./ui/dialogos.js";
+import { $, crear } from "./ui/dom.js";
 import { EstadoDePrecios } from "./ui/estado-precios.js";
 import { VistaLista } from "./ui/lista.js";
 import { DialogoParecidos } from "./ui/parecidos.js";
 import { DialogoPestania } from "./ui/pestanias.js";
 import { DialogoProducto } from "./ui/producto.js";
-
-const REFRESCO = 2 * 60_000;
-const ESPERA_ENTRE_REFRESCOS = 5000;
 
 iniciar();
 
@@ -45,7 +40,7 @@ async function iniciar() {
     }));
   const sesion = await leerSesion();
   if (sesion) {
-    abrirAplicacion(sesion);
+    new Aplicacion(sesion).abrir();
     return;
   }
   try {
@@ -58,514 +53,365 @@ async function iniciar() {
 
 async function entrar(sesion) {
   await guardarSesion(sesion); // Antes de seguir: si se recarga enseguida, no hay que volver a entrar.
-  abrirAplicacion(sesion);
+  new Aplicacion(sesion).abrir();
 }
 
-// --- La aplicación ------------------------------------------------------------------
+/** Lo último leído de GitHub queda en el dispositivo, para abrir al instante y sin conexión. */
+const memoria = (clave) => ({
+  leer: () => leerPreferencia(`copia:${clave}`, null),
+  guardar: (valor) => guardarPreferencia(`copia:${clave}`, valor),
+});
 
-function abrirAplicacion(sesionInicial) {
-  let sesion = sesionInicial;
-  $("#pantalla-lista").hidden = false;
-  $("#nombre-usuario").textContent = sesion.nombre;
-  $("#abrir-cuenta").setAttribute("aria-label", `Ajustes (${sesion.nombre})`);
-  const github = new GitHub(sesion.token);
-  /** Lo último leído de GitHub queda en el dispositivo, para abrir al instante y sin conexión. */
-  const memoria = (clave) => ({
-    leer: () => leerPreferencia(`copia:${clave}`, null),
-    guardar: (valor) => guardarPreferencia(`copia:${clave}`, valor),
-  });
-  const precios = new Precios({ github, repo: sesion.repoDatos, memoria: memoria("precios") });
-  precios.usarCopia();
-  const lector = new LectorDePrecios({ github, repo: sesion.repoDatos, precios });
-  // Si no se pueden leer los precios, la lista se muestra igual (sin precios).
-  const preciosAlDia = precios.cargar().then(
-    (cambiaron) => {
-      if (cambiaron) mostrarPrecios();
-      return true;
-    },
-    () => false,
-  );
-  let lista = null; // La lista que se está viendo (la propia o, para quien administra, otra).
-  let idListaVista = sesion.lista;
+class Aplicacion {
+  #sesion;
+  #github;
+  #precios;
+  #lector;
+  #lista = null; // La que se está viendo: la propia o, para quien administra, otra.
+  #idLista;
+  #vista;
+  #producto;
+  #categorias;
+  #carrito;
+  #cuenta;
+  #estadoDePrecios;
+  #conexion;
+  #alDia;
 
-  /** Aplica una operación; ante un error lo avisa. Devuelve true si se aplicó. */
-  function hacer(operacion) {
-    try {
-      const avisos = lista.hacer(operacion);
-      if (avisos.length) avisar(avisos.join(" "));
-      return true;
-    } catch (error) {
-      avisar(error.message);
-      return false;
-    }
+  constructor(sesion) {
+    this.#sesion = sesion;
+    this.#idLista = sesion.lista;
+    this.#github = new GitHub(sesion.token);
+    this.#precios = new Precios({ github: this.#github, repo: sesion.repoDatos, memoria: memoria("precios") });
+    this.#lector = new LectorDePrecios({ github: this.#github, repo: sesion.repoDatos, precios: this.#precios });
+    this.#conectar();
   }
 
-  const pestaniaActual = () => vista.pestaniaActual;
+  /** Une cada parte de la pantalla con lo que hace. */
+  #conectar() {
+    const lista = () => this.#lista;
+    const pestania = () => this.#vista.pestaniaActual;
+    const acciones = new Acciones({ lista, senalar: (id) => this.#vista.senalar(id) });
 
-  const vista = new VistaLista({
-    cambiarEstado: (id, estado) => hacer({ tipo: "estado", id, estado }),
-    editar: (id) => producto.abrir({ id }),
-    agregar: (opciones) => producto.abrir({ ...opciones, pestania: pestaniaActual().id }),
-    categorias: () => categorias.abrir(pestaniaActual().id),
-    editarPestania: (id) => dialogoPestania.abrir(id),
-    pestaniaElegida: () => actualizarTotales(),
-    desmarcarTodo: () => desmarcar(false),
-    desmarcarUrgentes: () => desmarcar(true),
-    buscarEnDia: () => actualizarPrecios(),
-    revisarParecidos: () => parecidos.abrir(),
-    mover(id, categoria, antesDe = null) {
-      const antes = lista.datos.productos.find((p) => p.id === id);
-      const siguiente = siguienteProducto(lista.datos, id);
-      if (!hacer({ tipo: "mover", id, categoria, antesDe })) return;
-      vista.senalar(id);
-      if (antes.categoria === categoria) return; // Solo cambió de lugar en su categoría.
-      const destino = lista.datos.categorias.find((c) => c.id === categoria);
-      avisar(`«${antes.nombre}» pasó a ${destino.nombre}.`, {
-        accion: () =>
-          hacer({ tipo: "mover", id, categoria: antes.categoria, antesDe: siguiente }) && vista.senalar(id),
-      });
-    },
-    moverCategoria(id, idPestania, antesDe = null) {
-      const datos = lista.datos;
-      const categoria = datos.categorias.find((c) => c.id === id);
-      const siguiente = siguienteCategoria(datos, id);
-      const productos = datos.productos.filter((p) => p.categoria === id);
-      if (!hacer({ tipo: "moverCategoria", id, pestania: idPestania, antesDe })) return;
-      if (categoria.pestania === idPestania) return; // Solo cambió de lugar en la pestaña.
-      const pestania = lista.datos.pestanias.find((p) => p.id === idPestania);
-      avisar(`«${categoria.nombre}» pasó a ${pestania.nombre} (${plural(productos.length, "producto")}).`, {
-        accion() {
-          // Si se juntó con otra categoría, se vuelve a crear; después vuelve a su
-          // lugar y sus productos recuperan la categoría y los links.
-          const sigue = lista.datos.categorias.some((c) => c.id === id);
-          if (!sigue && !hacer({ tipo: "categoria", categoria })) return;
-          if (!hacer({ tipo: "moverCategoria", id, pestania: categoria.pestania, antesDe: siguiente })) return;
-          for (const producto of productos) hacer({ tipo: "producto", producto });
+    const parecidos = new DialogoParecidos({
+      obtener: () => this.#alDia.parecidos(),
+      al: {
+        aceptar: (id, link) => acciones.aceptarParecido(id, link),
+        descartar: (id, link) => acciones.descartarParecido(id, link),
+      },
+    });
+    this.#producto = new DialogoProducto({
+      lista,
+      precios: this.#precios,
+      lector: this.#lector,
+      al: {
+        guardar: (producto, detalles) => acciones.guardarProducto(producto, detalles),
+        eliminar: (producto) => acciones.eliminarProducto(producto),
+      },
+    });
+    this.#categorias = new DialogoCategorias({ lista });
+    const dialogoPestania = new DialogoPestania({ lista, al: { elegir: (id) => this.#vista.elegirPestania(id) } });
+    this.#vista = new VistaLista({
+      cambiarEstado: (id, estado) => acciones.cambiarEstado(id, estado),
+      mover: (...destino) => acciones.mover(...destino),
+      moverCategoria: (...destino) => acciones.moverCategoria(...destino),
+      moverAPestania: (id, destino) => acciones.moverAPestania(id, destino),
+      desmarcarTodo: () => acciones.desmarcar(pestania(), { soloUrgentes: false }),
+      desmarcarUrgentes: () => acciones.desmarcar(pestania(), { soloUrgentes: true }),
+      editar: (id) => this.#producto.abrir({ id }),
+      agregar: (opciones) => this.#producto.abrir({ ...opciones, pestania: pestania().id }),
+      categorias: () => this.#categorias.abrir(pestania().id),
+      editarPestania: (id) => dialogoPestania.abrir(id),
+      pestaniaElegida: () => this.#actualizarTotales(),
+      buscarEnDia: () => this.#alDia.actualizar(),
+      revisarParecidos: () => parecidos.abrir(),
+    });
+    this.#carrito = new DialogoCarrito({
+      obtener: () =>
+        (this.#lista?.datos
+          ? { datos: this.#lista.datos, pestania: pestania(), precios: this.#precios.actual }
+          : null),
+      cantidades: this.#cantidadesDelCarrito(),
+    });
+    this.#estadoDePrecios = new EstadoDePrecios({
+      actualizar: () => this.#alDia.actualizar(),
+      elegir: (id) => this.#vista.senalar(id),
+    });
+    this.#cuenta = new DialogoCuenta({
+      sesion: this.#sesion,
+      github: this.#github,
+      al: {
+        tokenNuevo: (token) => {
+          this.#github.ponerToken(token);
+          this.#cambiarSesion({ token });
+          this.#conexion.anduvo();
+          this.#verLista(this.#idLista);
         },
-      });
-    },
-    moverAPestania(id, idPestania) {
-      const antes = lista.datos.productos.find((p) => p.id === id);
-      const categoriaNueva = { id: nuevoId("c") };
-      if (!hacer({ tipo: "moverAPestania", id, pestania: idPestania, categoriaNueva })) return;
-      const movido = lista.datos.productos.find((p) => p.id === id);
-      const categoria = lista.datos.categorias.find((c) => c.id === movido.categoria);
-      const pestania = lista.datos.pestanias.find((p) => p.id === idPestania);
-      const creada = categoria.id === categoriaNueva.id;
-      avisar(`«${antes.nombre}» pasó a ${pestania.nombre} (${categoria.nombre}).`, {
-        accion() {
-          // Vuelve como estaba (con sus links) y se borra la categoría si se había creado.
-          if (hacer({ tipo: "producto", producto: antes }) && creada) {
-            hacer({ tipo: "borrarCategoria", id: categoriaNueva.id });
-          }
-        },
-      });
-    },
-  });
+        salir: () => this.#salir(),
+        rol: (admin, adminNombre) => this.#cambiarSesion({ admin, adminNombre }),
+        personas: (acceso) => this.#mostrarPersonas(acceso),
+        orden: () => this.#ordenDeLaLista(),
+        ponerOrden: (alfabetico) => acciones.ponerOrden(alfabetico),
+      },
+    });
+    this.#conexion = new Conexion({
+      hayLista: () => Boolean(this.#lista?.datos),
+      sesion: () => this.#sesion,
+      cargarToken: () => this.#cuenta.abrir({ seccion: "token" }),
+      salir: () => this.#salir(),
+      cargar: () => this.#verLista(this.#idLista),
+      guardar: () => this.#lista.reintentar(),
+      precios: () => this.#alDia.actualizar(),
+    });
+    this.#alDia = new PreciosAlDia({
+      precios: this.#precios,
+      lector: this.#lector,
+      lista,
+      al: {
+        cargarLinks: (cambios) => acciones.cargarLinks(cambios),
+        revisarParecidos: () => parecidos.abrir(),
+        fallo: (error) => this.#conexion.fallo(error, "precios"),
+      },
+    });
+    this.#lector.addEventListener("estado", () => this.#actualizarTotales());
+    this.#lector.addEventListener("precios", () => this.#mostrarPrecios());
 
-  /** Desmarca (del todo) los productos marcados de la pestaña, o solo los urgentes; con Deshacer. */
-  async function desmarcar(soloUrgentes) {
-    const pestania = pestaniaActual();
-    const marcados = productosDePestania(lista.datos, pestania.id).filter((p) =>
-      soloUrgentes ? p.estado === "urgente" : p.estado !== "no_falta");
-    if (!marcados.length) return;
-    const cuales = soloUrgentes
-      ? plural(marcados.length, "producto urgente", "productos urgentes")
-      : plural(marcados.length, "producto marcado", "productos marcados");
-    const boton = soloUrgentes ? "Desmarcar urgentes" : "Desmarcar todo";
-    if (!(await confirmar(`¿Desmarcar ${cuales} en ${pestania.nombre}?`, boton))) return;
-    if (!hacer({ tipo: "estados", cambios: marcados.map(({ id }) => ({ id, estado: "no_falta" })) })) return;
-    avisar(`Se ${marcados.length === 1 ? "desmarcó" : "desmarcaron"} ${plural(marcados.length, "producto")}.`, {
-      accion: () => hacer({ tipo: "estados", cambios: marcados.map(({ id, estado }) => ({ id, estado })) }),
+    $("#ver-lista").addEventListener("change", (evento) => this.#verLista(evento.target.value));
+    $("#agregar-producto").addEventListener("click", () => this.#producto.abrir({ pestania: pestania().id }));
+    $("#abrir-cuenta").addEventListener("click", () => this.#cuenta.abrir());
+    document.addEventListener("keydown", (evento) => {
+      const escribiendo = evento.target.closest("input, select, textarea, dialog");
+      if (evento.key === "/" && !escribiendo && !evento.ctrlKey && !evento.metaKey && !evento.altKey) {
+        evento.preventDefault();
+        this.#vista.enfocarBuscador();
+      }
     });
   }
 
-  const producto = new DialogoProducto({
-    lista,
-    precios,
-    lector,
-    al: {
-      guardar(nuevo, esNuevo, categoriaNueva) {
-        if (categoriaNueva && !hacer({ tipo: "categoria", categoria: categoriaNueva })) return;
-        if (!hacer({ tipo: "producto", producto: nuevo })) return;
-        vista.senalar(nuevo.id);
-        avisar(esNuevo ? `Se agregó «${descripcion(nuevo)}».` : "Cambios guardados.");
-      },
-      eliminar(eliminado) {
-        if (!hacer({ tipo: "borrarProducto", id: eliminado.id })) return;
-        avisar(`Se eliminó «${eliminado.nombre}».`, {
-          accion: () => hacer({ tipo: "producto", producto: eliminado }) && vista.senalar(eliminado.id),
-        });
-      },
-    },
-  });
-  const categorias = new DialogoCategorias({ lista });
-  const carrito = new DialogoCarrito({
-    obtener: () => (lista?.datos ? { datos: lista.datos, pestania: pestaniaActual(), precios: precios.actual } : null),
-    // Las cantidades son de cada dispositivo, por lista (no se guardan en la lista).
-    cantidades: {
-      leer() {
-        const todas = leerPreferencia("carrito", {});
-        const deLaLista = todas && typeof todas === "object" ? todas[idListaVista] : null;
-        return deLaLista && typeof deLaLista === "object" ? deLaLista : {};
-      },
-      guardar(valores) {
-        const todas = leerPreferencia("carrito", {});
-        const nuevas = todas && typeof todas === "object" ? todas : {};
-        guardarPreferencia("carrito", { ...nuevas, [idListaVista]: valores });
-      },
-    },
-  });
-  const parecidos = new DialogoParecidos({
-    obtener: parecidosDeLaLista,
-    al: {
-      aceptar: (id, link) => hacer({ tipo: "enlaces", cambios: [{ id, campo: "dia", de: "", a: link }] }),
-      descartar: (id, link) => hacer({ tipo: "descartarDia", id, link }),
-    },
-  });
-  const estadoDePrecios = new EstadoDePrecios({
-    actualizar: () => actualizarPrecios(),
-    elegir: (id) => vista.senalar(id),
-  });
-  const dialogoPestania = new DialogoPestania({ lista, al: { elegir: (id) => vista.elegirPestania(id) } });
-  const cuenta = new DialogoCuenta({
-    sesion,
-    github,
-    al: {
-      tokenNuevo(token) {
-        github.ponerToken(token);
-        cambiarSesion({ token });
-        ocultarBanda(bandaActual);
-        verLista(idListaVista);
-      },
-      salir,
-      rol: (admin, adminNombre) => cambiarSesion({ admin, adminNombre }),
-      personas: (acceso) => mostrarPersonas(acceso),
-      orden() {
-        if (!lista?.datos) return null;
-        const ajena = idListaVista !== sesion.lista;
-        return {
-          alfabetico: ordenAlfabetico(lista.datos),
-          de: ajena ? $("#ver-lista").selectedOptions[0]?.textContent ?? "" : "",
-        };
-      },
-      ponerOrden(alfabetico) {
-        if (lista?.datos) hacer({ tipo: "orden", orden: alfabetico ? "alfabetico" : "libre" });
-      },
-    },
-  });
+  /** Las cantidades del carrito son de cada dispositivo, por lista (no se guardan en la lista). */
+  #cantidadesDelCarrito() {
+    const objeto = (valor) => (valor && typeof valor === "object" ? valor : {});
+    return {
+      leer: () => objeto(objeto(leerPreferencia("carrito", {}))[this.#idLista]),
+      guardar: (valores) =>
+        guardarPreferencia("carrito", { ...objeto(leerPreferencia("carrito", {})), [this.#idLista]: valores }),
+    };
+  }
 
-  // --- Ver una lista (la propia o la de otra persona) --------------------------------
+  #ordenDeLaLista() {
+    if (!this.#lista?.datos) return null;
+    const ajena = this.#idLista !== this.#sesion.lista;
+    return {
+      alfabetico: ordenAlfabetico(this.#lista.datos),
+      de: ajena ? $("#ver-lista").selectedOptions[0]?.textContent ?? "" : "",
+    };
+  }
+
+  async abrir() {
+    $("#pantalla-lista").hidden = false;
+    $("#nombre-usuario").textContent = this.#sesion.nombre;
+    $("#abrir-cuenta").setAttribute("aria-label", `Ajustes (${this.#sesion.nombre})`);
+    this.#precios.usarCopia();
+    mantenerAlDia({ refrescar: () => this.#refrescar(), guardar: () => this.#lista?.guardarAhora() });
+    this.#repasarAcceso();
+    const [listaAlDia, preciosAlDia] = await Promise.all([this.#verLista(this.#sesion.lista), this.#leerPrecios()]);
+    this.#lector.reanudar();
+    if (this.#lector.actualizandoTodo) this.#alDia.actualizar({ sola: true }); // La pidió antes de recargar.
+    if (listaAlDia && preciosAlDia) this.#alEstarAlDia();
+  }
+
+  // --- Ver una lista (la propia o la de otra persona) --------------------------------------
 
   /**
    * Muestra la lista `idLista`. Antes guarda lo pendiente de la anterior.
    * Devuelve true si quedó al día con GitHub.
    */
-  async function verLista(idLista) {
-    const anterior = lista;
-    if (anterior) {
-      await anterior.guardarAhora();
-      if (anterior.hayCambiosSinGuardar) {
-        avisar("Los últimos cambios todavía no se guardaron: revisá la conexión y probá de nuevo.");
-        $("#ver-lista").value = idListaVista;
+  async #verLista(idLista) {
+    if (this.#lista) {
+      await this.#lista.guardarAhora();
+      if (this.#lista.hayCambiosSinGuardar) {
+        if (idLista !== this.#idLista) {
+          avisar("Los últimos cambios todavía no se guardaron: revisá la conexión y probá de nuevo.");
+          $("#ver-lista").value = this.#idLista;
+        }
         return false;
       }
     }
-    idListaVista = idLista;
+    if (idLista !== this.#idLista) cerrarAviso(); // Su «Deshacer» era para la otra lista.
+    this.#idLista = idLista;
     $("#ver-lista").value = idLista;
-    const nueva = new Lista({
-      github,
-      repo: sesion.repoDatos,
+    $("#ver-lista-caja").classList.toggle("ajena", idLista !== this.#sesion.lista);
+    const lista = new Lista({
+      github: this.#github,
+      repo: this.#sesion.repoDatos,
       ruta: rutaDeLista(idLista),
-      usuario: sesion.nombre,
+      usuario: this.#sesion.nombre,
       memoria: memoria(idLista),
       memoriaDePendientes: memoria(`pendientes:${idLista}`),
     });
-    conectarLista(nueva);
-    lista = nueva;
-    for (const dialogo of [producto, categorias, dialogoPestania]) dialogo.ponerLista(nueva);
-    vista.ponerLista(idLista);
-    $("#ver-lista-caja").classList.toggle("ajena", idLista !== sesion.lista);
+    this.#conectarLista(lista);
+    this.#lista = lista;
+    this.#vista.ponerLista(idLista);
     // Si hay una copia en el dispositivo, se muestra ya y se puede usar; los cambios
-    // de GitHub se suman cuando llegan. Si no, no se puede tocar hasta que cargue.
-    const zonas = [$("#contenido"), $(".fila-pestanias"), $(".barra-lista")];
-    const conCopia = nueva.usarCopia();
-    if (conCopia) mostrarLista();
-    else for (const zona of zonas) zona.inert = true;
-    $("#cargando").hidden = conCopia;
+    // de GitHub se suman cuando llegan. Si no, no hay nada que tocar hasta que cargue.
+    if (lista.usarCopia()) this.#mostrarLista();
+    else this.#esperarLista();
     try {
-      const { descartados, cambio } = await nueva.cargar();
-      if (lista !== nueva) return false; // Mientras cargaba, se eligió otra lista.
+      const { descartados, cambio } = await lista.cargar();
+      if (this.#lista !== lista) return false; // Mientras cargaba, se eligió otra.
       if (descartados) avisar(`Se ignoraron ${plural(descartados, "dato dañado", "datos dañados")} de la lista.`);
-      if (cambio || !conCopia) mostrarLista();
+      if (cambio) this.#mostrarLista();
     } catch (error) {
-      if (lista === nueva) mostrarErrorDeGitHub(error, "cargar");
+      if (this.#lista === lista) {
+        $("#cargando").hidden = true;
+        this.#conexion.fallo(error, "cargar");
+      }
       return false;
-    } finally {
-      if (lista === nueva) $("#cargando").hidden = true;
     }
-    for (const zona of zonas) zona.inert = false;
-    ocultarBanda("cargar");
+    this.#conexion.anduvo("cargar");
     return true;
   }
 
-  function mostrarLista() {
-    vista.mostrar(lista.datos, precios);
-    actualizarTotales();
+  /** Mientras no hay nada para mostrar, no queda a la vista la lista anterior. */
+  #esperarLista() {
+    this.#vista.vaciar();
+    this.#dejarUsar(false);
+    $("#cargando").hidden = false;
+    this.#actualizarTotales();
   }
 
-  function conectarLista(observada) {
-    const esLaActual = () => observada === lista;
-    observada.addEventListener("cambio", (evento) => {
-      if (!esLaActual()) return;
-      mostrarLista();
-      if (categorias.abierto) categorias.actualizar();
-      if (evento.detail.origen === "remoto") avisar("La lista se actualizó con cambios de otro dispositivo.");
-    });
-    observada.addEventListener("rechazadas", (evento) => {
-      const [primera] = evento.detail.rechazadas;
-      if (esLaActual()) avisar(`Un cambio no se pudo guardar: ${primera.motivo}`, { duracion: 9000 });
-    });
-    observada.addEventListener("guardado", () => esLaActual() && ocultarBanda("guardar"));
-    observada.addEventListener("error", (evento) => {
-      if (esLaActual()) mostrarErrorDeGitHub(evento.detail.error, "guardar");
-    });
+  #mostrarLista() {
+    $("#cargando").hidden = true;
+    this.#dejarUsar(true);
+    this.#vista.mostrar(this.#lista.datos, this.#precios);
+    this.#actualizarTotales();
   }
 
-  /** Selector "Lista de" para quien administra (si hay más de una persona). */
-  function mostrarPersonas(acceso) {
+  #dejarUsar(sePuede) {
+    for (const zona of ["#contenido", ".fila-pestanias", ".barra-lista"]) $(zona).inert = !sePuede;
+  }
+
+  #conectarLista(lista) {
+    const alPasar = (tipo, hacer) =>
+      lista.addEventListener(tipo, ({ detail }) => lista === this.#lista && hacer(detail));
+    alPasar("cambio", ({ origen }) => {
+      this.#mostrarLista();
+      if (this.#categorias.abierto) this.#categorias.actualizar();
+      if (origen === "remoto") avisar("La lista se actualizó con cambios de otro dispositivo.");
+    });
+    alPasar("rechazadas", ({ rechazadas }) =>
+      avisar(`Un cambio no se pudo guardar: ${rechazadas[0].motivo}`, { duracion: 9000 }));
+    alPasar("guardado", () => this.#conexion.anduvo("guardar"));
+    alPasar("error", ({ error }) => this.#conexion.fallo(error, "guardar"));
+  }
+
+  /** Selector «Lista de», para quien administra (si hay más de una persona). */
+  #mostrarPersonas(acceso) {
     const caja = $("#ver-lista-caja");
-    const select = $("#ver-lista");
     const personas = usuariosDe(acceso).filter((usuario) => listaDe(usuario));
-    caja.hidden = !sesion.admin || personas.length < 2;
-    select.replaceChildren(
-      ...personas.map((usuario) =>
-        crear("option", {
-          texto: usuario.clave === sesion.clave ? `${nombreVisible(usuario)} (vos)` : nombreVisible(usuario),
-          atributos: { value: listaDe(usuario) },
-        })),
+    caja.hidden = !this.#sesion.admin || personas.length < 2;
+    $("#ver-lista").replaceChildren(
+      ...personas.map((usuario) => {
+        const vos = usuario.clave === this.#sesion.clave ? " (vos)" : "";
+        return crear("option", { texto: `${nombreVisible(usuario)}${vos}`, atributos: { value: listaDe(usuario) } });
+      }),
     );
-    select.value = idListaVista;
-    // Si la lista que se estaba viendo ya no está (borraron a esa persona), se vuelve a la propia.
-    const sigue = !caja.hidden && personas.some((usuario) => listaDe(usuario) === idListaVista);
-    if (!sigue && idListaVista !== sesion.lista) verLista(sesion.lista);
+    $("#ver-lista").value = this.#idLista;
+    // Si la que se estaba viendo ya no está (eliminaron a esa persona), se vuelve a la propia.
+    const sigue = !caja.hidden && personas.some((usuario) => listaDe(usuario) === this.#idLista);
+    if (!sigue && this.#idLista !== this.#sesion.lista) this.#verLista(this.#sesion.lista);
   }
 
-  $("#ver-lista").addEventListener("change", (evento) => verLista(evento.target.value));
+  // --- Precios ----------------------------------------------------------------------------
 
-  // --- Precios ---------------------------------------------------------------------
-
-  /** Los productos de la lista que se comparan con Día (los de Carrefour). */
-  function comparables() {
-    const { pestanias } = lista.datos;
-    return pestanias.filter(comparaConDia).flatMap(({ id }) => productosDePestania(lista.datos, id));
-  }
-
-  function parecidosDeLaLista() {
-    return lista?.datos ? parecidosPorRevisar(comparables(), precios.actual) : [];
-  }
-
-  /**
-   * Actualiza todos los precios (o espera a que termine la actualización en
-   * curso). De paso, el lector busca en Día los productos de Carrefour.
-   * `sola`: no la pidió la persona, así que solo se avisa si hay algo para ver.
-   */
-  async function actualizarPrecios({ sola = false } = {}) {
+  /** Relee los precios. Devuelve false si no se pudo: la lista se muestra igual. */
+  async #leerPrecios() {
     try {
-      await lector.actualizarTodo();
-    } catch (error) {
-      if (sola) depurar("No se pudieron actualizar los precios:", error);
-      else mostrarErrorDeGitHub(error, "precios");
-      return;
-    }
-    if (!lista.datos) return;
-    if (!cargarLinksEncontrados() && !ofrecerParecidos() && !sola) avisar("Precios actualizados.");
-  }
-
-  /** La primera vez que se abre Changuito en el día, los precios se actualizan solos. */
-  function actualizarUnaVezPorDia() {
-    const hoy = new Date().toDateString();
-    if (esDeHoy(precios.actual.actualizado) || leerPreferencia("intentoDePrecios", "") === hoy) return;
-    if (!linksDe(lista.datos.productos).size) return;
-    guardarPreferencia("intentoDePrecios", hoy);
-    actualizarPrecios({ sola: true });
-  }
-
-  /**
-   * Carga en la lista los links que encontró el lector: el mismo producto en
-   * Día y la dirección nueva de los que la tienda movió. Devuelve true si avisó.
-   */
-  function cargarLinksEncontrados() {
-    const { productos } = lista.datos;
-    const cambios = linksEncontrados(productos, precios.actual, new Set(comparables().map(({ id }) => id)));
-    if (!cambios.length || !hacer({ tipo: "enlaces", cambios })) return false;
-    const deDia = cambios.filter(({ de }) => !de);
-    if (!deDia.length) {
-      avisar(`Se corrigió el link de ${plural(cambios.length, "producto")} que la tienda cambió de lugar.`);
+      if (await this.#precios.cargar()) this.#mostrarPrecios();
       return true;
+    } catch {
+      return false;
     }
-    avisar(`Se encontraron en Día ${plural(deDia.length, "producto")} de Carrefour.`, {
-      accion: () => hacer({ tipo: "enlaces", cambios: deDia.map(({ id, campo, de, a }) => ({ id, campo, de: a, a: de })) }),
-    });
-    return true;
   }
 
-  /** Avisa si hay productos parecidos de Día nuevos para revisar. Devuelve true si avisó. */
-  function ofrecerParecidos() {
-    const cantidad = parecidosDeLaLista().length;
-    const avisados = leerPreferencia("parecidosAvisados", 0);
-    guardarPreferencia("parecidosAvisados", cantidad);
-    if (cantidad <= avisados) return false;
-    avisar(`Hay ${plural(cantidad, "producto parecido", "productos parecidos")} en Día para revisar.`, {
-      accion: () => parecidos.abrir(),
-      etiqueta: "Revisar",
-      duracion: 12_000,
-    });
-    return true;
-  }
-
-  function mostrarPrecios() {
-    vista.redibujar();
-    precios.cambiados.clear(); // Los que cambiaron se resaltan una sola vez.
-    actualizarTotales();
+  #mostrarPrecios() {
+    this.#vista.redibujar();
+    this.#precios.cambiados.clear(); // Los que cambiaron se resaltan una sola vez.
+    this.#actualizarTotales();
   }
 
   /** Lo que depende de los precios y no está en las filas: el botón, el aviso y el carrito. */
-  function actualizarTotales() {
-    estadoDePrecios.mostrar({
-      fase: lector.fase,
-      precios: precios.actual,
-      datos: lista?.datos ?? null,
-      pestania: pestaniaActual(),
+  #actualizarTotales() {
+    this.#estadoDePrecios.mostrar({
+      fase: this.#lector.fase,
+      precios: this.#precios.actual,
+      datos: this.#lista?.datos ?? null,
+      pestania: this.#vista.pestaniaActual,
     });
-    vista.ponerParecidos(parecidosDeLaLista().length);
-    carrito.actualizar();
+    this.#vista.ponerParecidos(this.#alDia.parecidos().length);
+    this.#carrito.actualizar();
   }
 
-  lector.addEventListener("estado", actualizarTotales);
-  lector.addEventListener("precios", mostrarPrecios);
+  // --- Sesión y mantenerse al día ------------------------------------------------------------
 
-  // --- Errores de conexión o de token: una banda arriba de la lista -------------------
-
-  let bandaActual = ""; // Qué falló: "cargar", "guardar", "precios" o "conexión".
-
-  function mostrarErrorDeGitHub(error, origen) {
-    const banda = $("#banda");
-    const mensaje = $("p", banda);
-    const boton = $("button", banda);
-    const sinConexion = error instanceof ErrorDeRed && Boolean(lista?.datos);
-    bandaActual = sinConexion ? "conexión" : origen;
-    boton.hidden = sinConexion; // Se reintenta solo.
-    if (sinConexion) {
-      mensaje.textContent = "Sin conexión: podés seguir usando la lista. Los cambios se guardan cuando vuelva Internet.";
-    } else if (error instanceof ErrorDeToken) {
-      // Quizás ya hay uno nuevo: se lee al volver a entrar.
-      mensaje.textContent = sesion.admin
-        ? `${error.message} Creá uno nuevo (paso 3 de la guía) y cargalo. Si ya lo cargaste en otro dispositivo, salí y volvé a entrar.`
-        : `${error.message} Salí y volvé a entrar; si sigue igual, avisale a ${sesion.adminNombre || "quien administra Changuito"}.`;
-      boton.textContent = sesion.admin ? "Cargar token nuevo" : "Salir";
-      boton.onclick = sesion.admin ? () => cuenta.abrir({ seccion: "token" }) : salir;
-    } else {
-      const prefijo = origen === "guardar" ? "No se pudieron guardar los últimos cambios. " : "";
-      mensaje.textContent = `${prefijo}${error.message}`;
-      boton.textContent = "Reintentar";
-      boton.onclick = () => {
-        ocultarBanda(origen);
-        if (origen === "guardar") lista.reintentar();
-        else if (origen === "cargar") verLista(idListaVista);
-        else actualizarPrecios();
-      };
-    }
-    banda.hidden = false;
-  }
-
-  /** Esconde la banda si es por `origen` o por falta de conexión (si algo anduvo, hay conexión). */
-  function ocultarBanda(origen) {
-    if ([origen, "conexión"].includes(bandaActual)) $("#banda").hidden = true;
-  }
-
-  // --- Barra superior ----------------------------------------------------------------
-
-  $("#agregar-producto").addEventListener("click", () => producto.abrir({ pestania: pestaniaActual().id }));
-  $("#abrir-cuenta").addEventListener("click", () => cuenta.abrir());
-  document.addEventListener("keydown", (evento) => {
-    const escribiendo = evento.target.closest("input, select, textarea, dialog");
-    if (evento.key === "/" && !escribiendo && !evento.ctrlKey && !evento.metaKey && !evento.altKey) {
-      evento.preventDefault();
-      vista.enfocarBuscador();
-    }
-  });
-
-  async function salir() {
-    await lista?.guardarAhora();
+  async #salir() {
+    await this.#lista?.guardarAhora();
     const sinGuardar = "Hay cambios que no se llegaron a guardar. Si salís ahora, se pierden.";
-    if (lista?.hayCambiosSinGuardar && !(await confirmar(sinGuardar, "Salir igual"))) return;
+    if (this.#lista?.hayCambiosSinGuardar && !(await confirmar(sinGuardar, "Salir igual"))) return;
     await cerrarSesion();
     location.reload();
   }
 
-  function cambiarSesion(cambios) {
-    if (Object.entries(cambios).every(([campo, valor]) => sesion[campo] === valor)) return;
-    sesion = { ...sesion, ...cambios };
-    guardarSesion(sesion);
-    cuenta.ponerSesion(sesion);
+  #cambiarSesion(cambios) {
+    if (Object.entries(cambios).every(([campo, valor]) => this.#sesion[campo] === valor)) return;
+    this.#sesion = { ...this.#sesion, ...cambios };
+    guardarSesion(this.#sesion);
+    this.#cuenta.ponerSesion(this.#sesion);
   }
 
-  // Si a esta persona la borraron, se le cierra la sesión; y se repasa su rol.
-  leerAccesoPublicado()
-    .then(async (acceso) => {
-      const usuarios = usuariosDe(acceso);
-      if (!usuarios.length) return;
-      if (!usuarios.some((usuario) => usuario.clave === sesion.clave)) {
-        await cerrarSesion(`${sesion.nombre} ya no está en Changuito: pedile a ${nombreVisible(administrador(acceso))} que te vuelva a sumar.`);
-        location.reload();
-        return;
-      }
-      cambiarSesion({
-        admin: esAdministrador(acceso, sesion.clave),
-        adminNombre: nombreVisible(administrador(acceso)),
-      });
-      mostrarPersonas(acceso);
-    })
-    .catch(() => {
-      // Sin conexión: se revisa la próxima vez.
-    });
-
-  // --- Carga inicial y mantenerse al día ---------------------------------------------
-
-  Promise.all([verLista(sesion.lista), preciosAlDia]).then((alDia) => {
-    lector.reanudar();
-    if (lector.actualizandoTodo) actualizarPrecios({ sola: true }); // La pidió antes de recargar.
-    if (alDia.every(Boolean)) alEstarAlDia();
-  });
-
-  function alEstarAlDia() {
-    if (idListaVista !== sesion.lista) return; // La lista de otra persona se completa en su dispositivo.
-    cargarLinksEncontrados();
-    actualizarUnaVezPorDia();
-  }
-
-  let ultimoRefresco = Date.now();
-  async function refrescar(evento) {
-    const recien = Date.now() - ultimoRefresco < ESPERA_ENTRE_REFRESCOS;
-    if (document.hidden || (recien && evento?.type !== "online")) return;
-    if (producto.abierto || !lista?.datos) return;
-    ultimoRefresco = Date.now();
+  /** Si a esta persona la eliminaron, se le cierra la sesión; y se repasa su rol. */
+  async #repasarAcceso() {
+    let acceso;
     try {
-      if (lista.hayCambiosSinGuardar) await lista.reintentar();
-      else await lista.refrescar();
-      if (await precios.cargar()) mostrarPrecios();
-      ocultarBanda("cargar");
-      alEstarAlDia();
+      acceso = await leerAccesoPublicado();
+    } catch {
+      return; // Sin conexión: se revisa la próxima vez.
+    }
+    const usuarios = usuariosDe(acceso);
+    if (!usuarios.length) return;
+    const { nombre, clave } = this.#sesion;
+    const quien = nombreVisible(administrador(acceso));
+    if (!usuarios.some((usuario) => usuario.clave === clave)) {
+      await cerrarSesion(`${nombre} ya no está en Changuito: pedile a ${quien} que te vuelva a sumar.`);
+      location.reload();
+      return;
+    }
+    this.#cambiarSesion({ admin: esAdministrador(acceso, clave), adminNombre: quien });
+    this.#mostrarPersonas(acceso);
+  }
+
+  #alEstarAlDia() {
+    if (this.#idLista !== this.#sesion.lista) return; // La de otra persona se completa en su dispositivo.
+    this.#alDia.cargarLinksEncontrados();
+    this.#alDia.actualizarUnaVezPorDia();
+  }
+
+  async #refrescar() {
+    if (this.#producto.abierto) return;
+    // Si la lista no había llegado a cargar (por ejemplo, sin conexión), se vuelve a pedir.
+    if (!this.#lista?.datos) {
+      const [listaAlDia, preciosAlDia] = await Promise.all([this.#verLista(this.#idLista), this.#leerPrecios()]);
+      if (listaAlDia && preciosAlDia) this.#alEstarAlDia();
+      return;
+    }
+    try {
+      if (this.#lista.hayCambiosSinGuardar) await this.#lista.reintentar();
+      else await this.#lista.refrescar();
+      if (await this.#precios.cargar()) this.#mostrarPrecios();
+      this.#conexion.anduvo("cargar");
+      this.#alEstarAlDia();
     } catch (error) {
-      if (!(error instanceof ErrorDeRed)) mostrarErrorDeGitHub(error, "cargar");
+      if (!(error instanceof ErrorDeRed)) this.#conexion.fallo(error, "cargar");
     }
   }
-  window.addEventListener("focus", refrescar);
-  window.addEventListener("online", refrescar);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) lista?.guardarAhora();
-    else refrescar();
-  });
-  setInterval(() => refrescar(), REFRESCO);
 }

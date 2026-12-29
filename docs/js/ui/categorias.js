@@ -3,7 +3,8 @@
 
 import { armarCategoria, categoriasDePestania, nuevoId } from "../modelo.js";
 import { plural } from "../texto.js";
-import { $, clonar, confirmar, mostrarError, prepararDialogo, senalar } from "./dom.js";
+import { abrirDialogo, confirmar, mostrarError, prepararDialogo } from "./dialogos.js";
+import { $, clonar, senalar } from "./dom.js";
 
 export class DialogoCategorias {
   #dialogo = $("#dialogo-categorias");
@@ -12,6 +13,7 @@ export class DialogoCategorias {
   #pestania = "";
   #dibujado = "";
 
+  /** `lista()` es la que se está viendo. */
   constructor({ lista }) {
     this.#lista = lista;
     prepararDialogo(this.#dialogo);
@@ -31,7 +33,7 @@ export class DialogoCategorias {
     });
     this.#filas.addEventListener("click", async (evento) => {
       const id = evento.target.closest(".enlace-peligro")?.closest("li").dataset.id;
-      const categoria = id && this.#lista.datos.categorias.find((c) => c.id === id);
+      const categoria = id && this.#lista().datos.categorias.find((c) => c.id === id);
       if (categoria && (await confirmar(`¿Eliminar la categoría «${categoria.nombre}»?`))) {
         this.#hacer(() => ({ tipo: "borrarCategoria", id }));
       }
@@ -42,24 +44,19 @@ export class DialogoCategorias {
     return this.#dialogo.open;
   }
 
-  /** Cambia la lista con la que trabaja (al ver la lista de otra persona). */
-  ponerLista(lista) {
-    this.#lista = lista;
-  }
-
   /** Abre el diálogo con las categorías de la pestaña indicada. */
   abrir(idPestania) {
     this.#pestania = idPestania;
     this.#dibujado = "";
     mostrarError(this.#dialogo, "");
     this.actualizar();
-    this.#dialogo.showModal();
+    abrirDialogo(this.#dialogo);
     $("#nueva-categoria").focus();
   }
 
   /** Vuelve a dibujar la lista (por ejemplo, si cambió desde otro dispositivo). */
   actualizar() {
-    const { productos, pestanias } = this.#lista.datos;
+    const { productos, pestanias } = this.#lista().datos;
     const pestania = pestanias.find((p) => p.id === this.#pestania);
     if (!pestania) {
       this.#dialogo.close();
@@ -70,7 +67,7 @@ export class DialogoCategorias {
     for (const producto of productos) {
       cantidades.set(producto.categoria, (cantidades.get(producto.categoria) ?? 0) + 1);
     }
-    const categorias = categoriasDePestania(this.#lista.datos, this.#pestania)
+    const categorias = categoriasDePestania(this.#lista().datos, this.#pestania)
       .map(({ id, nombre }) => ({ id, nombre, cantidad: cantidades.get(id) ?? 0 }));
     // Si no cambió nada no se toca: puede haber un nombre a medio escribir.
     const firma = JSON.stringify(categorias);
@@ -81,7 +78,7 @@ export class DialogoCategorias {
 
   /** Agrega una categoría o, con `id`, la renombra. Devuelve true si se pudo. */
   #ponerNombre(nombre, id = nuevoId("c")) {
-    const categoria = () => armarCategoria(nombre, this.#lista.datos, this.#pestania, id);
+    const categoria = () => armarCategoria(nombre, this.#lista().datos, this.#pestania, id);
     if (!this.#hacer(() => ({ tipo: "categoria", categoria: categoria() }))) return false;
     senalar($(`[data-id="${CSS.escape(id)}"]`, this.#filas));
     return true;
@@ -89,7 +86,7 @@ export class DialogoCategorias {
 
   #hacer(armarOperacion) {
     try {
-      this.#lista.hacer(armarOperacion());
+      this.#lista().hacer(armarOperacion());
       mostrarError(this.#dialogo, "");
       return true;
     } catch (error) {

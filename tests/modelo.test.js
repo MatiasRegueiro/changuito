@@ -269,8 +269,7 @@ test("mover a otra pestaña: misma categoría (o una nueva) y sin links de otra 
   assert.equal(leche.categoria, "c-nueva");
   assert.equal(leche.link, "");
   assert.equal(leche.dia, "");
-  assert.equal(paso.avisos.length, 1);
-  assert.match(paso.avisos[0], /no corresponde a Farmacity/);
+  assert.equal(paso.sinLinks, 1, "un producto, aunque haya perdido los dos links");
 
   // Si ya existe una categoría con ese nombre, va ahí.
   const conLacteos = aplicarOperacion(datos, {
@@ -330,7 +329,15 @@ test("mover una categoría entera a otra pestaña", () => {
   const leche = paso.datos.productos.find((p) => p.id === "p1");
   assert.equal(leche.link, "");
   assert.equal(leche.dia, "");
-  assert.deepEqual(paso.avisos, ["Se quitó un link que no corresponde a Farmacity."]);
+  assert.equal(paso.sinLinks, 1);
+
+  // Al deshacer, sus productos recuperan la categoría y los links.
+  const vuelta = aplicarOperaciones(paso.datos, [
+    { tipo: "moverCategoria", id: "c1", pestania: "t-carrefour" },
+    { tipo: "productos", productos: datos.productos.filter((p) => p.categoria === "c1") },
+  ]);
+  assert.deepEqual(vuelta.rechazadas, []);
+  assert.deepEqual(vuelta.datos.productos.find((p) => p.id === "p1"), datos.productos.find((p) => p.id === "p1"));
 
   // Si la otra pestaña tiene una categoría con el mismo nombre, se juntan.
   const conAlmacen = aplicarOperacion(datos, {

@@ -9,6 +9,7 @@ import {
   leerSesion,
 } from "../docs/js/sesion.js";
 import { TOKEN } from "./ayudas.js";
+import { almacenamiento } from "./memoria.js";
 
 const SESION = {
   nombre: "Matías",
@@ -41,15 +42,9 @@ function baseSimulada() {
 }
 
 beforeEach(() => {
-  valores = new Map();
   claves = new Map();
-  globalThis.localStorage = {
-    get length() { return valores.size; },
-    key: (indice) => [...valores.keys()][indice] ?? null,
-    getItem: (clave) => valores.get(clave) ?? null,
-    setItem: (clave, valor) => valores.set(clave, String(valor)),
-    removeItem: (clave) => valores.delete(clave),
-  };
+  globalThis.localStorage = almacenamiento();
+  ({ valores } = localStorage);
   globalThis.indexedDB = baseSimulada();
   mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T12:00:00Z") });
 });

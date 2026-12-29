@@ -16,11 +16,11 @@ class GitHubFalso {
     return sha;
   }
 
-  async leer(_repo, ruta, etag = null) {
+  async leer(_repo, ruta, sha = null) {
     const archivo = this.archivos.get(ruta);
     if (!archivo) throw new NoEncontrado("No se encontró.");
-    if (etag === archivo.sha) return { sinCambios: true };
-    return { sinCambios: false, contenido: structuredClone(archivo.contenido), sha: archivo.sha, etag: archivo.sha };
+    if (sha === archivo.sha) return { sinCambios: true };
+    return { sinCambios: false, contenido: structuredClone(archivo.contenido), sha: archivo.sha };
   }
 
   async guardar(_repo, ruta, contenido, sha) {
@@ -164,7 +164,7 @@ test("una operación inválida no se guarda", async () => {
   assert.ok(!lista.hayCambiosSinGuardar);
 });
 
-test("precios: sin archivo todavía, y con ETag", async () => {
+test("precios: sin archivo todavía, y sin releer lo que no cambió", async () => {
   const github = new GitHubFalso();
   const precios = new Precios({ github, repo: "yo/changuito-datos" });
   assert.equal(await precios.cargar(), false);
@@ -238,6 +238,26 @@ test("los cambios que no se llegaron a guardar sobreviven a cerrar la página", 
   const tercera = abrir();
   tercera.usarCopia();
   assert.ok(!tercera.hayCambiosSinGuardar);
+});
+
+test("si al reabrir lo pendiente ya estaba guardado, no se guarda de nuevo", async () => {
+  const github = new GitHubFalso();
+  const yaGuardada = structuredClone(DATOS);
+  yaGuardada.productos[0].estado = "falta";
+  github.poner(RUTA, yaGuardada);
+  const memoria = { leer: () => ({ datos: DATOS, sha: "vieja" }), guardar() {} };
+  const memoriaDePendientes = {
+    valor: [{ tipo: "estado", id: "p1", estado: "falta" }],
+    leer() { return this.valor; },
+    guardar(valor) { this.valor = valor; },
+  };
+  const lista = new Lista({ github, repo: "yo/changuito-datos", ruta: RUTA, usuario: "Matías", memoria, memoriaDePendientes });
+  lista.usarCopia();
+  await lista.cargar();
+  await lista.guardarAhora();
+  assert.equal(github.guardados, 0);
+  assert.equal(memoriaDePendientes.valor, undefined);
+  assert.equal(lista.datos.productos[0].estado, "falta");
 });
 
 test("precios: cuáles cambiaron en la última lectura", async () => {

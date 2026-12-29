@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { createHash } from "node:crypto";
+import { afterEach, test } from "node:test";
 
 import {
-  base64ATexto,
   ErrorDeConflicto,
   ErrorDeRed,
   ErrorDeToken,
   GitHub,
+  json,
   NoEncontrado,
   rutaDeLista,
-  textoABase64,
 } from "../docs/js/github.js";
+import { deBase64, deBytes } from "../docs/js/utiles.js";
 
 const LISTA = "listas/l-abcdefgh12.json";
+
+afterEach(() => {
+  delete globalThis.document;
+});
 
 /** fetch falso: responde según `rutas` y anota los pedidos. */
 function fetchFalso(rutas) {
@@ -31,26 +36,37 @@ function fetchFalso(rutas) {
   return { fetch, pedidos };
 }
 
-test("base64 con tildes y eñes", () => {
-  const texto = JSON.stringify({ nombre: "Ñoquis de papa – «caseros» 🥔" });
-  assert.equal(base64ATexto(textoABase64(texto)), texto);
-  assert.equal(base64ATexto("eyJh\nIjox\nfQ=="), '{"a":1}');
+test("la lista se escribe con un elemento por renglón", () => {
+  const datos = { version: 3, ajustes: { orden: "libre" }, categorias: [], productos: [{ id: "p1" }, { id: "p2" }] };
+  assert.equal(json(datos), `{
+"version": 3,
+"ajustes": {"orden":"libre"},
+"categorias": [],
+"productos": [
+{"id":"p1"},
+{"id":"p2"}
+]
+}
+`);
+  assert.deepEqual(JSON.parse(json(datos)), datos);
 });
 
 test("leer y guardar un archivo", async () => {
   const contenido = { version: 3, categorias: [{ id: "c1", nombre: "Almacén", pestania: "t-carrefour" }] };
   const { fetch, pedidos } = fetchFalso({
     [`GET /repos/yo/changuito-datos/contents/${LISTA}`]: {
-      cuerpo: { encoding: "base64", content: textoABase64(JSON.stringify(contenido)), sha: "abc" },
-      encabezados: { ETag: '"e1"' },
+      cuerpo: contenido,
     },
     [`PUT /repos/yo/changuito-datos/contents/${LISTA}`]: { cuerpo: { content: { sha: "def" } } },
   });
   const github = new GitHub("token-de-prueba", { fetch });
   const leido = await github.leer("yo/changuito-datos", LISTA);
   assert.deepEqual(leido.contenido, contenido);
-  assert.equal(leido.sha, "abc");
-  assert.equal(leido.etag, '"e1"');
+  // El identificador del archivo se calcula como lo hace git.
+  const texto = JSON.stringify(contenido);
+  const largo = Buffer.byteLength(texto);
+  assert.equal(leido.sha, createHash("sha1").update(`blob ${largo}\0${texto}`).digest("hex"));
+  assert.equal(pedidos[0].headers.Accept, "application/vnd.github.raw+json");
   assert.equal(pedidos[0].headers.Authorization, "Bearer token-de-prueba");
   assert.equal(pedidos[0].cache, "no-store");
   assert.equal(pedidos[0].credentials, "omit");
@@ -58,16 +74,29 @@ test("leer y guardar un archivo", async () => {
   const sha = await github.guardar("yo/changuito-datos", LISTA, contenido, "abc", "Cambios");
   assert.equal(sha, "def");
   assert.equal(pedidos[1].body.sha, "abc");
-  assert.deepEqual(JSON.parse(base64ATexto(pedidos[1].body.content)), contenido);
+  assert.deepEqual(JSON.parse(deBytes(deBase64(pedidos[1].body.content))), contenido);
 });
 
-test("con ETag, si no cambió no se descarga de nuevo", async () => {
+test("si no cambió, no se descarga de nuevo", async () => {
   const { fetch, pedidos } = fetchFalso({
     "GET /repos/yo/changuito-datos/contents/precios.json": { estado: 304 },
   });
   const github = new GitHub("t", { fetch });
-  assert.deepEqual(await github.leer("yo/changuito-datos", "precios.json", '"e1"'), { sinCambios: true });
-  assert.equal(pedidos[0].headers["If-None-Match"], '"e1"');
+  assert.deepEqual(await github.leer("yo/changuito-datos", "precios.json", "abc"), { sinCambios: true });
+  assert.equal(pedidos[0].headers["If-None-Match"], '"abc"');
+});
+
+test("lo que se guarda al cerrar la página se termina de mandar", async () => {
+  const { fetch, pedidos } = fetchFalso({
+    [`PUT /repos/yo/changuito-datos/contents/${LISTA}`]: { cuerpo: { content: { sha: "def" } } },
+  });
+  const github = new GitHub("t", { fetch });
+  const guardar = (contenido) => github.guardar("yo/changuito-datos", LISTA, contenido, "abc", "Cambios");
+  await guardar({});
+  globalThis.document = { hidden: true };
+  await guardar({});
+  await guardar({ nota: "x".repeat(60_000) }); // El navegador no acepta tanto: se manda como siempre.
+  assert.deepEqual(pedidos.map(({ keepalive }) => keepalive), [false, true, false]);
 });
 
 test("errores traducidos", async () => {
@@ -159,8 +188,7 @@ test("si GitHub no dice el número de corrida, se busca la última", async (t) =
 test("respuestas raras de GitHub", async () => {
   const leer = (respuesta) =>
     new GitHub("t", { fetch: async () => respuesta }).leer("yo/changuito-datos", LISTA);
-  await assert.rejects(leer(Response.json({ encoding: "none", content: "" })), /demasiado grande/);
-  await assert.rejects(leer(Response.json({ encoding: "base64", content: "e30K" + "ew==" })), /dañado/);
+  await assert.rejects(leer(new Response("{no es json")), /dañado/);
   await assert.rejects(leer(new Response("<html>", { status: 502 })), /GitHub tuvo un problema/);
   await assert.rejects(leer(Response.json({ message: "raro" }, { status: 418 })), /\(418\): raro/);
 });

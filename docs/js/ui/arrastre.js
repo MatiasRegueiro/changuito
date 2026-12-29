@@ -20,6 +20,7 @@ export class Arrastre {
   #pestanias;
   #contexto;
   #al;
+  #alSoltar;
   #arrastrado = null; // { tipo: "producto" | "categoria", id, origen }
   #punteroY = null;
   #ultimoMovimiento = 0;
@@ -30,14 +31,24 @@ export class Arrastre {
    * `contexto()` devuelve { pestania, libre }: la pestaña que se ve y si el
    * orden es libre. `al`: mover(id, categoria, antesDe),
    * moverCategoria(id, pestania, antesDe) y moverAPestania(id, pestania).
+   * `alSoltar()` se llama cuando se termina de arrastrar, se haya movido algo o no.
    */
-  constructor({ hoja, pestanias, contexto, al }) {
+  constructor({ hoja, pestanias, contexto, al, alSoltar }) {
     this.#hoja = hoja;
     this.#pestanias = pestanias;
     this.#contexto = contexto;
     this.#al = al;
+    this.#alSoltar = alSoltar;
     this.#conectarMouse();
     this.#conectarToques();
+  }
+
+  /**
+   * true mientras se arrastra (o se mantiene apretado algo para empezar): si se
+   * vuelve a dibujar la lista, el navegador corta el arrastre.
+   */
+  get activo() {
+    return Boolean(this.#arrastrado || this.#toque);
   }
 
   /** El producto o la categoría (de su título) que se puede arrastrar desde `objetivo`. */
@@ -78,11 +89,13 @@ export class Arrastre {
   }
 
   #alTerminarArrastre() {
+    if (!this.#arrastrado) return;
     this.#arrastrado = null;
     document.removeEventListener("dragover", this.#seguirPuntero);
     cancelAnimationFrame(this.#cuadro);
     this.#limpiarMarcas();
     for (const elemento of $$(".arrastrando")) elemento.classList.remove("arrastrando");
+    setTimeout(this.#alSoltar); // Después de mover, si se soltó sobre otro lugar.
   }
 
   #limpiarMarcas() {
@@ -207,7 +220,9 @@ export class Arrastre {
     const boton = this.#pestaniaDestino(objetivo);
     const destino = boton ? null : this.#destinoEn(objetivo, y);
     const arrastrado = this.#arrastrado;
-    this.#alTerminarArrastre();
+    // Primero se da por terminado: mientras se arrastra no se vuelve a dibujar la lista.
+    if (this.#toque) this.#cancelarToque();
+    else this.#alTerminarArrastre();
     if (!arrastrado || (!boton && !destino)) return false;
     if (boton) {
       const pestania = boton.dataset.pestania;
@@ -315,7 +330,6 @@ export class Arrastre {
     }
     evento.preventDefault(); // Que no cuente como un toque (marcar el producto o abrir la categoría).
     this.#soltar(document.elementFromPoint(toque.x, toque.y), toque.y);
-    this.#cancelarToque();
   }
 
   #cancelarToque() {
@@ -325,6 +339,7 @@ export class Arrastre {
     toque.fantasma?.remove();
     this.#toque = null;
     if (toque.arrastrando) this.#alTerminarArrastre();
+    else setTimeout(this.#alSoltar);
   }
 }
 

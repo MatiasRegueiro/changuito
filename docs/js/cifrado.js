@@ -15,13 +15,14 @@
 // Cada persona tiene su lista (listas/<id>.json); el id se guarda acá.
 //
 // Una persona es la administradora (la que hizo la configuración inicial):
-// solo ella ve las opciones para sumar o borrar personas y cambiar el token.
+// solo ella ve las opciones para sumar o eliminar personas y cambiar el token.
 // Sin un servidor propio esto ordena la app pero no es una barrera: todas las
 // personas usan el mismo token.
 
 import { argon2id } from "./argon2.js";
 import { depurar } from "./depurar.js";
 import { ErrorDeValidacion, LARGO, limpiar, sinTildes, validarTexto } from "./texto.js";
+import { aBase64, aBytes, codigoAlAzar, deBase64, deBytes } from "./utiles.js";
 
 const VERSION = 3;
 // 64 MiB y 3 vueltas: bastante más que el mínimo de OWASP (19 MiB y 2 vueltas).
@@ -41,17 +42,6 @@ class ErrorDeAcceso extends Error {
 
 const DATOS_INCORRECTOS = "Nombre o contraseña incorrectos.";
 const ACCESO_DANIADO = "El archivo de acceso está dañado: hay que volver a configurar Changuito.";
-
-const codificador = new TextEncoder();
-const decodificador = new TextDecoder();
-
-function aBase64(bytes) {
-  return btoa(String.fromCharCode(...bytes));
-}
-
-function deBase64(texto) {
-  return Uint8Array.from(atob(String(texto)), (caracter) => caracter.charCodeAt(0));
-}
 
 /** Clave con la que se identifica a una persona: "Matías" → "matias". */
 function claveUsuario(nombre) {
@@ -97,7 +87,7 @@ async function derivarClave(contrasenia, { sal, argon2 }) {
   if (!esRazonable(memoria, MAXIMOS.memoria) || !esRazonable(vueltas, MAXIMOS.vueltas)) {
     throw new ErrorDeAcceso(ACCESO_DANIADO);
   }
-  const bytes = codificador.encode(String(contrasenia).normalize("NFC"));
+  const bytes = aBytes(String(contrasenia).normalize("NFC"));
   const clave = await argon2id({ contrasenia: bytes, sal: deBase64(sal), memoria, vueltas });
   return crypto.subtle.importKey("raw", clave, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
@@ -106,7 +96,7 @@ async function derivarClave(contrasenia, { sal, argon2 }) {
 export async function cifrar(clave, bytes, contexto) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cifrado = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: codificador.encode(contexto) },
+    { name: "AES-GCM", iv, additionalData: aBytes(contexto) },
     clave,
     bytes,
   );
@@ -115,7 +105,7 @@ export async function cifrar(clave, bytes, contexto) {
 
 export async function descifrar(clave, { iv, datos }, contexto) {
   const claro = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: deBase64(iv), additionalData: codificador.encode(contexto) },
+    { name: "AES-GCM", iv: deBase64(iv), additionalData: aBytes(contexto) },
     clave,
     deBase64(datos),
   );
@@ -130,7 +120,7 @@ async function claveCompartida(privada, publica, efimera, uso) {
   const secreto = await crypto.subtle.deriveBits({ name: "ECDH", public: publica }, privada, 256);
   const base = await crypto.subtle.importKey("raw", secreto, "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: efimera, info: codificador.encode("changuito") },
+    { name: "HKDF", hash: "SHA-256", salt: efimera, info: aBytes("changuito") },
     base,
     { name: "AES-GCM", length: 256 },
     false,
@@ -168,8 +158,7 @@ export async function crearAcceso({ token, repoDatos, repoSitio, usuarios }) {
 
 /** Id nuevo para el archivo de una lista, por ejemplo "l-k3j9x0a1qz". */
 export function nuevoIdDeLista() {
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
-  return `l-${Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")}`;
+  return `l-${codigoAlAzar(10)}`;
 }
 
 /** Id de la lista de una persona, o null si falta o no es válido. */
@@ -214,7 +203,7 @@ async function entradaDeContrasenia(clave, token, contrasenia) {
 }
 
 function tokenPara(clave, publica, token) {
-  return cifrarPara(publica, codificador.encode(validarToken(token)), contextoDeToken(clave));
+  return cifrarPara(publica, aBytes(validarToken(token)), contextoDeToken(clave));
 }
 
 /** Cambia la contraseña de una persona sin tocar su nombre, su lista ni su rol. */
@@ -267,7 +256,7 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
     const token = await descifrarCon(clavePrivada, usuario.token, contextoDeToken(clave));
     return {
       usuario: { clave, nombre: usuario.nombre, lista: listaDe(usuario) },
-      token: validarToken(decodificador.decode(token)),
+      token: validarToken(deBytes(token)),
     };
   } catch {
     throw new ErrorDeAcceso(ACCESO_DANIADO);

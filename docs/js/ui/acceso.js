@@ -14,7 +14,8 @@ import {
 import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "../github.js";
 import { guardarAcceso, leerAcceso, leerAccesoPublicado } from "../sesion.js";
 import { ErrorDeValidacion, limpiar } from "../texto.js";
-import { $, mostrarError } from "./dom.js";
+import { mostrarError } from "./dialogos.js";
+import { $ } from "./dom.js";
 
 const USUARIO_GITHUB = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 

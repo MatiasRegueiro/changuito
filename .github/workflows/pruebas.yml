@@ -69,7 +69,7 @@ jobs:
       - name: Instalar las herramientas
         run: uv sync
 
-      - name: Estilo y tipos de la prueba
+      - name: Estilo y tipos de las pruebas
         run: uv run ruff check --output-format=github . && uv run ruff format --check . && uv run ty check
 
       - name: Seguridad de los flujos de Actions
@@ -87,7 +87,7 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
           CAPTURAS: ${{ runner.temp }}/capturas
-        run: uv run tests/e2e/prueba_completa.py
+        run: uv run pytest -n auto
 
       - name: Guardar las capturas si algo falló
         if: failure()
