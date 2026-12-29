@@ -298,6 +298,7 @@ export class DialogoProducto {
       return;
     }
     const entradas = await this.#consultar(pedidos);
+    if (this.#campo("link").value.trim() !== links[0]) return; // Mientras tanto se pegó otro.
     if (entradas) this.#completar(entradas.find((entrada) => entrada && !entrada.error) ?? entradas[0]);
   }
 

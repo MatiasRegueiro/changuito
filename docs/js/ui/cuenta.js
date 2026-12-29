@@ -343,7 +343,7 @@ export class DialogoCuenta {
     const ruta = rutaDeLista(id);
     try {
       const { sha } = await this.#github.leer(this.#sesion.repoDatos, ruta);
-      await this.#github.borrar(this.#sesion.repoDatos, ruta, sha, `Lista de ${nombre} borrada`);
+      await this.#github.borrar(this.#sesion.repoDatos, ruta, sha, `Lista de ${nombre} eliminada`);
     } catch (error) {
       if (!(error instanceof NoEncontrado)) throw error; // Nunca se creó: nada que borrar.
     }

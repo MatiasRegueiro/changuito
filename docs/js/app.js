@@ -258,7 +258,7 @@ class Aplicacion {
         return false;
       }
     }
-    if (idLista !== this.#idLista) cerrarAviso(); // Su «Deshacer» era para la otra lista.
+    cerrarAviso(); // Su «Deshacer» era para la lista anterior.
     this.#idLista = idLista;
     $("#ver-lista").value = idLista;
     $("#ver-lista-caja").classList.toggle("ajena", idLista !== this.#sesion.lista);

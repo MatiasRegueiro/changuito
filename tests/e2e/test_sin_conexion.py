@@ -132,3 +132,34 @@ def test_version_nueva(abrir: Abrir, copia: Path) -> None:
             page.reload()
         expect(html).to_have_attribute("data-version", re.compile(f"-{nombre}$"), timeout=10000)
         expect(page.locator(".producto").first).to_be_visible(timeout=10000)
+
+
+ESPIAR = """
+const pedir = window.fetch;
+window.fetch = (url, opciones) => {
+  if (opciones?.method === "PUT") {
+    window.guardado = { keepalive: opciones.keepalive, ms: performance.now() - window.inicio };
+  }
+  return pedir(url, opciones);
+};
+"""
+
+
+def test_al_cerrar_enseguida_se_guarda_igual(abrir: Abrir, github: GitHubSimulado) -> None:
+    """No espera los 0,7 s de siempre: la página puede estar cerrándose."""
+    page = abrir()
+    page.add_init_script(ESPIAR)
+    page.reload()
+    expect(page.locator(".producto")).to_have_count(140, timeout=10000)
+    page.evaluate(
+        """() => {
+          window.inicio = performance.now();
+          document.querySelector(".producto .tilde").click();
+          Object.defineProperty(document, "hidden", { value: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }"""
+    )
+    hasta_que(page, lambda: github.guardados, "se guardó")
+    guardado = page.evaluate("window.guardado")
+    assert guardado["keepalive"], "el navegador tiene que terminar de mandarlo"
+    assert guardado["ms"] < 500
