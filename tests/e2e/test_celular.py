@@ -167,3 +167,34 @@ def test_modo_oscuro(cel: Page) -> None:
     captura(cel, "celular-oscuro")
     cel.reload()
     expect(cel.locator("html")).to_have_attribute("data-tema", "oscuro")
+
+
+def test_en_el_menu_todas_las_opciones_empiezan_en_el_mismo_lugar(cel: Page) -> None:
+    """También las que se prenden y apagan, estén como estén."""
+    comienzos = """opciones => opciones.map((opcion) => {
+      const texto = document.createRange();
+      texto.selectNodeContents(opcion);
+      return Math.round(texto.getBoundingClientRect().left);
+    })"""
+    for _ in range(2):  # Apagadas y prendidas.
+        cel.click("#abrir-acciones")
+        opciones = cel.locator("#menu-acciones [role^=menuitem]:visible")
+        expect(opciones.filter(has_text="Comparar con Día")).to_be_visible()
+        assert len(set(opciones.evaluate_all(comienzos))) == 1
+        captura(cel, "celular-menu-tildes")
+        cel.click("[data-menu=comparar]")
+
+
+def test_el_simbolo_de_urgente_es_un_circulo(cel: Page) -> None:
+    fila = producto(cel, "Leche descremada")
+    fila.locator(".urgente").tap()
+    expect(fila.locator(".urgente")).to_have_attribute("aria-pressed", "true")
+    circulo = fila.locator(".urgente").evaluate(
+        """e => {
+          const { width, height, borderTopLeftRadius: radio } = getComputedStyle(e, "::before");
+          return { width, height, radio };
+        }"""
+    )
+    assert circulo["width"] == circulo["height"]
+    assert circulo["radio"] == "50%"
+    captura(cel, "celular-urgente")

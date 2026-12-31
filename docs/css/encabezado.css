@@ -310,15 +310,17 @@
   display: none;
 }
 
-/* Opciones que se prenden y apagan: una tilde a la izquierda. */
-.menu [role="menuitemcheckbox"]::before {
-  content: "";
-  display: inline-block;
-  width: 1.1rem;
+/* Opciones que se prenden y apagan: la tilde va a la derecha, para que todas las
+   opciones empiecen en el mismo lugar. */
+.menu [role="menuitemcheckbox"] {
+  position: relative;
+  padding-right: 2.5rem;
 }
 
-.menu [role="menuitemcheckbox"][aria-checked="true"]::before {
+.menu [role="menuitemcheckbox"][aria-checked="true"]::after {
   content: "✓";
+  position: absolute;
+  right: 0.9rem;
   color: var(--birome);
   font-weight: 700;
 }

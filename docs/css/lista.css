@@ -401,10 +401,12 @@ details[open] .resumen-total {
 .urgente::before {
   content: "";
   position: absolute;
-  inset: 0.1rem;
+  inset: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: auto;
   border: 2px solid var(--lapicera);
-  border-radius: var(--trazo-a-mano);
-  rotate: -100deg;
+  border-radius: 50%;
   mask: conic-gradient(#000 var(--trazado), transparent 0);
   transition: --trazado 0.2s ease-out;
 }

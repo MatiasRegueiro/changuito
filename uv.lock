@@ -8,7 +8,7 @@ exclude-newer-span = "P7D"
 
 [[package]]
 name = "changuito-pagina"
-version = "4.6.2"
+version = "4.6.3"
 source = { virtual = "." }
 
 [package.dev-dependencies]

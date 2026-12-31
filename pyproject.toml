@@ -2,7 +2,7 @@
 # pruebas en Chrome (tests/e2e) y las revisiones de los flujos de Actions.
 [project]
 name = "changuito-pagina"
-version = "4.6.2"
+version = "4.6.3"
 description = "Herramientas para probar la página de Changuito."
 requires-python = ">=3.12"
 dependencies = []
