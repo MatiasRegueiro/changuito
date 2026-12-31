@@ -1,5 +1,5 @@
 # Solo para desarrollar: la página no usa Python. Reúne lo que necesitan las
-# pruebas en Chrome (tests/e2e) y las revisiones de los flujos de Actions.
+# pruebas en los navegadores (tests/e2e) y las revisiones de los flujos de Actions.
 [project]
 name = "changuito-pagina"
 version = "4.7.3"

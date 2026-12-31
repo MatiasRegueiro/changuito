@@ -252,6 +252,51 @@ página.
 Las versiones nuevas de la página se bajan solas y se usan la próxima vez que la
 abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
 
+## Qué está probado y qué no
+
+Con cada cambio, GitHub recorre la página como lo haría una persona (91 escenas) en
+Chrome, en Firefox y en WebKit, el motor de Safari; y corre las pruebas unitarias de la
+lógica. El resultado de la última vez está en la pestaña **Actions** → **Pruebas**, y lo
+que cambió en cada versión, en [CHANGELOG.md](CHANGELOG.md).
+
+| Qué | Chrome | Firefox | Safari |
+|---|---|---|---|
+| Configuración inicial, entrar, salir, contraseñas, personas y token | sí | sí | sí |
+| Marcar, urgentes, filtros, buscar, categorías, pestañas y deshacer | sí | sí | sí |
+| Arrastrar con el mouse y orden libre | sí | sí | sí |
+| Arrastrar con el dedo | sí | en parte (1) | en parte (1) |
+| Agregar y editar productos, traer datos, Buscar en Día y parecidos | sí | sí | sí |
+| Precios: actualizar, comparar, descuentos, detalle y errores | sí | sí | sí |
+| Carrito, promos, tarjetas y lo que se vende por kilo | sí | sí | sí |
+| Cambios desde otro dispositivo | sí | sí | sí |
+| Sin conexión: seguir usándola, guardar después y abrirla | sí | sí | sí |
+| Sin conexión, sin haberla abierto antes ahí | sí | sí | no (2) |
+| Versión nueva, tema, diagnóstico, teclado y accesibilidad | sí | sí | sí |
+
+1. La página recibe los movimientos del dedo, pero no los hace el navegador: no se
+   prueba cómo decide él entre desplazar y arrastrar.
+2. La herramienta de pruebas no puede simular que vuelve la conexión en ese caso.
+
+En esas pruebas, GitHub y las tiendas son simulados, y el celular es un navegador de
+compu con pantalla chica y dedo. **No está probado** en un iPhone, una Mac ni un celular
+Android de verdad, más allá del uso de todos los días. El lector de precios se prueba con
+respuestas guardadas de las tiendas; con las tiendas de verdad, cada vez que se usa.
+
+### Limitaciones conocidas
+
+- **Precios**: son los de la tienda online, no los de una sucursal. No se cuentan los
+  descuentos de los bancos ni de las billeteras. Si una tienda cambia su página, sus
+  precios dejan de actualizarse hasta adaptar el lector.
+- **Navegadores**: se prueba en las versiones actuales y usa funciones que aparecieron
+  hasta mediados de 2024 (Chrome 120, Firefox 129 y Safari 17.5): en uno más viejo puede
+  verse mal o no andar.
+- **iPhone y iPad**: Safari borra lo que guardan las páginas que no se abren por una
+  semana, y hay que volver a entrar (la lista no se pierde: está en GitHub). No pasa si
+  la agregás a la pantalla de inicio (paso 8).
+- **Cantidades del carrito y tema**: son de cada dispositivo; no viajan con la lista.
+- **Un solo token para todos**: ver «Listas de cada persona», en [Seguridad](#seguridad).
+- **Sin conexión** no se pueden actualizar precios ni traer datos de un producto.
+
 ## Si algo falla
 
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
@@ -354,8 +399,8 @@ http://localhost:8000.
 | `herramientas/` | Lo que arma la página (`construir.mjs`, `sw.js`) y dibuja los íconos |
 | `tests/` | Pruebas unitarias y, en `e2e/`, las de punta a punta |
 
-Pruebas de punta a punta (en Chrome, con GitHub y el lector simulados, en la
-compu y en un celular), con [uv](https://docs.astral.sh/uv/), que instala
+Pruebas de punta a punta (con GitHub y el lector simulados, en la compu y en un
+celular), con [uv](https://docs.astral.sh/uv/), que instala
 Python y Playwright con las versiones exactas de `uv.lock`:
 
 ```
@@ -363,14 +408,15 @@ uv run playwright install chromium   # solo la primera vez
 npm run construir                    # prueba la página construida
 uv run pytest -n auto                # todas, varias a la vez
 uv run pytest -k carrito             # solo las del carrito
+MOTOR=webkit uv run pytest -n auto   # en Safari (o firefox); antes, instalarlo como chromium
 uv run tests/e2e/medir.py            # cuánto tarda en un celular lento
 ```
 
 Usan una lista inventada (`tests/e2e/lista-de-ejemplo.json`) y dejan capturas
 de pantalla en una carpeta temporal (o en `$CAPTURAS`).
 
-En GitHub, el flujo **Pruebas** corre todo esto con cada cambio de código (si la
-prueba en Chrome falla, guarda las capturas), **Seguridad** lo revisa con CodeQL
+En GitHub, el flujo **Pruebas** corre todo esto con cada cambio de código, en los tres
+navegadores (si algo falla, guarda las capturas), **Seguridad** lo revisa con CodeQL
 y **Publicar** arma la página y la publica. Dependabot propone las versiones
 nuevas de las herramientas una vez por mes.
 
@@ -383,4 +429,6 @@ cartelito amarillo abajo a la izquierda.
 Las pruebas del lector de precios están en el repositorio `changuito-datos`.
 
 Fuentes: Atkinson Hyperlegible Next y Kalam (SIL OFL, en `docs/fuentes/LICENCIAS`).
-Argon2id: hash-wasm (MIT). Las licencias se publican con la página, en `LICENCIAS/`.
+Argon2id: hash-wasm (MIT). Las licencias se publican con la página, en `LICENCIAS/`. Las
+herramientas para desarrollar (esbuild, ESLint, axe-core, Playwright, pytest...) no se
+publican.

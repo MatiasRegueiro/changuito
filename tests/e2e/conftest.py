@@ -28,10 +28,11 @@ from simulacion import FIDEOS_C, PRECIOS, SITIO, TOKEN, GitHubSimulado, servir
 # caído, token vencido y pedidos sin conexión (todo simulado).
 ESPERADOS = re.compile(r"status of (401|403|404|409|503)|ERR_(FAILED|CONNECTION_REFUSED)")
 if MOTOR != "chromium":
-    # Los otros dicen menos; y al sacar una captura, Playwright prueba un estilo en Safari.
+    # Los otros dicen menos. En Safari, además, Playwright prueba un estilo al sacar una
+    # captura, y el navegador anota si mide algo recién en el cuadro siguiente.
     ESPERADOS = re.compile(
         "Failed to (load resource|preconnect)|Cross-Origin Request Blocked"
-        "|Refused to apply a stylesheet"
+        "|Refused to apply a stylesheet|ResizeObserver loop"
     )
 CELULAR: dict[str, Any] = {
     "viewport": {"width": 390, "height": 844},
