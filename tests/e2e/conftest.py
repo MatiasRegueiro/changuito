@@ -24,9 +24,15 @@ from playwright.sync_api import (
 )
 from simulacion import FIDEOS_C, PRECIOS, SITIO, TOKEN, GitHubSimulado, servir
 
-# Respuestas esperadas: archivos que todavía no existen, conflictos, GitHub caído,
-# token vencido y pedidos sin conexión (todo simulado).
-ESPERADOS = re.compile(r"status of (401|404|409|503)|ERR_FAILED|ERR_INTERNET_DISCONNECTED")
+# Errores esperados en la consola: archivos que todavía no existen, conflictos, GitHub
+# caído, token vencido y pedidos sin conexión (todo simulado).
+ESPERADOS = re.compile(r"status of (401|404|409|503)|ERR_(FAILED|CONNECTION_REFUSED)")
+if MOTOR != "chromium":
+    # Los otros dicen menos; y al sacar una captura, Playwright prueba un estilo en Safari.
+    ESPERADOS = re.compile(
+        "Failed to (load resource|preconnect)|Cross-Origin Request Blocked"
+        "|Refused to apply a stylesheet"
+    )
 CELULAR: dict[str, Any] = {
     "viewport": {"width": 390, "height": 844},
     "device_scale_factor": 2,

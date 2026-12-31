@@ -48,7 +48,7 @@ def salir(page: Page) -> None:
 
 def producto(page: Page, nombre: str) -> Locator:
     """La fila de un producto."""
-    return page.locator(".producto").filter(
+    return page.locator(".producto:not(.yendose)").filter(
         has=page.locator(".principal", has_text=re.compile(f"^{re.escape(nombre)}$"))
     )
 
@@ -144,11 +144,9 @@ def empezar_a_arrastrar(page: Page, origen: Locator) -> None:
 
 TOCAR = """([tipo, x, y]) => {
   if (tipo === "touchStart") window.tocado = document.elementFromPoint(x, y);
-  const dedo = new Touch({ identifier: 1, target: window.tocado, clientX: x, clientY: y });
-  const touches = tipo === "touchEnd" ? [] : [dedo];
-  window.tocado.dispatchEvent(new TouchEvent(tipo.toLowerCase(), {
-    touches, targetTouches: touches, changedTouches: [dedo], bubbles: true, cancelable: true,
-  }));
+  const evento = new Event(tipo.toLowerCase(), { bubbles: true, cancelable: true });
+  evento.touches = tipo === "touchEnd" ? [] : [{ clientX: x, clientY: y }];
+  window.tocado.dispatchEvent(evento);
 }"""
 
 

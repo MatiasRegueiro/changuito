@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+from ayudas import MOTOR
 from playwright.sync_api import Route
 
 SITIO = Path(__file__).resolve().parents[2] / "sitio"
@@ -340,7 +341,8 @@ class GitHubSimulado:
             if not archivo:
                 return responder(route, 404, {"message": "Not Found"})
             etag = f'"{archivo["sha"]}"'
-            if pedido.headers.get("if-none-match") == etag:
+            # Playwright no puede contestar «no cambió» en Safari: se manda de nuevo.
+            if pedido.headers.get("if-none-match") == etag and MOTOR != "webkit":
                 return route.fulfill(status=304, headers=CORS)
             if "raw" in pedido.headers.get("accept", ""):
                 tipo = "application/vnd.github.raw+json; charset=utf-8"
@@ -408,11 +410,11 @@ class _Silencioso(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def servir(carpeta: Path) -> tuple[http.server.ThreadingHTTPServer, str]:
+def servir(carpeta: Path, puerto: int = 0) -> tuple[http.server.ThreadingHTTPServer, str]:
     """Publica ``carpeta`` en esta compu; devuelve el servidor y su dirección."""
     if not (SITIO / "index.html").exists():
         sys.exit("Falta construir la página: npm run construir")
     manejador = functools.partial(_Silencioso, directory=str(carpeta))
-    servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), manejador)
+    servidor = http.server.ThreadingHTTPServer(("127.0.0.1", puerto), manejador)
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     return servidor, f"http://127.0.0.1:{servidor.server_port}/"

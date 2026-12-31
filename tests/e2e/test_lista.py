@@ -204,6 +204,7 @@ def test_si_llegan_precios_el_arrastre_no_se_corta(abrir: Abrir, github: GitHubS
     expect(page.locator(".arrastrando")).to_have_count(1)
     destino = caja_de(categoria(page, "Bebidas").locator("h2"))
     page.mouse.move(destino["x"] + 20, destino["y"] + 8, steps=8)
+    page.mouse.move(destino["x"] + 22, destino["y"] + 8, steps=2)
     page.mouse.up()
     expect(
         categoria(page, "Bebidas").locator(".principal", has_text="Salsa para pizza")

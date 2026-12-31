@@ -22,12 +22,42 @@ def copia(tmp_path: Path) -> Path:
     return shutil.copytree(SITIO, tmp_path / "sitio")
 
 
+class Internet:
+    """La conexión: cuando se corta, no contestan ni la página publicada ni GitHub."""
+
+    def __init__(self, copia: Path, github: GitHubSimulado) -> None:
+        self.copia = copia
+        self.github = github
+        self.servidor, self.direccion = servir(copia)
+
+    def _apagar(self) -> None:
+        self.servidor.shutdown()
+        self.servidor.server_close()
+
+    def cortar(self, page: Page) -> None:
+        self._apagar()
+        page.context.unroute("https://api.github.com/**")
+        page.context.route("https://api.github.com/**", lambda ruta: ruta.abort())
+
+    def volver(self, page: Page) -> None:
+        self.servidor, _ = servir(self.copia, self.servidor.server_port)
+        page.context.unroute("https://api.github.com/**")
+        page.context.route("https://api.github.com/**", self.github.atender)
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+
+
 @pytest.fixture
-def sitio(copia: Path) -> Iterator[str]:
+def internet(copia: Path, github: GitHubSimulado) -> Iterator[Internet]:
+    """La conexión de la prueba."""
+    internet = Internet(copia, github)
+    yield internet
+    internet.servidor.shutdown()
+
+
+@pytest.fixture
+def sitio(internet: Internet) -> str:
     """La dirección de esa copia."""
-    servidor, direccion = servir(copia)
-    yield direccion
-    servidor.shutdown()
+    return internet.direccion
 
 
 def publicar_otra_version(copia: Path, nombre: str) -> None:
@@ -38,21 +68,6 @@ def publicar_otra_version(copia: Path, nombre: str) -> None:
         archivo.write_text(archivo.read_text("utf-8").replace(encontrada[1], nombre), "utf-8")
 
 
-def cortar(page: Page) -> None:
-    """Se corta Internet."""
-    page.context.set_offline(True)
-    page.context.unroute("https://api.github.com/**")
-    page.context.route("https://api.github.com/**", lambda ruta: ruta.abort())
-
-
-def volver(page: Page, github: GitHubSimulado) -> None:
-    """Vuelve Internet."""
-    page.context.unroute("https://api.github.com/**")
-    page.context.route("https://api.github.com/**", github.atender)
-    page.context.set_offline(False)
-    page.evaluate("window.dispatchEvent(new Event('online'))")
-
-
 def guardada_en_el_dispositivo(page: Page) -> None:
     """Espera a que la página quede guardada y la vuelve a abrir desde ahí."""
     page.evaluate("async () => { await navigator.serviceWorker.ready; }")
@@ -60,13 +75,15 @@ def guardada_en_el_dispositivo(page: Page) -> None:
     expect(page.locator(".producto").first).to_be_visible(timeout=10000)
 
 
-def test_los_cambios_quedan_y_se_guardan_despues(abrir: Abrir, github: GitHubSimulado) -> None:
+def test_los_cambios_quedan_y_se_guardan_despues(
+    abrir: Abrir, github: GitHubSimulado, internet: Internet
+) -> None:
     page = abrir(service_workers="allow")
     guardada_en_el_dispositivo(page)
     banana = producto(page, "Banana")
     antes = banana.get_attribute("data-estado") or ""
     page.wait_for_timeout(800)
-    cortar(page)
+    internet.cortar(page)
     banana.locator(".tilde").click()
     banda = page.locator("#banda")
     expect(banda).to_contain_text("Sin conexión", timeout=10000)
@@ -76,12 +93,12 @@ def test_los_cambios_quedan_y_se_guardan_despues(abrir: Abrir, github: GitHubSim
     expect(banana).to_be_visible(timeout=10000)
     expect(banana).not_to_have_attribute("data-estado", antes)
     assert github.producto("Banana")["estado"] == antes, "no se pudo haber guardado"
-    volver(page, github)
+    internet.volver(page)
     hasta_que(page, lambda: github.producto("Banana")["estado"] != antes, "se guardó")
     expect(banda).to_be_hidden()
 
 
-def test_abrir_sin_copia_y_sin_conexion(abrir: Abrir, github: GitHubSimulado) -> None:
+def test_abrir_sin_copia_y_sin_conexion(abrir: Abrir, internet: Internet) -> None:
     """Al volver Internet, la lista carga sola."""
     page = abrir(service_workers="allow")
     guardada_en_el_dispositivo(page)
@@ -89,11 +106,11 @@ def test_abrir_sin_copia_y_sin_conexion(abrir: Abrir, github: GitHubSimulado) ->
       const copias = Object.keys(localStorage).filter((k) => k.startsWith('changuito:copia:'));
       for (const clave of copias) localStorage.removeItem(clave);
     }""")
-    cortar(page)
+    internet.cortar(page)
     page.reload()
     expect(page.locator("#banda")).to_contain_text("No hay conexión", timeout=10000)
     expect(page.locator(".producto")).to_have_count(0)
-    volver(page, github)
+    internet.volver(page)
     expect(page.locator(".producto")).to_have_count(140, timeout=10000)
     expect(page.locator("#banda")).to_be_hidden()
     expect(page.locator("#contenido")).not_to_have_attribute("inert", "")

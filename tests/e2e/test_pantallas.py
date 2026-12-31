@@ -42,15 +42,16 @@ def test_en_una_tableta_los_interruptores_estan_en_el_menu(abrir: Abrir) -> None
 def test_los_precios_quedan_alineados(abrir: Abrir) -> None:
     """Entre sí, tengan o no el ícono al lado, y con el nombre del producto."""
     page = abrir()
-    derecha = "e => Math.round(e.getBoundingClientRect().right)"
-    base = "e => Math.round(e.getBoundingClientRect().bottom)"
-    precios = [
-        producto(page, nombre).locator('[data-columna="principal"] .monto')
-        for nombre in ("Arroz parboil en bolsa", "Fideos tirabuzón")
-    ]
-    assert len({precio.evaluate(derecha) for precio in precios}) == 1
-    nombre = producto(page, "Fideos tirabuzón").locator(".principal")
-    assert abs(nombre.evaluate(base) - precios[1].evaluate(base)) <= 1
+    medir = """filas => filas.map((fila) => {
+      const nombre = fila.querySelector(".principal").getBoundingClientRect();
+      const precio = fila.querySelector(".precio .monto").getBoundingClientRect();
+      const lugar = Math.round(fila.getBoundingClientRect().right - precio.right);
+      return { lugar, desnivel: precio.bottom - nombre.bottom };
+    })"""
+    filas = page.locator(".producto.con-precio").evaluate_all(medir)
+    assert len(filas) == 3
+    assert len({fila["lugar"] for fila in filas}) == 1, filas
+    assert all(abs(fila["desnivel"]) <= 1 for fila in filas), filas
 
 
 def test_lo_que_se_elimina_se_funde(abrir: Abrir) -> None:

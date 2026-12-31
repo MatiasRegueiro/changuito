@@ -322,13 +322,14 @@ def test_cambios_desde_otra_compu_se_combinan(abrir: Abrir, github: GitHubSimula
 # --- Diagnóstico ---------------------------------------------------------------------------
 
 
-def test_el_informe_no_dice_nada_privado(
-    abrir: Abrir, github: GitHubSimulado, errores: list[str]
-) -> None:
+def test_el_informe_no_dice_nada_privado(abrir: Abrir, github: GitHubSimulado) -> None:
     page = abrir()
     producto(page, "Leche descremada").locator(".tilde").click()
     hasta_que(page, lambda: github.guardados, "se guardó")
-    page.evaluate("setTimeout(() => { throw new Error('una falla inesperada'); })")
+    page.evaluate("""() => {
+      const error = new Error("una falla inesperada");
+      window.dispatchEvent(new ErrorEvent("error", { error }));
+    }""")
     ajustes = abrir_ajustes(page, "Diagnóstico")
     expect(page.locator("#informe")).to_have_value(re.compile("una falla inesperada"))
     captura(page, "ajustes-diagnostico")
@@ -345,7 +346,6 @@ def test_el_informe_no_dice_nada_privado(
         assert esperado in informe, f"falta «{esperado}» en:\n{informe}"
     for privado in (TOKEN, "Leche", "Matías", "carrefour.com.ar", "mate con tostadas"):
         assert privado not in informe
-    errores.clear()  # El único es el que se provocó.
 
 
 def test_el_modo_detallado_se_ve_y_se_apaga(abrir: Abrir) -> None:
