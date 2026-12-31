@@ -3,6 +3,14 @@
 Qué cambió en cada versión de la página, de la más nueva a la más vieja. La versión
 que estás usando figura en **Ajustes → Diagnóstico**.
 
+## 4.7.5 (31/12/2026)
+
+**Corregido**
+
+- En algunas pantallas, al círculo de urgente le faltaba un pedacito arriba, y en los
+  productos no urgentes se veía un punto rojo sobre el signo. Ahora el círculo se dibuja
+  entero, y solo en los urgentes.
+
 ## 4.7.4 (31/12/2026)
 
 **Corregido**

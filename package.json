@@ -1,6 +1,6 @@
 {
   "name": "changuito",
-  "version": "4.7.4",
+  "version": "4.7.5",
   "private": true,
   "description": "Listas de compras por persona, con pestañas por comercio y precios de Carrefour, Día y Farmacity.",
   "type": "module",

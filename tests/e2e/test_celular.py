@@ -278,15 +278,17 @@ def test_en_el_menu_todas_las_opciones_empiezan_en_el_mismo_lugar(cel: Page) -> 
 
 
 def test_el_simbolo_de_urgente_es_un_circulo(cel: Page) -> None:
-    fila = producto(cel, "Leche descremada")
-    fila.locator(".urgente").tap()
-    expect(fila.locator(".urgente")).to_have_attribute("aria-pressed", "true")
-    circulo = fila.locator(".urgente").evaluate(
-        """e => {
-          const { width, height, borderTopLeftRadius: radio } = getComputedStyle(e, "::before");
-          return { width, height, radio };
-        }"""
-    )
-    assert circulo["width"] == circulo["height"]
-    assert circulo["radio"] == "50%"
+    """Entero cuando es urgente; si no, no se dibuja nada."""
+    urgente = producto(cel, "Leche descremada").locator(".urgente")
+    circulo = """e => {
+      const { width, height, borderTopLeftRadius, maskImage, opacity, scale } =
+        getComputedStyle(e, "::before");
+      return { redondo: width === height && borderTopLeftRadius === "50%",
+               sinRecortes: maskImage === "none", opacity, scale };
+    }"""
+    entero = {"redondo": True, "sinRecortes": True, "opacity": "1", "scale": "1"}
+    assert urgente.evaluate(circulo)["opacity"] == "0"
+    urgente.tap()
+    expect(urgente).to_have_attribute("aria-pressed", "true")
+    hasta_que(cel, lambda: urgente.evaluate(circulo) == entero, "se dibujó el círculo")
     captura(cel, "celular-urgente")

@@ -363,13 +363,6 @@ details[open] .resumen-total {
   text-decoration: line-through 2px var(--birome);
 }
 
-/* Cuánto se ve del círculo de «urgente» (al marcarlo, se dibuja). */
-@property --trazado {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 0%;
-}
-
 .urgente,
 .editar {
   position: relative;
@@ -402,17 +395,19 @@ details[open] .resumen-total {
   color: var(--lapicera);
 }
 
+/* El círculo: crece al marcarlo. */
 .urgente::before {
   content: "";
   position: absolute;
   inset: 0;
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 1.625rem;
+  height: 1.625rem;
   margin: auto;
   border: 2px solid var(--lapicera);
   border-radius: 50%;
-  mask: conic-gradient(#000 var(--trazado), transparent 0);
-  transition: --trazado 0.2s ease-out;
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity 0.2s ease-out, scale 0.2s ease-out;
 }
 
 .urgente[aria-pressed="true"] {
@@ -421,7 +416,8 @@ details[open] .resumen-total {
 }
 
 .urgente[aria-pressed="true"]::before {
-  --trazado: 100%;
+  opacity: 1;
+  scale: 1;
 }
 
 .editar {
