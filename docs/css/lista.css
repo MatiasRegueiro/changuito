@@ -506,10 +506,16 @@ details[open] .resumen-total {
     padding-bottom: 5rem;
   }
 
-  /* Lo que no está en pantalla no se dibuja hasta que hace falta. */
+  /* Lo que no está en pantalla no se dibuja hasta que hace falta. Entera, para
+     saber cuánto mide todo, la lista ocupa exactamente lo mismo («contain»). */
   .categoria {
+    contain: layout style paint;
     content-visibility: auto;
     contain-intrinsic-size: auto 24rem;
+  }
+
+  .hoja.entera .categoria {
+    content-visibility: visible;
   }
 
   .categoria.destino {

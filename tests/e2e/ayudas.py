@@ -114,6 +114,18 @@ def menu(page: Page, opcion: str | None = None) -> Locator:
     return elegida
 
 
+def quieta(page: Page) -> None:
+    """Espera a que la página termine de deslizarse y las animaciones, de verse."""
+    page.evaluate("""async () => {
+      const cuadro = () => new Promise((listo) => requestAnimationFrame(listo));
+      for (let iguales = 0, antes = NaN; iguales < 10; antes = scrollY) {
+        await cuadro();
+        iguales = scrollY === antes ? iguales + 1 : 0;
+      }
+      await Promise.all(document.getAnimations().map(({ finished }) => finished));
+    }""")
+
+
 def caja_de(elemento: Locator) -> FloatRect:
     """Dónde está un elemento, cuando termina de deslizarse hasta su lugar."""
     elemento.element_handle().wait_for_element_state("stable")

@@ -104,8 +104,13 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  /* Lo que se desliza hasta quedar a la vista no queda tapado por el encabezado fijo. */
-  scroll-padding-top: calc(var(--alto-fijo, 0px) + 0.75rem);
+  /* Lo que se desliza hasta quedar a la vista no queda tapado por el encabezado fijo
+     ni, abajo, por un aviso (y, en el celular, el botón flotante). */
+  scroll-padding: calc(var(--alto-fijo, 0px) + 0.75rem) 0 5.5rem;
+
+  @media (max-width: 40rem) {
+    scroll-padding-bottom: 9.5rem;
+  }
 }
 
 body {

@@ -3,6 +3,14 @@
 Qué cambió en cada versión de la página, de la más nueva a la más vieja. La versión
 que estás usando figura en **Ajustes → Diagnóstico**.
 
+## 4.7.1 (31/12/2026)
+
+**Corregido**
+
+- En el celular, al agregar un producto o al tocar uno de los que no se pudieron
+  actualizar, la lista se deslizaba a otro lugar y el producto no se veía. Y si quedaba
+  abajo de todo, lo tapaban el aviso y el botón «Agregar producto».
+
 ## 4.7.0 (31/12/2026)
 
 Revisión completa: cada función se volvió a probar, también en Firefox y en el motor

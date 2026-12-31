@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ayudas import abrir_ajustes, entrar, menu
+from ayudas import abrir_ajustes, entrar, menu, quieta
 from conftest import CELULAR, Abrir
 from playwright.sync_api import Page, expect
 
@@ -17,7 +17,7 @@ PROBLEMAS = """async () => {
 
 def revisar(page: Page, donde: str) -> None:
     """No tiene que haber ningún problema."""
-    page.wait_for_timeout(300)  # Que termine de aparecer: a medias, el contraste es otro.
+    quieta(page)  # Mientras aparece, el contraste es otro.
     problemas = page.evaluate(PROBLEMAS)
     assert not problemas, f"{donde}: {problemas}"
 

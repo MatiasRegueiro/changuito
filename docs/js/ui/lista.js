@@ -178,7 +178,18 @@ export class VistaLista {
       this.#buscador.value = "";
       this.#elegirFiltro("todo");
     }
+    this.#dibujarEntera();
     senalar(fila);
+  }
+
+  /**
+   * En el celular, las categorías lejanas no se dibujan y el navegador supone cuánto
+   * miden (ver lista.css): para deslizarse justo hasta un producto hay que dibujar
+   * todas. Después lo recuerda.
+   */
+  #dibujarEntera() {
+    this.#hoja.classList.add("entera");
+    requestAnimationFrame(() => requestAnimationFrame(() => this.#hoja.classList.remove("entera")));
   }
 
   enfocarBuscador() {

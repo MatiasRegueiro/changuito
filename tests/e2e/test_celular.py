@@ -1,5 +1,7 @@
 """En un celular: todo entra a lo ancho y se maneja con el dedo."""
 
+import re
+
 import pytest
 from ayudas import (
     Dedo,
@@ -9,9 +11,12 @@ from ayudas import (
     captura,
     categoria,
     deshacer,
+    guardar_producto,
+    hasta_que,
     menu,
     pestania,
     producto,
+    quieta,
 )
 from conftest import CELULAR, Abrir
 from playwright.sync_api import Page, expect
@@ -100,7 +105,7 @@ def test_tocar_marca_y_desplazar_no_arrastra(cel: Page, github: GitHubSimulado) 
     expect(banana).not_to_have_attribute("data-estado", estado)
     cel.wait_for_timeout(900)
     jugo = producto(cel, "Jugo de naranja")
-    jugo.scroll_into_view_if_needed()
+    cel.evaluate("(y) => scrollBy(0, y)", caja_de(jugo)["y"] - 300)
     caja = caja_de(jugo.locator(".tilde"))
     dedo, x, y = Dedo(cel), caja["x"] + 20, caja["y"] + caja["height"] / 2
     dedo.apoyar(x, y, espera=0)
@@ -146,17 +151,37 @@ def test_con_el_dedo_en_el_borde_la_lista_se_desliza_sola(cel: Page) -> None:
     dedo.apoyar(x, caja["y"] + caja["height"] / 2)
     antes = cel.evaluate("scrollY")
     dedo.mover(x, 820)
-    cel.wait_for_timeout(900)
-    assert cel.evaluate("scrollY") > antes + 100
+    hasta_que(cel, lambda: cel.evaluate("scrollY") > antes + 300, "se deslizó")
     dedo.mover(x, 420)
     cel.wait_for_timeout(100)
-    debajo = cel.evaluate(
-        "(x) => document.elementFromPoint(x, 420).closest('.categoria')"
-        ".querySelector('h2').textContent",
+    # Justo ahí puede haber quedado el espacio entre dos categorías.
+    y, debajo = cel.evaluate(
+        """(x) => [420, 470, 520]
+          .map((y) => [y, document.elementFromPoint(x, y).closest(".categoria")])
+          .filter(([, categoria]) => categoria)
+          .map(([y, categoria]) => [y, categoria.querySelector("h2").textContent])[0]""",
         x,
     )
+    dedo.mover(x, y)
     dedo.levantar()
     expect(aviso(cel)).to_contain_text(f"«Jugo de naranja» pasó a {debajo}.")
+
+
+def test_lo_que_se_senala_queda_a_la_vista(cel: Page) -> None:
+    """Aunque esté lejos: las categorías que no se ven todavía no están dibujadas."""
+    for nombre, lugar in (("Vinagre de prueba", -1), ("Aceite de prueba", 0)):
+        cel.click("#agregar-producto")
+        cel.fill("#producto-nombre", nombre)
+        opciones = cel.locator("#producto-categoria option:not([hidden])").all_text_contents()[:-1]
+        cel.select_option("#producto-categoria", label=opciones[lugar])
+        guardar_producto(cel)
+        nuevo = producto(cel, nombre)
+        expect(nuevo).to_have_class(re.compile("recien-movido"))
+        quieta(cel)
+        captura(cel, f"celular-senalado{lugar}")
+        fila, encabezado = caja_de(nuevo), caja_de(cel.locator(".encabezado-lista"))
+        assert encabezado["y"] + encabezado["height"] < fila["y"]
+        assert fila["y"] + fila["height"] < caja_de(aviso(cel))["y"]
 
 
 def test_modo_oscuro(cel: Page) -> None:
