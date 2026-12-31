@@ -326,7 +326,6 @@ def test_el_informe_no_dice_nada_privado(
     abrir: Abrir, github: GitHubSimulado, errores: list[str]
 ) -> None:
     page = abrir()
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     producto(page, "Leche descremada").locator(".tilde").click()
     hasta_que(page, lambda: github.guardados, "se guardó")
     page.evaluate("setTimeout(() => { throw new Error('una falla inesperada'); })")
@@ -335,7 +334,7 @@ def test_el_informe_no_dice_nada_privado(
     captura(page, "ajustes-diagnostico")
     page.click("#copiar-informe")
     expect(ajustes.locator(".aviso-ok")).to_have_text("Informe copiado.")
-    informe = page.evaluate("navigator.clipboard.readText()")
+    informe = page.input_value("#informe")
     for esperado in (
         "Changuito ",
         "140 productos",

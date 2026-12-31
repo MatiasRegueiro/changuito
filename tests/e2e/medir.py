@@ -10,10 +10,9 @@ toque hasta que la pantalla muestra el resultado. Menos de 100 se siente
 instantáneo.
 """
 
-import os
 import statistics
 
-from conftest import CELULAR, configurar, contexto_nuevo
+from conftest import CELULAR, configurar, contexto_nuevo, lanzar
 from playwright.sync_api import Page, expect, sync_playwright
 from simulacion import SITIO, GitHubSimulado, servir
 
@@ -55,7 +54,7 @@ def main() -> None:
     servidor, direccion = servir(SITIO)
     github = GitHubSimulado()
     with sync_playwright() as p:
-        navegador = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        navegador = lanzar(p)
         contexto = contexto_nuevo(navegador, github, service_workers="allow", **CELULAR)
         page = contexto.new_page()
         configurar(page, direccion)

@@ -11,6 +11,8 @@ from pathlib import Path
 from playwright.sync_api import FloatRect, Locator, Page, expect
 
 CAPTURAS = Path(os.environ.get("CAPTURAS") or Path(tempfile.gettempdir()) / "changuito-capturas")
+# Con qué navegador se prueba: chromium, firefox o webkit (el motor de Safari).
+MOTOR = os.environ.get("MOTOR") or "chromium"
 CLAVES = {"Matías": "mate con tostadas", "Sofi": "otra frase larga"}
 
 
@@ -140,14 +142,31 @@ def empezar_a_arrastrar(page: Page, origen: Locator) -> None:
     page.mouse.move(a["x"] + 15, a["y"] + a["height"] / 2, steps=3)
 
 
+TOCAR = """([tipo, x, y]) => {
+  if (tipo === "touchStart") window.tocado = document.elementFromPoint(x, y);
+  const dedo = new Touch({ identifier: 1, target: window.tocado, clientX: x, clientY: y });
+  const touches = tipo === "touchEnd" ? [] : [dedo];
+  window.tocado.dispatchEvent(new TouchEvent(tipo.toLowerCase(), {
+    touches, targetTouches: touches, changedTouches: [dedo], bubbles: true, cancelable: true,
+  }));
+}"""
+
+
 class Dedo:
-    """Un dedo sobre la pantalla de un celular."""
+    """Un dedo sobre la pantalla de un celular.
+
+    En Chrome el toque es de verdad: el navegador decide si desplaza la página, marca
+    o arrastra. Los otros no lo permiten: ahí la página recibe los eventos del toque.
+    """
 
     def __init__(self, page: Page) -> None:
         self.page = page
-        self.cdp = page.context.new_cdp_session(page)
+        self.cdp = page.context.new_cdp_session(page) if MOTOR == "chromium" else None
 
     def _tocar(self, tipo: str, x: float = 0, y: float = 0) -> None:
+        if not self.cdp:
+            self.page.evaluate(TOCAR, [tipo, x, y])
+            return
         puntos = [] if tipo == "touchEnd" else [{"x": x, "y": y}]
         self.cdp.send("Input.dispatchTouchEvent", {"type": tipo, "touchPoints": puntos})
 

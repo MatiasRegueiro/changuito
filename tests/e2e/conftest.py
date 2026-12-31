@@ -13,8 +13,15 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from ayudas import CLAVES, captura, entrar
-from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+from ayudas import CLAVES, MOTOR, captura, entrar
+from playwright.sync_api import (
+    Browser,
+    BrowserContext,
+    Page,
+    Playwright,
+    expect,
+    sync_playwright,
+)
 from simulacion import FIDEOS_C, PRECIOS, SITIO, TOKEN, GitHubSimulado, servir
 
 # Respuestas esperadas: archivos que todavía no existen, conflictos, GitHub caído,
@@ -23,19 +30,26 @@ ESPERADOS = re.compile(r"status of (401|404|409|503)|ERR_FAILED|ERR_INTERNET_DIS
 CELULAR: dict[str, Any] = {
     "viewport": {"width": 390, "height": 844},
     "device_scale_factor": 2,
-    "is_mobile": True,
     "has_touch": True,
 }
+if MOTOR != "firefox":  # No sabe hacer de celular: solo la pantalla chica y el dedo.
+    CELULAR["is_mobile"] = True
 
 Abrir = Callable[..., Page]
 FALLO = pytest.StashKey[bool]()
 
 
+def lanzar(p: Playwright) -> Browser:
+    """Abre el navegador elegido en ``$MOTOR`` (con ``$CHROME``, el Chrome de esta compu)."""
+    chrome = os.environ.get("CHROME") if MOTOR == "chromium" else None
+    return p[MOTOR].launch(executable_path=chrome)
+
+
 @pytest.fixture(scope="session")
 def navegador() -> Iterator[Browser]:
-    """Chrome, uno para todas las pruebas."""
+    """El navegador, uno para todas las pruebas."""
     with sync_playwright() as p:
-        navegador = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        navegador = lanzar(p)
         yield navegador
         navegador.close()
 

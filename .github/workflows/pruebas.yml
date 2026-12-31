@@ -47,12 +47,24 @@ jobs:
         run: npm audit
 
   navegador:
-    name: Punta a punta (Chrome, compu y celular)
+    name: Punta a punta (${{ matrix.navegador }}, compu y celular)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    continue-on-error: ${{ matrix.motor != 'chromium' }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - navegador: Chrome
+            motor: chromium
+          - navegador: Firefox
+            motor: firefox
+          - navegador: Safari # Su motor, WebKit, en Linux.
+            motor: webkit
     env:
+      MOTOR: ${{ matrix.motor }}
       UV_LOCKED: "1" # Usa exactamente las versiones de uv.lock.
     steps:
       - name: Descargar el repositorio
@@ -83,6 +95,10 @@ jobs:
       - name: Construir la página
         run: npm ci --ignore-scripts && npm run construir
 
+      - name: Instalar el navegador
+        if: matrix.motor != 'chromium' # Chrome ya viene.
+        run: uv run playwright install --with-deps "$MOTOR"
+
       - name: Recorrer la app como una persona
         env:
           CHROME: /usr/bin/google-chrome
@@ -93,7 +109,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: capturas
+          name: capturas-${{ matrix.motor }}
           path: ${{ runner.temp }}/capturas
           if-no-files-found: ignore
           retention-days: 7

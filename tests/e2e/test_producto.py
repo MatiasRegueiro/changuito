@@ -56,12 +56,13 @@ def test_traer_datos_en_farmacity_con_categoria_nueva(abrir: Abrir, github: GitH
 def test_al_pegar_el_link_se_completa_todo(abrir: Abrir) -> None:
     """También el link de Día y la categoría: la de los otros productos de ese rubro."""
     page = abrir()
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.fill("#buscar", NUEVO_C + "?skuId=1")
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.press("ControlOrMeta+X")
     page.click("#agregar-producto")
     expect(page.locator("#producto-link")).to_be_focused()
     expect(page.locator("#producto-categoria")).to_have_value("")  # «Elegí una…»
-    page.evaluate("link => navigator.clipboard.writeText(link)", NUEVO_C + "?skuId=1")
-    page.keyboard.press("Control+V")
+    page.keyboard.press("ControlOrMeta+V")
     ayuda = page.locator("#ayuda-tiendas")
     expect(ayuda).to_contain_text("Arrancando la consulta…")
     expect(page.locator("#producto-link")).to_have_value(NUEVO_C)

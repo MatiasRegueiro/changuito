@@ -181,7 +181,9 @@ FICHAS: dict[str, dict[str, Any]] = {
 }
 CORS = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "*",
+    "Access-Control-Allow-Headers": (
+        "Authorization, Content-Type, If-None-Match, X-GitHub-Api-Version"
+    ),
     "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
     "Access-Control-Expose-Headers": "ETag",
 }
