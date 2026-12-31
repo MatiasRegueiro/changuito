@@ -583,7 +583,7 @@
   .encabezado-fila {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.5rem 0.25rem;
+    gap: 0.5rem;
     padding-block: 0.5rem 0.75rem;
   }
 
@@ -600,17 +600,52 @@
     justify-self: end;
   }
 
-  /* El botón (solo el ícono, salvo mientras actualiza) y, al lado, el aviso. */
+  /* El botón (solo el ícono, salvo mientras actualiza) y, al lado, el aviso. Si el
+     total del carrito es largo, se achican ellos. */
   .actualizar-caja {
     order: 3;
     display: flex;
-    gap: 0.5rem;
+    align-items: center;
     min-width: 0;
+  }
+
+  #actualizar-precios {
+    min-width: 0;
+    padding-inline: 0.75rem;
+  }
+
+  #actualizar-precios:not(.actualizando) {
+    flex: none;
+    min-width: 2.75rem;
+  }
+
+  #actualizar-precios .icono {
+    flex: none;
+  }
+
+  #actualizar-precios > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .estado-precios {
     position: static;
+    min-width: 0;
     translate: none;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .estado-precios p:not(:empty) {
+    min-width: 0;
+    margin-left: 0.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Los 44 px son para el dedo: el ícono ocupa la mitad. */
+  .ver-fallidos {
+    margin-inline: -0.5rem;
   }
 
   .boton-carrito {

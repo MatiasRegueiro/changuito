@@ -1,6 +1,7 @@
 """En un celular: todo entra a lo ancho y se maneja con el dedo."""
 
 import re
+from itertools import pairwise
 
 import pytest
 from ayudas import (
@@ -19,7 +20,7 @@ from ayudas import (
     quieta,
 )
 from conftest import CELULAR, Abrir
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 from simulacion import GitHubSimulado
 
 
@@ -53,6 +54,45 @@ def test_todo_entra_en_la_pantalla(cel: Page) -> None:
                      > f.querySelector('.tilde').getBoundingClientRect().top + 10)
       .map((f) => f.querySelector('.principal').textContent)""")
     assert not partidas, f"filas partidas: {partidas[:5]}"
+
+
+def test_los_precios_no_tapan_el_carrito(cel: Page, github: GitHubSimulado) -> None:
+    """Ni mientras se actualizan ni con el aviso al lado, aunque los textos sean largos."""
+    carrito, boton = cel.locator("#total-carrito"), cel.locator("#actualizar-precios")
+    estado = cel.locator("#estado-precios")
+    escribir = "(e, texto) => { e.textContent = texto; }"
+
+    def revisar(donde: str, *partes: Locator, aviso_de_precios: str = "") -> None:
+        for ancho in (320, 360, 390, 412):
+            cel.set_viewport_size({"width": ancho, "height": 844})
+            carrito.evaluate(escribir, "$ 1.142.458")
+            estado.evaluate(escribir, aviso_de_precios)
+            cajas = [caja_de(parte) for parte in (*partes, cel.locator("#abrir-carrito"))]
+            captura(cel, f"celular-{donde}-{ancho}")
+            for una, otra in pairwise(cajas):
+                assert una["x"] + una["width"] <= otra["x"], f"{donde}, a {ancho} px: {cajas}"
+            assert cajas[-1]["x"] + cajas[-1]["width"] <= ancho, f"{donde}, a {ancho} px"
+
+    boton.click()
+    expect(boton).to_contain_text("Consultando", timeout=10000)
+    github.cortes = 15  # Mientras no se sepa más, sigue diciendo lo mismo.
+    revisar("consultando", boton)
+    cel.set_viewport_size({"width": 360, "height": 844})
+    cortado = boton.locator("> span").evaluate("e => e.scrollWidth > e.clientWidth")
+    assert not cortado, "desde 360 px el texto entra completo"
+    github.cortes = 0
+    expect(boton).to_have_text("Actualizar precios", timeout=30000)
+    expect(estado).to_have_text("1 sin actualizar")
+    hasta_que(cel, lambda: github.guardados, "se guardó el link que se encontró en Día")
+    cel.wait_for_timeout(300)  # Después no se vuelve a dibujar.
+    largo = "Precios del 28/12 · 2 sin actualizar"
+    revisar(
+        "aviso-de-precios",
+        boton,
+        estado,
+        cel.locator(".ver-fallidos .icono"),
+        aviso_de_precios=largo,
+    )
 
 
 def test_barra_fija_y_boton_flotante(cel: Page) -> None:
@@ -141,6 +181,28 @@ def test_arrastrar_con_el_dedo(cel: Page) -> None:
     expect(aviso(cel)).to_contain_text("«Jugo de naranja» pasó a Farmacity (Bebidas)")
     deshacer(cel)
     expect(jugo).to_have_count(1)
+
+
+def test_el_nombre_de_lo_que_se_arrastra_queda_centrado_sobre_el_dedo(cel: Page) -> None:
+    jugo = producto(cel, "Jugo de naranja")
+    cel.evaluate("(y) => scrollBy(0, y)", caja_de(jugo)["y"] - 300)
+    caja = caja_de(jugo.locator(".principal"))
+    dedo, x, y = Dedo(cel), caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+    dedo.apoyar(x, y)
+    cartel = cel.locator(".fantasma-arrastre")
+    for dedo_x, dedo_y in ((x, y), (200, y + 90), (10, y), (380, y)):
+        dedo.mover(dedo_x, dedo_y)
+        caja = caja_de(cartel)
+        derecha = caja["x"] + caja["width"]
+        assert abs(caja["y"] + caja["height"] - dedo_y) <= 1, "el dedo va en el borde de abajo"
+        if 100 < dedo_x < 290:
+            assert abs((caja["x"] + derecha) / 2 - dedo_x) <= 1, "y en el medio"
+        assert caja["x"] >= 0, "sin salirse de la pantalla"
+        assert derecha <= 390, "sin salirse de la pantalla"
+    dedo.mover(200, y + 90)
+    captura(cel, "celular-cartel")
+    dedo.mover(x, y)
+    dedo.levantar()
 
 
 def test_con_el_dedo_en_el_borde_la_lista_se_desliza_sola(cel: Page) -> None:

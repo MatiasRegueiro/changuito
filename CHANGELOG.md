@@ -3,6 +3,19 @@
 Qué cambió en cada versión de la página, de la más nueva a la más vieja. La versión
 que estás usando figura en **Ajustes → Diagnóstico**.
 
+## 4.7.4 (31/12/2026)
+
+**Corregido**
+
+- En el celular, mientras se actualizaban los precios, el botón se montaba sobre el del
+  carrito. Ahora dice «Consultando…», sin la cantidad, y nunca lo tapa; tampoco el aviso
+  de precios viejos o sin actualizar.
+
+**Mejorado**
+
+- Al arrastrar con el dedo, el nombre de lo que se lleva queda centrado: el dedo va en
+  el medio del borde de abajo.
+
 ## 4.7.3 (31/12/2026)
 
 **Corregido**

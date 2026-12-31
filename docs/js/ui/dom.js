@@ -47,17 +47,21 @@ export function senalar(elemento) {
 
 // --- Globos (elementos con el atributo popover) -----------------------------------
 
-const MARGEN = 8; // px entre el globo y el borde de la pantalla
+const MARGEN = 8; // px hasta el borde de la pantalla
+
+/** Dónde poner algo de ese `ancho` para que quede en `izquierda` o, si se sale de la pantalla, lo más cerca posible. */
+export function sinSalirse(izquierda, ancho) {
+  const maximo = document.documentElement.clientWidth - ancho - MARGEN;
+  return Math.max(MARGEN, Math.min(izquierda, maximo));
+}
 
 /** Muestra `globo` debajo de `referencia` (o arriba, si abajo no entra), sin salirse de la pantalla. */
 export function mostrarGlobo(globo, referencia) {
   globo.showPopover();
   const caja = referencia.getBoundingClientRect();
   const { offsetWidth: ancho, offsetHeight: alto } = globo;
-  const maximo = document.documentElement.clientWidth - ancho - MARGEN;
-  const izquierda = Math.max(MARGEN, Math.min(caja.right - ancho, maximo));
   const entraAbajo = caja.bottom + alto + MARGEN <= window.innerHeight;
-  globo.style.left = `${izquierda}px`;
+  globo.style.left = `${sinSalirse(caja.right - ancho, ancho)}px`;
   globo.style.top = `${entraAbajo ? caja.bottom : Math.max(MARGEN, caja.top - alto)}px`;
 }
 

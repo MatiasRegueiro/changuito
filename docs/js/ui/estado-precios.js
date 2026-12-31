@@ -41,12 +41,12 @@ export class EstadoDePrecios {
   mostrar({ fase, precios, datos, pestania }) {
     const { actualizado } = precios;
     const textos = {
-      "": "Actualizar precios",
-      "en cola": "En cola…",
-      consultando: `Consultando ${plural(linksDe(datos?.productos ?? []).size, "precio")}…`,
-      guardando: "Guardando…",
+      "": ["Actualizar precios"],
+      "en cola": ["En cola…"],
+      consultando: ["Consultando", cuantos(datos?.productos ?? []), "…"],
+      guardando: ["Guardando…"],
     };
-    $("span", this.#boton).textContent = textos[fase];
+    $("span", this.#boton).replaceChildren(...textos[fase]);
     this.#boton.disabled = fase !== "";
     this.#boton.classList.toggle("actualizando", fase !== "");
     this.#boton.title = actualizado ? `Precios ${formatearFechaCon(actualizado)}` : "";
@@ -61,6 +61,11 @@ export class EstadoDePrecios {
     this.#fallidos.hidden = fallidos.length === 0;
     this.#globo.replaceChildren(crear("strong", { texto: "No se pudieron actualizar" }), ...fallidos.map(filaDeFallido));
   }
+}
+
+/** Cuántos precios se consultan. En el celular no entra al lado del carrito. */
+function cuantos(productos) {
+  return crear("span", { clase: "solo-compu", texto: ` ${plural(linksDe(productos).size, "precio")}` });
 }
 
 function filaDeFallido({ producto, tienda, error }) {

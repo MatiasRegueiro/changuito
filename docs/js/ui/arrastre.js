@@ -6,7 +6,7 @@
 // título): a otra pestaña, con todos sus productos; en el orden libre,
 // también a otro lugar de la pestaña.
 
-import { $, $$, crear } from "./dom.js";
+import { $, $$, crear, sinSalirse } from "./dom.js";
 
 const TIPO_ARRASTRE = "application/x-changuito";
 // Al arrastrar cerca del borde de la pantalla, la lista se desliza sola.
@@ -297,11 +297,13 @@ export class Arrastre {
     // Un cartelito con el nombre acompaña al dedo.
     toque.fantasma = crear("div", { clase: "fantasma-arrastre", texto: toque.texto });
     document.body.append(toque.fantasma);
-    this.#moverFantasma(toque.x, toque.y);
+    this.#moverFantasma(toque);
   }
 
-  #moverFantasma(x, y) {
-    this.#toque?.fantasma?.style.setProperty("translate", `${x + 12}px ${y - 36}px`);
+  /** El dedo queda en el medio del borde de abajo del cartelito. */
+  #moverFantasma({ fantasma, x, y }) {
+    const { offsetWidth: ancho, offsetHeight: alto } = fantasma;
+    fantasma.style.translate = `${sinSalirse(x - ancho / 2, ancho)}px ${y - alto}px`;
   }
 
   #alMoverDedo(evento) {
@@ -318,7 +320,7 @@ export class Arrastre {
     toque.y = dedo.clientY;
     this.#punteroY = dedo.clientY;
     this.#ultimoMovimiento = performance.now();
-    this.#moverFantasma(toque.x, toque.y);
+    this.#moverFantasma(toque);
     this.#seguirArrastre(document.elementFromPoint(toque.x, toque.y), toque.y);
   }
 

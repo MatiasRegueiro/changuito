@@ -254,7 +254,7 @@ abrís; si la tenés abierta, aparece un aviso con **Actualizar**.
 
 ## Qué está probado y qué no
 
-Con cada cambio, GitHub recorre la página como lo haría una persona (91 escenas) en
+Con cada cambio, GitHub recorre la página como lo haría una persona (93 escenas) en
 Chrome, en Firefox y en WebKit, el motor de Safari; y corre las pruebas unitarias de la
 lógica. El resultado de la última vez está en la pestaña **Actions** → **Pruebas**, y lo
 que cambió en cada versión, en [CHANGELOG.md](CHANGELOG.md).
