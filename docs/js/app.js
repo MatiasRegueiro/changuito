@@ -231,14 +231,14 @@ class Aplicacion {
   async abrir() {
     $("#pantalla-lista").hidden = false;
     $("#nombre-usuario").textContent = this.#sesion.nombre;
-    $("#abrir-cuenta").setAttribute("aria-label", `Ajustes (${this.#sesion.nombre})`);
+    $("#abrir-cuenta").setAttribute("aria-label", `${this.#sesion.nombre}: ajustes`);
     this.#precios.usarCopia();
-    mantenerAlDia({ refrescar: () => this.#refrescar(), guardar: () => this.#lista?.guardarAhora() });
+    mantenerAlDia({ refrescar: (motivo) => this.#refrescar(motivo), guardar: () => this.#lista?.guardarAhora() });
     this.#repasarAcceso();
     const [listaAlDia, preciosAlDia] = await Promise.all([this.#verLista(this.#sesion.lista), this.#leerPrecios()]);
     this.#lector.reanudar();
     if (this.#lector.actualizandoTodo) this.#alDia.actualizar({ sola: true }); // La pidió antes de recargar.
-    if (listaAlDia && preciosAlDia) this.#alEstarAlDia();
+    if (listaAlDia && preciosAlDia) this.#alEstarAlDia({ volvio: true });
   }
 
   // --- Ver una lista (la propia o la de otra persona) --------------------------------------
@@ -412,18 +412,18 @@ class Aplicacion {
     this.#mostrarPersonas(acceso);
   }
 
-  #alEstarAlDia() {
+  #alEstarAlDia({ volvio }) {
     if (this.#idLista !== this.#sesion.lista) return; // La de otra persona se completa en su dispositivo.
     this.#alDia.cargarLinksEncontrados();
-    this.#alDia.actualizarUnaVezPorDia();
+    this.#alDia.actualizarUnaVezPorDia({ volvio });
   }
 
-  async #refrescar() {
+  async #refrescar({ volvio }) {
     if (this.#producto.abierto) return;
     // Si la lista no había llegado a cargar (por ejemplo, sin conexión), se vuelve a pedir.
     if (!this.#lista?.datos) {
       const [listaAlDia, preciosAlDia] = await Promise.all([this.#verLista(this.#idLista), this.#leerPrecios()]);
-      if (listaAlDia && preciosAlDia) this.#alEstarAlDia();
+      if (listaAlDia && preciosAlDia) this.#alEstarAlDia({ volvio });
       return;
     }
     try {
@@ -431,7 +431,7 @@ class Aplicacion {
       else await this.#lista.refrescar();
       if (await this.#precios.cargar()) this.#mostrarPrecios();
       this.#conexion.anduvo("cargar");
-      this.#alEstarAlDia();
+      this.#alEstarAlDia({ volvio });
     } catch (error) {
       if (!(error instanceof ErrorDeRed)) this.#conexion.fallo(error, "cargar");
     }

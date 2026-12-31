@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 
 import { LectorDePrecios } from "../docs/js/corridas.js";
+import { ErrorDeGitHub, ErrorDeRed, ErrorDeToken } from "../docs/js/github.js";
 import { leerPreferencia } from "../docs/js/preferencias.js";
 import { almacenamiento } from "./memoria.js";
 
@@ -15,7 +16,7 @@ afterEach(() => {
   delete globalThis.localStorage;
 });
 
-/** GitHub simulado: cada corrida informa los estados de `estados`, en orden. */
+/** GitHub simulado: cada corrida informa los estados de `estados` (o falla, si es un error), en orden. */
 function githubSimulado(estados) {
   const pedidos = [];
   return {
@@ -26,7 +27,9 @@ function githubSimulado(estados) {
     },
     async estadoCorrida(repo, id) {
       assert.equal(id, 77);
-      return estados.shift();
+      const estado = estados.shift();
+      if (estado instanceof Error) throw estado;
+      return estado;
     },
   };
 }
@@ -75,6 +78,19 @@ test("si el lector falla, avisa (y los precios se recargan igual)", async () => 
   const lector = new LectorDePrecios({ github, repo: "matias/changuito-datos", precios });
   await assert.rejects(esperarConReloj(lector.actualizarTodo()), /terminó con un error/);
   assert.equal(precios.cargas, 1);
+});
+
+test("un corte breve no abandona la corrida; uno largo o un token vencido, sí", async () => {
+  const sinRed = () => new ErrorDeRed("No hay conexión con GitHub.");
+  const consultar = (estados) => {
+    const precios = preciosSimulados();
+    const lector = new LectorDePrecios({ github: githubSimulado(estados), repo: "matias/changuito-datos", precios });
+    return esperarConReloj(lector.actualizarTodo()).then(() => precios.cargas);
+  };
+  const bien = { terminada: true, exito: true };
+  assert.equal(await consultar([sinRed(), new ErrorDeGitHub("GitHub tuvo un problema.", 502), bien]), 1);
+  await assert.rejects(consultar([...Array.from({ length: 20 }, sinRed), bien]), ErrorDeRed);
+  await assert.rejects(consultar([new ErrorDeToken("Venció.", 401), bien]), ErrorDeToken);
 });
 
 test("los dos links de un producto se piden en la misma corrida", async () => {

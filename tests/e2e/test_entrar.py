@@ -15,7 +15,7 @@ from ayudas import (
     producto,
     salir,
 )
-from conftest import Abrir, contexto_nuevo
+from conftest import Abrir, completar_configuracion, contexto_nuevo
 from playwright.sync_api import Browser, expect
 from simulacion import ACCESO, TOKEN, TOKEN_NUEVO, GitHubSimulado
 
@@ -64,6 +64,40 @@ def test_configuracion_inicial(navegador: Browser, sitio: str) -> None:
     assert matias["lista"] != sofi["lista"]
     assert all(re.fullmatch(r"l-[a-z0-9]{10}", u["lista"]) for u in (matias, sofi))
     captura(page, "entrar-lista-nueva")
+    page.context.close()
+
+
+def test_la_configuracion_dice_que_quedo_mal(navegador: Browser, sitio: str) -> None:
+    """Cada paso de la instalación que falte se explica, y nada se guarda hasta el final."""
+    github = GitHubSimulado()
+    page = contexto_nuevo(navegador, github).new_page()
+    completar_configuracion(page, sitio)
+    guardar = page.locator("#form-configurar button[type=submit]")
+    error = page.locator("#form-configurar .error")
+    for falla, mensaje in (
+        ("datos_publicos", "matias/changuito-datos tiene que ser privado"),
+        ("sin_lector", "Falta el lector de precios en matias/changuito-datos"),
+        ("solo_lectura", "necesita el permiso «Contents: Read and write»"),
+    ):
+        setattr(github, falla, True)
+        guardar.click()
+        expect(error).to_contain_text(mensaje, timeout=20000)
+        setattr(github, falla, False)
+    page.locator("summary", has_text="Nombres de los repositorios").click()
+    for campo, valor, mensaje in (
+        ("#conf-repo-datos", "changuito", "en repositorios distintos"),
+        ("#conf-repo-sitio", "con espacios", "no es válido"),
+        ("#conf-github", "matías!", "Revisá tu usuario de GitHub"),
+        ("#conf-token", "cualquier cosa", "no parece un token de GitHub"),
+    ):
+        antes = page.input_value(campo)
+        page.fill(campo, valor)
+        guardar.click()
+        expect(error).to_contain_text(mensaje)
+        page.fill(campo, antes)
+    assert not github.guardados
+    guardar.click()
+    expect(page.locator("#pantalla-lista")).to_be_visible(timeout=20000)
     page.context.close()
 
 
@@ -302,6 +336,20 @@ def test_un_cambio_sobre_algo_que_ya_no_existe_se_avisa(
     producto(page, "Banana").locator(".tilde").click()
     expect(aviso(page)).to_contain_text("Un cambio no se pudo guardar: El producto ya no existe")
     expect(producto(page, "Banana")).to_have_count(0)
+
+
+def test_al_volver_se_ven_los_cambios_de_otro_dispositivo(
+    abrir: Abrir, github: GitHubSimulado
+) -> None:
+    page = abrir()
+    banana = producto(page, "Banana")
+    expect(banana).not_to_have_attribute("data-estado", "urgente")
+    github.cambiar_producto("Banana", estado="urgente", marca="Cavendish")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(aviso(page)).to_contain_text("La lista se actualizó con cambios de otro dispositivo.")
+    expect(banana).to_have_attribute("data-estado", "urgente")
+    expect(banana.locator(".detalle")).to_contain_text("Cavendish")
+    assert not github.guardados
 
 
 def test_cambios_desde_otra_compu_se_combinan(abrir: Abrir, github: GitHubSimulado) -> None:

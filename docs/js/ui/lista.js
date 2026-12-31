@@ -7,7 +7,6 @@ import {
   buscador,
   comparaConDia,
   contar,
-  descripcion,
   detalle,
   ordenAlfabetico,
   pestaniaDeProducto,
@@ -277,7 +276,7 @@ export class VistaLista {
     fila.dataset.id = producto.id;
     $(".principal", fila).textContent = producto.nombre;
     $(".detalle", fila).textContent = detalle(producto);
-    const texto = descripcion(producto);
+    const texto = `${producto.nombre} ${detalle(producto)}`.trim(); // Lo mismo que se lee en la fila.
     $(".tilde", fila).setAttribute("aria-label", `Falta: ${texto}`);
     $(".urgente", fila).setAttribute("aria-label", `Urgente: ${texto}`);
     $(".editar", fila).setAttribute("aria-label", `Editar ${texto}`);

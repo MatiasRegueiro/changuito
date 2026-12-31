@@ -182,10 +182,10 @@
   <div id="pantalla-lista" class="pantalla-lista" hidden>
     <header class="encabezado">
       <div class="encabezado-fila">
-        <span class="marca">
+        <h1 class="marca">
           <svg class="icono" aria-hidden="true"><use href="#i-changuito"/></svg>
           <span>Changuito</span>
-        </span>
+        </h1>
         <div class="buscador" role="search">
           <svg class="icono icono-lupa" aria-hidden="true"><use href="#i-lupa"/></svg>
           <label class="oculto" for="buscar">Buscar producto</label>
@@ -226,7 +226,7 @@
     </header>
 
     <!-- Pestañas, filtros, acciones y avisos: quedan a la vista al bajar (también en el celular). -->
-    <div class="encabezado-lista">
+    <section class="encabezado-lista" aria-label="Pestañas y filtros">
       <div class="fila-pestanias">
         <div class="pestanias" id="pestanias" role="tablist" aria-label="Comercios"></div>
         <button type="button" class="agregar-pestania" id="agregar-pestania" title="Agregar una pestaña para otro comercio">
@@ -286,7 +286,7 @@
         <p></p>
         <button type="button" class="boton"></button>
       </div>
-    </div>
+    </section>
 
     <main id="contenido" tabindex="-1">
       <p class="cargando" id="cargando" role="status" hidden>Cargando la lista…</p>
@@ -346,7 +346,7 @@
       </span>
       <button type="button" class="tilde" aria-pressed="false">
         <span class="casilla"><svg class="icono" aria-hidden="true"><use href="#i-tilde"/></svg></span>
-        <span class="nombre"><span class="resaltado principal"></span><span class="detalle"></span></span>
+        <span class="nombre"><span class="resaltado principal"></span> <span class="detalle"></span></span>
       </button>
       <span class="precio" data-columna="principal"></span>
       <span class="precio" data-columna="dia"></span>

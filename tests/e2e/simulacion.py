@@ -221,6 +221,11 @@ class GitHubSimulado:
         self.corridas: dict[int, dict] = {}
         self.listas_caidas = False  # Simula que GitHub no responde al leer las listas.
         self.lector_caido = False  # Simula que GitHub no acepta pedidos de precios.
+        self.cortes = 0  # Cuántas veces falla preguntar en qué va una corrida.
+        # Cómo puede quedar mal la instalación.
+        self.datos_publicos = False
+        self.sin_lector = False
+        self.solo_lectura = False
         self.pedidos: list[str] = []
         self.guardados: list[dict] = []
 
@@ -328,7 +333,7 @@ class GitHubSimulado:
         if m := re.fullmatch(r"/repos/\w+/[\w.-]+/actions/(.+)", ruta):
             return self._actions(route, m[1])
         if m := re.fullmatch(r"/repos/(\w+)/([\w.-]+)", ruta):
-            privado = m[2].endswith("datos")
+            privado = m[2].endswith("datos") and not self.datos_publicos
             return responder(route, 200, {"default_branch": "main", "private": privado})
         raise AssertionError(f"Pedido no simulado: {pedido.method} {ruta}")
 
@@ -351,6 +356,9 @@ class GitHubSimulado:
             contenido = base64.encodebytes(archivo["texto"].encode()).decode()
             cuerpo = {"encoding": "base64", "content": contenido, "sha": archivo["sha"]}
             return responder(route, 200, cuerpo, {"ETag": etag})
+        if self.solo_lectura:
+            mensaje = "Resource not accessible by personal access token"
+            return responder(route, 403, {"message": mensaje})
         cuerpo = json.loads(pedido.post_data or "{}")
         if (archivo["sha"] if archivo else None) != cuerpo.get("sha"):
             return responder(route, 409 if archivo else 422, {"message": "sha does not match"})
@@ -365,6 +373,8 @@ class GitHubSimulado:
 
     def _actions(self, route: Route, ruta: str) -> None:
         if ruta == "workflows/precios.yml":
+            if self.sin_lector:
+                return responder(route, 404, {"message": "Not Found"})
             return responder(route, 200, {"id": 1, "path": ruta, "state": "active"})
         if ruta == "workflows/precios.yml/dispatches":
             if self.lector_caido:
@@ -375,6 +385,9 @@ class GitHubSimulado:
             self.corridas[numero] = {"link": link, "consultas": 0, "terminados": 0}
             return responder(route, 200, {"workflow_run_id": numero})
         if m := re.fullmatch(r"runs/(\d+)(/jobs)?", ruta):
+            if self.cortes:
+                self.cortes -= 1
+                return route.abort()
             corrida = self._avanzar(int(m[1]))
             estado = corrida["estado"]
             conclusion = "success" if estado == "completed" else None

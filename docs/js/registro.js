@@ -38,7 +38,12 @@ export function anotar(texto, ...detalle) {
 
 /** Anota también los errores que no se esperaban. */
 export function anotarErrores() {
-  const donde = (error) => String(error?.stack ?? error).split("\n").slice(0, 3).join(" ").replace(/\s+/g, " ");
+  const donde = (error) => {
+    // Chrome repite el mensaje al principio de la pila; Firefox y Safari, no.
+    const pila = String(error?.stack ?? "");
+    const texto = pila.startsWith(String(error)) ? pila : `${error}\n${pila}`;
+    return texto.split("\n").slice(0, 3).join(" ").replace(/\s+/g, " ").trim();
+  };
   window.addEventListener("error", ({ error, message }) => anotar(`Error inesperado: ${error ? donde(error) : message}`));
   window.addEventListener("unhandledrejection", ({ reason }) => anotar(`Error sin atender: ${donde(reason)}`));
   document.addEventListener("securitypolicyviolation", ({ violatedDirective, blockedURI }) =>

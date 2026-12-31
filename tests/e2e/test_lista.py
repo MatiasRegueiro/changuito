@@ -226,6 +226,11 @@ def test_orden_libre(abrir: Abrir, github: GitHubSimulado) -> None:
     arrastrar(page, tercero.locator(".principal"), primero, altura=0.2)
     acomodados = [nombres[2], nombres[0], nombres[1], *nombres[3:]]
     expect(almacen.locator(".principal")).to_have_text(acomodados)
+    # Y ahora, debajo del último.
+    ultimo = producto(page, nombres[-1])
+    arrastrar(page, tercero.locator(".principal"), ultimo, altura=0.8)
+    acomodados = [*acomodados[1:], nombres[2]]
+    expect(almacen.locator(".principal")).to_have_text(acomodados)
     # La primera categoría de la segunda columna, antes de Almacén.
     otra = page.evaluate("""() => {
       const titulos = [...document.querySelectorAll('.categoria h2')];
@@ -249,6 +254,33 @@ def test_orden_libre(abrir: Abrir, github: GitHubSimulado) -> None:
     page.keyboard.press("Escape")
     expect(titulos.first).to_have_text("Almacén")
     expect(almacen.locator(".principal")).to_have_text(nombres)
+
+
+def test_filtros(abrir: Abrir) -> None:
+    """Lo que se compra queda a la vista, tachado, hasta cambiar de filtro."""
+    page = abrir()
+    visibles = page.locator(".producto:not([hidden])")
+    page.click("[data-filtro=urgentes]")
+    expect(visibles).to_have_count(6)
+    for fila in visibles.all():
+        fila.locator(".tilde").click()
+    expect(visibles).to_have_count(6)
+    tachado = visibles.first.locator(".nombre")
+    expect(tachado).to_have_css("text-decoration-line", "line-through")
+    captura(page, "lista-comprados")
+    page.click("[data-filtro=faltan]")
+    expect(visibles).to_have_count(31)
+    page.click("[data-filtro=urgentes]")
+    nada = page.locator("#sin-resultados p")
+    expect(nada).to_have_text("No hay nada urgente.")
+    menu(page, "desmarcar-todo")
+    confirmar(page)
+    page.click("[data-filtro=faltan]")
+    expect(nada).to_have_text("No falta nada. Marcá lo que se esté por terminar.")
+    page.reload()  # El filtro se recuerda.
+    expect(nada).to_have_text("No falta nada. Marcá lo que se esté por terminar.", timeout=10000)
+    page.click("[data-filtro=todo]")
+    expect(visibles).to_have_count(140)
 
 
 # --- Categorías y pestañas -----------------------------------------------------------------
@@ -335,7 +367,9 @@ def test_pestanias(abrir: Abrir, github: GitHubSimulado) -> None:
 
 def test_el_menu_y_las_pestanias_con_el_teclado(abrir: Abrir) -> None:
     page = abrir()
-    menu(page)
+    page.locator("#abrir-acciones").focus()
+    page.keyboard.press("ArrowUp")  # Se abre desde el final.
+    expect(page.locator("[data-menu=editar-pestania]")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator("#abrir-acciones")).to_be_focused()
     for tecla, opcion in (

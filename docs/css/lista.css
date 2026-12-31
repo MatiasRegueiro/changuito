@@ -311,15 +311,18 @@ details[open] .resumen-total {
   transition: stroke-dashoffset 0.18s ease-out;
 }
 
+/* El trazo del resaltador sobresale un poco a los costados del texto. */
 .nombre {
+  --saliente: 0.2rem;
+
   min-width: 0;
+  margin-inline: calc(-1 * var(--saliente));
   overflow-wrap: anywhere;
 }
 
 /* El resaltador: un trazo que se "pasa" de izquierda a derecha al marcar. */
 .resaltado {
-  margin: 0 -0.2em;
-  padding: 0 0.2em;
+  padding-inline: var(--saliente);
   background-image: linear-gradient(100deg, transparent 0.08em,
     var(--color-resaltador) 0.2em, var(--color-resaltador) calc(100% - 0.15em),
     transparent calc(100% - 0.02em));
@@ -339,6 +342,7 @@ details[open] .resumen-total {
 .detalle {
   display: block;
   margin-top: 0.05rem;
+  padding-inline: var(--saliente);
   color: var(--grafito);
   font-size: var(--chica);
   line-height: 1.3;

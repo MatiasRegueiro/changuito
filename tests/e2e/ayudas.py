@@ -144,6 +144,7 @@ def empezar_a_arrastrar(page: Page, origen: Locator) -> None:
 
 TOCAR = """([tipo, x, y]) => {
   if (tipo === "touchStart") window.tocado = document.elementFromPoint(x, y);
+  if (!window.tocado) throw new Error(`(${x}, ${y}) no está en la pantalla, de ${innerHeight} px`);
   const evento = new Event(tipo.toLowerCase(), { bubbles: true, cancelable: true });
   evento.touches = tipo === "touchEnd" ? [] : [{ clientX: x, clientY: y }];
   window.tocado.dispatchEvent(evento);

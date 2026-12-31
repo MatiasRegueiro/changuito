@@ -26,7 +26,7 @@ from simulacion import FIDEOS_C, PRECIOS, SITIO, TOKEN, GitHubSimulado, servir
 
 # Errores esperados en la consola: archivos que todavía no existen, conflictos, GitHub
 # caído, token vencido y pedidos sin conexión (todo simulado).
-ESPERADOS = re.compile(r"status of (401|404|409|503)|ERR_(FAILED|CONNECTION_REFUSED)")
+ESPERADOS = re.compile(r"status of (401|403|404|409|503)|ERR_(FAILED|CONNECTION_REFUSED)")
 if MOTOR != "chromium":
     # Los otros dicen menos; y al sacar una captura, Playwright prueba un estilo en Safari.
     ESPERADOS = re.compile(
@@ -79,6 +79,10 @@ def contexto_nuevo(navegador: Browser, github: GitHubSimulado, **opciones: Any) 
     opciones.setdefault("viewport", {"width": 1440, "height": 900})
     # Se prueba aparte, en test_sin_conexion.py.
     opciones.setdefault("service_workers", "block")
+    if MOTOR == "webkit" and opciones["service_workers"] == "allow":
+        # Con la página guardada en el dispositivo, Playwright no intercepta los pedidos
+        # de Safari: que no salgan a Internet (para la página, no hay conexión con GitHub).
+        opciones["proxy"] = {"server": "http://127.0.0.1:9", "bypass": "127.0.0.1"}
     contexto = navegador.new_context(
         locale="es-AR", timezone_id="America/Argentina/Buenos_Aires", **opciones
     )
@@ -87,8 +91,8 @@ def contexto_nuevo(navegador: Browser, github: GitHubSimulado, **opciones: Any) 
     return contexto
 
 
-def configurar(page: Page, direccion: str) -> None:
-    """La configuración inicial, con Matías (administra) y Sofi."""
+def completar_configuracion(page: Page, direccion: str) -> None:
+    """Completa la configuración inicial, con Matías (administra) y Sofi."""
     page.goto(direccion)
     page.fill("#conf-github", "matias")
     page.fill("#conf-token", TOKEN)
@@ -96,6 +100,11 @@ def configurar(page: Page, direccion: str) -> None:
         page.fill(f"#conf-nombre-{numero}", nombre)
         page.fill(f"#conf-clave-{numero}", clave)
         page.fill(f"#conf-repetir-{numero}", clave)
+
+
+def configurar(page: Page, direccion: str) -> None:
+    """Hace la configuración inicial y entra."""
+    completar_configuracion(page, direccion)
     page.click("#form-configurar button[type=submit]")
     expect(page.locator("#pantalla-lista")).to_be_visible(timeout=20000)
 

@@ -119,9 +119,12 @@ test("errores traducidos", async () => {
   const sinRed = new GitHub("t", { fetch: async () => { throw new TypeError("Failed to fetch"); } });
   await assert.rejects(sinRed.leer("yo/changuito-datos", LISTA), ErrorDeRed);
   // Pedir demasiado seguido no es un problema del token.
-  for (const encabezados of [{ "x-ratelimit-remaining": "0" }, { "retry-after": "60" }]) {
+  for (const limite of [
+    { encabezados: { "x-ratelimit-remaining": "0" } },
+    { cuerpo: { message: "You have exceeded a secondary rate limit." } },
+  ]) {
     const limitado = fetchFalso({
-      [`GET /repos/yo/changuito-datos/contents/${LISTA}`]: { estado: 403, encabezados },
+      [`GET /repos/yo/changuito-datos/contents/${LISTA}`]: { estado: 403, ...limite },
     });
     await assert.rejects(new GitHub("t", limitado).leer("yo/changuito-datos", LISTA), /esperar un rato/);
   }
@@ -157,7 +160,7 @@ test("pedir precios", async () => {
   const link = "https://www.carrefour.com.ar/arroz-gallo-1-kg/p";
   assert.equal(await github.pedirPrecios("yo/changuito-datos", link), 42);
   const disparo = pedidos.find((p) => p.method === "POST");
-  assert.deepEqual(disparo.body, { ref: "main", inputs: { link }, return_run_details: true });
+  assert.deepEqual(disparo.body, { ref: "main", inputs: { link } });
 });
 
 test("en qué va la corrida: termina cuando los precios ya están guardados", async () => {
@@ -180,27 +183,14 @@ test("en qué va la corrida: termina cuando los precios ya están guardados", as
   }
 });
 
-test("si GitHub no dice el número de corrida, se busca la última", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  let consultas = 0;
-  const fetch = async (direccion) => {
-    if (direccion.endsWith("/dispatches")) return new Response(null, { status: 204 });
-    if (direccion.includes("/runs?")) {
-      consultas += 1;
-      return Response.json({ workflow_runs: consultas < 3 ? [] : [{ id: 7 }] });
-    }
-    return Response.json({ default_branch: "main" });
-  };
-  const pedido = new GitHub("t", { fetch }).pedirPrecios("yo/changuito-datos");
-  let id;
-  pedido.then((valor) => {
-    id = valor;
-  });
-  for (let vuelta = 0; id === undefined && vuelta < 50; vuelta += 1) {
-    await new Promise(setImmediate);
-    t.mock.timers.tick(2000);
-  }
-  assert.deepEqual([id, consultas], [7, 3]);
+test("un pedido que queda colgado se abandona", async (t) => {
+  const plazo = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => plazo.signal);
+  const fetch = (_, { signal }) =>
+    new Promise((_resolver, rechazar) => signal.addEventListener("abort", () => rechazar(signal.reason)));
+  const pedido = new GitHub("t", { fetch }).leer("yo/changuito-datos", LISTA);
+  plazo.abort(new DOMException("Se pasó el plazo.", "TimeoutError"));
+  await assert.rejects(pedido, ErrorDeRed);
 });
 
 test("respuestas raras de GitHub", async () => {
@@ -209,4 +199,7 @@ test("respuestas raras de GitHub", async () => {
   await assert.rejects(leer(new Response("{no es json")), /dañado/);
   await assert.rejects(leer(new Response("<html>", { status: 502 })), /GitHub tuvo un problema/);
   await assert.rejects(leer(Response.json({ message: "raro" }, { status: 418 })), /\(418\): raro/);
+  // Se corta a mitad de la descarga.
+  const cortada = new Response(new ReadableStream({ pull: (flujo) => flujo.error(new TypeError("network error")) }));
+  await assert.rejects(leer(cortada), ErrorDeRed);
 });

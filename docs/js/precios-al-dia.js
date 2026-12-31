@@ -61,9 +61,14 @@ export class PreciosAlDia {
     if (!this.cargarLinksEncontrados() && !this.#ofrecerParecidos() && !sola) avisar("Precios actualizados.");
   }
 
-  /** La primera vez que se abre Changuito en el día, los precios se actualizan solos. */
-  actualizarUnaVezPorDia() {
+  /**
+   * La primera vez que se abre Changuito en el día (o se vuelve a él), los precios se
+   * actualizan solos. Si quedó abierto desde ayer, a medianoche no: recién cuando la
+   * persona `volvio`. Lo que ya se intentó hoy, sí se reintenta.
+   */
+  actualizarUnaVezPorDia({ volvio }) {
     const ultimoIntento = Number(leerPreferencia("intentoDePrecios", 0)) || 0;
+    if (!volvio && !esDeHoy(ultimoIntento)) return;
     if (esDeHoy(this.#precios.actual.actualizado) || this.#lector.actualizandoTodo) return;
     if (Date.now() - ultimoIntento < ENTRE_INTENTOS) return;
     if (!linksDe(this.#lista().datos.productos).size) return;

@@ -208,3 +208,11 @@ def test_con_enter_en_el_link_se_traen_los_datos(abrir: Abrir) -> None:
     page.press("#producto-link", "Enter")
     expect(page.locator("#producto-nombre")).to_have_value("Yerba mate suave", timeout=30000)
     expect(page.locator("#dialogo-producto")).to_be_visible()
+
+
+def test_con_el_link_que_sugiere_el_teclado_del_celular_se_traen_los_datos(abrir: Abrir) -> None:
+    """El teclado escribe de una lo que se copió, sin avisarle a la página que se pegó."""
+    page = abrir()
+    page.click("#agregar-producto")
+    page.keyboard.insert_text(NUEVO_C)
+    expect(page.locator("#producto-nombre")).to_have_value("Yerba mate suave", timeout=30000)

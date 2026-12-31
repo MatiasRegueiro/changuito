@@ -3,7 +3,7 @@
 from typing import Any
 
 import pytest
-from ayudas import abrir_ajustes, aviso, caja_de, captura, menu, producto
+from ayudas import abrir_ajustes, aviso, caja_de, captura, menu, pestania, producto
 from conftest import CELULAR, Abrir
 from playwright.sync_api import Page, expect
 from simulacion import PRECIOS, GitHubSimulado
@@ -112,3 +112,14 @@ def test_una_seccion_que_se_abre_al_pie_se_acerca(abrir: Abrir) -> None:
     page.wait_for_timeout(400)
     dialogo.locator("summary", has_text="Diagnóstico").click()
     expect(page.locator("#informe")).to_be_in_viewport(ratio=0.9)
+
+
+def test_sin_animaciones_si_el_dispositivo_lo_pide(abrir: Abrir) -> None:
+    page = abrir(reduced_motion="reduce")
+    en_marcha = "document.getAnimations().filter((a) => a.playState === 'running').length"
+    pestania(page, "Farmacity").click()
+    assert page.evaluate(en_marcha) == 0
+    pestania(page, "Carrefour").click()
+    menu(page, "plegar")
+    assert page.evaluate(en_marcha) == 0
+    expect(producto(page, "Banana")).to_be_hidden()

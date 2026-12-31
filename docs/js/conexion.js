@@ -57,8 +57,9 @@ export class Conexion {
 }
 
 /**
- * Llama a `refrescar()` cada tanto, al volver a la página y cuando vuelve
- * Internet; y a `guardar()` cuando se la deja de ver (puede estar cerrándose).
+ * Llama a `refrescar({ volvio })` cada tanto, al volver a la página y cuando vuelve
+ * Internet (en esos dos casos, `volvio` es true); y a `guardar()` cuando se la deja
+ * de ver (puede estar cerrándose).
  */
 export function mantenerAlDia({ refrescar, guardar }) {
   let ultimo = Date.now();
@@ -66,10 +67,10 @@ export function mantenerAlDia({ refrescar, guardar }) {
     const recien = Date.now() - ultimo < COMO_MUCHO_CADA;
     if (document.hidden || (recien && evento?.type !== "online")) return;
     ultimo = Date.now();
-    refrescar();
+    refrescar({ volvio: Boolean(evento) });
   };
   window.addEventListener("focus", intentar);
   window.addEventListener("online", intentar);
   document.addEventListener("visibilitychange", () => (document.hidden ? guardar() : intentar()));
-  setInterval(intentar, CADA);
+  setInterval(() => intentar(), CADA);
 }

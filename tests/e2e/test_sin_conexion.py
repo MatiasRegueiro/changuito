@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from ayudas import aviso, captura, hasta_que, producto
+from ayudas import MOTOR, aviso, captura, hasta_que, producto
 from conftest import Abrir
 from playwright.sync_api import Page, expect
 from simulacion import SITIO, GitHubSimulado, servir
@@ -75,29 +75,38 @@ def guardada_en_el_dispositivo(page: Page) -> None:
     expect(page.locator(".producto").first).to_be_visible(timeout=10000)
 
 
-def test_los_cambios_quedan_y_se_guardan_despues(
+def test_los_cambios_se_guardan_al_volver_la_conexion(
     abrir: Abrir, github: GitHubSimulado, internet: Internet
 ) -> None:
-    page = abrir(service_workers="allow")
-    guardada_en_el_dispositivo(page)
+    page = abrir()
     banana = producto(page, "Banana")
     antes = banana.get_attribute("data-estado") or ""
-    page.wait_for_timeout(800)
     internet.cortar(page)
     banana.locator(".tilde").click()
     banda = page.locator("#banda")
     expect(banda).to_contain_text("Sin conexión", timeout=10000)
     expect(banda).to_be_in_viewport()  # Aunque se haya bajado en la lista.
     captura(page, "sin-conexion")
-    page.reload()
-    expect(banana).to_be_visible(timeout=10000)
-    expect(banana).not_to_have_attribute("data-estado", antes)
     assert github.producto("Banana")["estado"] == antes, "no se pudo haber guardado"
     internet.volver(page)
     hasta_que(page, lambda: github.producto("Banana")["estado"] != antes, "se guardó")
     expect(banda).to_be_hidden()
 
 
+def test_sin_conexion_se_abre_y_se_puede_usar(abrir: Abrir, internet: Internet) -> None:
+    page = abrir(service_workers="allow")
+    guardada_en_el_dispositivo(page)
+    internet.cortar(page)
+    banana = producto(page, "Banana")
+    antes = banana.get_attribute("data-estado") or ""
+    banana.locator(".tilde").click()
+    expect(page.locator("#banda")).to_contain_text("Sin conexión", timeout=10000)
+    page.reload()
+    expect(banana).to_be_visible(timeout=10000)
+    expect(banana).not_to_have_attribute("data-estado", antes)
+
+
+@pytest.mark.skipif(MOTOR == "webkit", reason="ahí no se puede simular que vuelve GitHub")
 def test_abrir_sin_copia_y_sin_conexion(abrir: Abrir, internet: Internet) -> None:
     """Al volver Internet, la lista carga sola."""
     page = abrir(service_workers="allow")

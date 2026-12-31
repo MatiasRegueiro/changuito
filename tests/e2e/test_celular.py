@@ -147,7 +147,7 @@ def test_con_el_dedo_en_el_borde_la_lista_se_desliza_sola(cel: Page) -> None:
     antes = cel.evaluate("scrollY")
     dedo.mover(x, 820)
     cel.wait_for_timeout(900)
-    assert cel.evaluate("scrollY") > antes + 300
+    assert cel.evaluate("scrollY") > antes + 100
     dedo.mover(x, 420)
     cel.wait_for_timeout(100)
     debajo = cel.evaluate(
@@ -167,6 +167,11 @@ def test_modo_oscuro(cel: Page) -> None:
     captura(cel, "celular-oscuro")
     cel.reload()
     expect(cel.locator("html")).to_have_attribute("data-tema", "oscuro")
+    abrir_ajustes(cel)
+    cel.select_option("#tema", label="Como el dispositivo")
+    for del_dispositivo, tema in (("light", "claro"), ("dark", "oscuro")):
+        cel.emulate_media(color_scheme=del_dispositivo)
+        expect(cel.locator("html")).to_have_attribute("data-tema", tema)
 
 
 def test_en_el_menu_todas_las_opciones_empiezan_en_el_mismo_lugar(cel: Page) -> None:

@@ -15,12 +15,14 @@ export class ErrorDeValidacion extends Error {
 }
 
 const ESPACIOS = /\s+/gu;
-const CARACTER_DE_CONTROL = /\p{C}/u;
+// Los que a veces vienen al copiar de una página y no se ven (menos el que une emojis).
+const INVISIBLES = /(?!\u200D)\p{Cf}/gu;
+const CARACTER_DE_CONTROL = /(?!\u200D)\p{C}/u;
 const MARCAS_DIACRITICAS = /\p{M}/gu;
 
-/** Unifica la forma Unicode, colapsa espacios y recorta los extremos. */
+/** Unifica la forma Unicode, saca lo que no se ve, colapsa espacios y recorta los extremos. */
 export function limpiar(valor) {
-  return String(valor ?? "").normalize("NFC").replace(ESPACIOS, " ").trim();
+  return String(valor ?? "").normalize("NFC").replace(INVISIBLES, "").replace(ESPACIOS, " ").trim();
 }
 
 /**

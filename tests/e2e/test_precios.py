@@ -190,3 +190,49 @@ def test_un_link_de_dia_puesto_a_mano_deja_de_estar_descartado(
     guardar_producto(page)
     hasta_que(page, lambda: github.producto("Fideos tirabuzón")["dia"] == FIDEOS_D, "se guardó")
     assert "noDia" not in github.producto("Fideos tirabuzón")
+
+
+def test_recargar_o_perder_un_momento_la_conexion_no_corta_la_actualizacion(
+    abrir: Abrir, github: GitHubSimulado
+) -> None:
+    page = abrir()
+    boton = page.locator("#actualizar-precios")
+    boton.click()
+    hasta_que(page, lambda: github.corridas, "se pidió")
+    github.cortes = 3
+    page.reload()
+    expect(boton).to_be_disabled(timeout=10000)
+    boton_de_precios(page)
+    assert not github.cortes
+    assert len(github.corridas) == 1
+    expect(page.locator("#banda")).to_be_hidden()
+
+
+def test_si_la_tienda_mueve_un_producto_se_corrige_el_link(
+    abrir: Abrir, github: GitHubSimulado
+) -> None:
+    nuevo = FIDEOS_C.replace("matarazzo", "matarazzo-nuevo")
+    precios = github.precios()
+    precios["links"][nuevo] = precios["links"][FIDEOS_C] | {"precio": 1777}
+    precios["links"][FIDEOS_C]["reemplazo"] = nuevo
+    github.poner(PRECIOS, precios)
+    page = abrir()
+    expect(aviso(page)).to_contain_text("Se corrigió el link de 1 producto")
+    monto = producto(page, "Fideos tirabuzón").locator("[data-columna=principal] .monto")
+    expect(monto).to_have_text("$ 1.777")
+    expect(monto).to_have_attribute("href", nuevo)
+    hasta_que(page, lambda: github.producto("Fideos tirabuzón")["link"] == nuevo, "se guardó")
+
+
+def test_sin_stock(abrir: Abrir, github: GitHubSimulado) -> None:
+    """Se dice en la lista, y en el carrito no suma."""
+    precios = github.precios()
+    precios["links"][FIDEOS_C]["disponible"] = False
+    github.poner(PRECIOS, precios)
+    github.cambiar_producto("Fideos tirabuzón", estado="falta")
+    page = abrir()
+    monto = producto(page, "Fideos tirabuzón").locator("[data-columna=principal] .monto")
+    expect(monto).to_have_text("sin stock")
+    page.click("#abrir-carrito")
+    expect(page.locator("#lista-carrito")).not_to_contain_text("Fideos tirabuzón")
+    expect(page.locator("#dialogo-carrito")).to_contain_text("sin precio.")

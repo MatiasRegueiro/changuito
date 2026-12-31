@@ -20,6 +20,8 @@ const PASO_DE_GUARDAR = "Guardar precios.json"; // Se llama así en ese flujo.
 const CRUDO = "application/vnd.github.raw+json";
 // Lo máximo que el navegador termina de mandar aunque se cierre la página.
 const MAXIMO_AL_CERRAR = 60_000;
+// En el celular, una conexión puede quedar colgada sin cortarse: pasado esto, se abandona.
+export const PLAZO = 30_000;
 
 export class ErrorDeGitHub extends Error {
   name = "ErrorDeGitHub";
@@ -113,6 +115,7 @@ export class GitHub {
     const contar = (resultado) =>
       anotar(`GitHub: ${metodo} ${nombreCorto(ruta)}: ${resultado} en ${Math.round(performance.now() - inicio)} ms`);
     let respuesta;
+    let datos = null;
     try {
       respuesta = await this.#fetch(`${API}${ruta}`, {
         method: metodo,
@@ -129,18 +132,16 @@ export class GitHub {
         cache: "no-store",
         credentials: "omit",
         referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(PLAZO),
       });
+      // También se puede cortar mientras baja.
+      if (respuesta.ok) datos = crudo ? new Uint8Array(await respuesta.arrayBuffer()) : await respuesta.json();
     } catch {
       contar("sin conexión");
       throw new ErrorDeRed("No hay conexión con GitHub. Revisá Internet y probá de nuevo.");
     }
     contar(respuesta.status);
-    const estado = respuesta.status;
-    if (estado === 204 || estado === 304) return { estado, datos: null };
-    if (respuesta.ok) {
-      const datos = crudo ? new Uint8Array(await respuesta.arrayBuffer()) : await respuesta.json();
-      return { estado, datos };
-    }
+    if (respuesta.ok || respuesta.status === 304) return { estado: respuesta.status, datos };
     throw await errorDeRespuesta(respuesta);
   }
 
@@ -213,37 +214,17 @@ export class GitHub {
 
   /**
    * Dispara el lector de precios. Sin link (o varios, separados por un espacio)
-   * actualiza todos los productos.
-   * Devuelve el número de corrida (o null si GitHub no lo informa).
+   * actualiza todos los productos. Devuelve el número de corrida.
    */
   async pedirPrecios(repo, link = "") {
-    const desde = new Date(Date.now() - 10_000).toISOString();
     const { datos } = await this.#pedir(
       "POST",
       `/repos/${validarRepo(repo)}/actions/workflows/${FLUJO_PRECIOS}/dispatches`,
       {
-        cuerpo: {
-          ref: await this.#rama(repo),
-          inputs: link ? { link } : {},
-          return_run_details: true,
-        },
+        cuerpo: { ref: await this.#rama(repo), inputs: link ? { link } : {} },
       },
     );
-    const id = Number(datos?.workflow_run_id);
-    return Number.isSafeInteger(id) && id > 0 ? id : this.#ultimaCorrida(repo, desde);
-  }
-
-  async #ultimaCorrida(repo, desde) {
-    for (let intento = 0; intento < 5; intento += 1) {
-      await esperar(2000);
-      const { datos } = await this.#pedir(
-        "GET",
-        `/repos/${validarRepo(repo)}/actions/workflows/${FLUJO_PRECIOS}/runs?event=workflow_dispatch&per_page=5&created=${encodeURIComponent(`>=${desde}`)}`,
-      );
-      const corrida = datos?.workflow_runs?.[0];
-      if (corrida?.id) return Number(corrida.id);
-    }
-    return null;
+    return Number(datos.workflow_run_id);
   }
 
   /**
@@ -288,7 +269,7 @@ async function errorDeRespuesta(respuesta) {
   }
   if (estado === 403 || estado === 429) {
     const { headers } = respuesta;
-    if (estado === 429 || headers.get("x-ratelimit-remaining") === "0" || headers.has("retry-after")) {
+    if (estado === 429 || headers.get("x-ratelimit-remaining") === "0" || /rate limit/i.test(mensaje)) {
       return new ErrorDeGitHub("GitHub pide esperar un rato antes de seguir. Probá en unos minutos.", estado);
     }
     return new ErrorDeToken("El token no tiene permiso para esto (revisá sus permisos).", estado);

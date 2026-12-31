@@ -20,6 +20,8 @@ test("limpiar unifica espacios y forma Unicode", () => {
   assert.equal(limpiar("  Arroz \t  largo\n fino "), "Arroz largo fino");
   assert.equal(limpiar("Azúcar"), "Azúcar");
   assert.equal(limpiar(null), "");
+  assert.equal(limpiar("\u200BLeche\u00AD \u202Eentera\uFEFF"), "Leche entera", "sin lo que no se ve");
+  assert.equal(limpiar("Pan \u{1F468}\u200D\u{1F467}"), "Pan \u{1F468}\u200D\u{1F467}", "un emoji compuesto");
 });
 
 test("validarTexto rechaza vacíos, largos y caracteres de control", () => {

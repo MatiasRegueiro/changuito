@@ -2,7 +2,7 @@
 
 import { cifrarEnDispositivo, descifrarEnDispositivo, olvidarClave } from "./boveda.js";
 import { listaDe } from "./cifrado.js";
-import { validarRepo } from "./github.js";
+import { PLAZO, validarRepo } from "./github.js";
 import { borrarPreferencias, guardarPreferencia, leerPreferencia } from "./preferencias.js";
 import { anotar } from "./registro.js";
 import { UN_DIA } from "./utiles.js";
@@ -15,13 +15,17 @@ export async function leerAccesoPublicado() {
   let respuesta;
   try {
     // El parámetro evita la copia guardada por GitHub Pages (hasta 10 minutos).
-    respuesta = await fetch(`acceso.json?v=${Date.now()}`, { cache: "no-store", credentials: "omit" });
+    respuesta = await fetch(`acceso.json?v=${Date.now()}`, {
+      cache: "no-store",
+      credentials: "omit",
+      signal: AbortSignal.timeout(PLAZO),
+    });
+    if (respuesta.ok) return await respuesta.json();
   } catch {
     throw new Error("No hay conexión. Revisá Internet y probá de nuevo.");
   }
   if (respuesta.status === 404) return null;
-  if (!respuesta.ok) throw new Error(`No se pudo leer acceso.json (${respuesta.status}). Probá en un rato.`);
-  return respuesta.json();
+  throw new Error(`No se pudo leer acceso.json (${respuesta.status}). Probá en un rato.`);
 }
 
 /** Lee acceso.json desde GitHub (versión al día, con su sha para guardarlo). */

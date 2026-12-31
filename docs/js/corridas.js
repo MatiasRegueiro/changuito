@@ -1,12 +1,12 @@
 // Pedidos al lector de precios (GitHub Actions) y seguimiento hasta que terminan.
 // Los pedidos en curso se recuerdan, así que recargar la página no los pierde.
 
-import { ErrorDeGitHub, esperar } from "./github.js";
+import { ErrorDeGitHub, ErrorDeRed, esperar } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
 import { anotar } from "./registro.js";
 
 const INTERVALO = 1500;
-const SIN_NUMERO = 60_000;
+const FALLAS_SEGUIDAS = 20; // Unos 30 segundos sin poder preguntar.
 const LIMITE = 12 * 60_000;
 const CLAVE = "corridas";
 
@@ -90,9 +90,7 @@ export class LectorDePrecios extends EventTarget {
 
   /** Espera a que se guarden los precios y los lee (también si falló: pudo consultar algunos). */
   async #esperarCorrida(link, id, desde) {
-    let exito = true;
-    if (id === null) await esperar(SIN_NUMERO); // GitHub no informó cuál es: un tiempo prudente.
-    else exito = await this.#hastaQueSeGuarden(link, id, desde);
+    const exito = await this.#hastaQueSeGuarden(link, id, desde);
     await this.#precios.cargar();
     this.dispatchEvent(new CustomEvent("precios"));
     if (!exito) throw new ErrorDeGitHub("El lector de precios terminó con un error.");
@@ -103,8 +101,7 @@ export class LectorDePrecios extends EventTarget {
     this.#corridas.set(link, { id, link, desde });
     this.#recordar();
     for (;;) {
-      await esperar(INTERVALO);
-      const { fase, terminada, exito } = await this.#github.estadoCorrida(this.#repo, id);
+      const { fase, terminada, exito } = await this.#preguntar(id);
       if (terminada) {
         const segundos = Math.round((Date.now() - desde) / 1000);
         anotar(`Lector de precios: corrida ${id} ${exito ? "lista" : "con error"} a los ${segundos} s`);
@@ -117,6 +114,22 @@ export class LectorDePrecios extends EventTarget {
       }
       if (Date.now() - desde > LIMITE) {
         throw new ErrorDeGitHub("La consulta de precios está tardando demasiado. Probá más tarde.");
+      }
+    }
+  }
+
+  /**
+   * Espera un poco y pregunta en qué va la corrida. Un corte breve (el celular que
+   * se bloqueó, GitHub que no contesta) no la abandona: el lector sigue trabajando.
+   */
+  async #preguntar(id) {
+    for (let falla = 1; ; falla += 1) {
+      await esperar(INTERVALO);
+      try {
+        return await this.#github.estadoCorrida(this.#repo, id);
+      } catch (error) {
+        const pasajera = error instanceof ErrorDeRed || error.estado >= 500;
+        if (!pasajera || falla >= FALLAS_SEGUIDAS) throw error;
       }
     }
   }

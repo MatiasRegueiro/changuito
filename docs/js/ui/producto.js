@@ -22,6 +22,7 @@ import { $, crear } from "./dom.js";
 // Datos de la tienda que se reutilizan sin volver a consultar.
 const VIGENCIA_DATOS = 6 * 60 * 60 * 1000;
 const CATEGORIA_NUEVA = "__nueva__";
+const DE_GOLPE = 10; // Letras que nadie escribe juntas: las puso el portapapeles del teclado.
 const FASES = {
   "": "Consultando la tienda",
   "en cola": "Arrancando la consulta",
@@ -69,7 +70,10 @@ export class DialogoProducto {
   #conectarLink(nombre) {
     const campo = this.#campo(nombre);
     campo.addEventListener("change", () => this.#normalizarLink(nombre));
-    campo.addEventListener("paste", () => setTimeout(() => this.#normalizarLink(nombre) && this.#traerDatos()));
+    campo.addEventListener("input", ({ inputType = "", data }) => {
+      const pegado = inputType.startsWith("insertFrom") || data?.length > DE_GOLPE;
+      if (pegado && this.#normalizarLink(nombre)) this.#traerDatos();
+    });
     campo.addEventListener("keydown", (evento) => {
       if (evento.key !== "Enter" || !campo.value.trim()) return;
       evento.preventDefault(); // Que no guarde el producto todavía.
