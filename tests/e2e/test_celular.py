@@ -179,9 +179,10 @@ def test_lo_que_se_senala_queda_a_la_vista(cel: Page) -> None:
         expect(nuevo).to_have_class(re.compile("recien-movido"))
         quieta(cel)
         captura(cel, f"celular-senalado{lugar}")
+        donde = cel.evaluate("[scrollY, document.documentElement.scrollHeight, innerHeight]")
         fila, encabezado = caja_de(nuevo), caja_de(cel.locator(".encabezado-lista"))
         assert encabezado["y"] + encabezado["height"] < fila["y"]
-        assert fila["y"] + fila["height"] < caja_de(aviso(cel))["y"]
+        assert fila["y"] + fila["height"] < caja_de(aviso(cel))["y"], donde
 
 
 def test_modo_oscuro(cel: Page) -> None:

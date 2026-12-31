@@ -3,6 +3,13 @@
 Qué cambió en cada versión de la página, de la más nueva a la más vieja. La versión
 que estás usando figura en **Ajustes → Diagnóstico**.
 
+## 4.7.2 (31/12/2026)
+
+**Corregido**
+
+- En el carrito, si llegaba un cambio de otro dispositivo mientras escribías una
+  cantidad, se perdía lo escrito.
+
 ## 4.7.1 (31/12/2026)
 
 **Corregido**

@@ -148,6 +148,10 @@ def test_lo_que_se_vende_por_kilo(abrir: Abrir, github: GitHubSimulado) -> None:
     expect(cantidad).to_have_value("1,5")
     expect(subtotal).to_have_text(re.compile(r"\$\s2\.998,50$"))
     cantidad.fill("0,7")
+    github.cambiar_producto("Harina 0000", marca="Otra")  # Llega un cambio de otro dispositivo.
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(producto(page, "Harina 0000").locator(".detalle")).to_contain_text("Otra")
+    expect(cantidad).to_have_value("0,7")  # Lo que se está escribiendo no se toca.
     cantidad.press("Tab")
     expect(cantidad).to_have_value("0,5")
     expect(banana.locator(".menos")).to_be_disabled()

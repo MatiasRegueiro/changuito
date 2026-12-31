@@ -27,6 +27,7 @@ export class DialogoCarrito {
   #cantidades;
   #soloUrgentes = leerPreferencia("carritoSoloUrgentes", false) === true;
   #ultimo = {}; // { pestania, total }, para mostrar cuándo cambia el total.
+  #dibujado = "";
 
   /**
    * `obtener()` devuelve { datos, pestania, precios } de lo que se está viendo
@@ -65,6 +66,7 @@ export class DialogoCarrito {
 
   abrir() {
     if (!this.#obtener()) return;
+    this.#dibujado = "";
     abrirDialogo(this.#dialogo);
     this.actualizar(); // Con el diálogo abierto, también dibuja su contenido.
   }
@@ -75,6 +77,7 @@ export class DialogoCarrito {
 
   #ponerCantidad(id, valor, paso) {
     this.#cantidades.guardar({ ...this.#cantidades.leer(), [id]: cantidadValida(valor, paso) });
+    this.#dibujado = ""; // Lo escrito («0,7») puede no ser la cantidad que quedó («0,5»).
     this.actualizar();
   }
 
@@ -152,6 +155,10 @@ export class DialogoCarrito {
   }
 
   #dibujarProductos(items) {
+    // Si no cambió nada no se toca: puede haber una cantidad a medio escribir.
+    const firma = JSON.stringify(items);
+    if (firma === this.#dibujado) return;
+    this.#dibujado = firma;
     // Se recuerda qué tenía el foco para devolvérselo después de redibujar.
     const activo = document.activeElement;
     const conFoco = activo?.closest?.(".item-carrito")?.dataset.id;
