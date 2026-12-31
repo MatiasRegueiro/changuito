@@ -3,20 +3,20 @@
 Qué cambió en cada versión de la página, de la más nueva a la más vieja. La versión
 que estás usando figura en **Ajustes → Diagnóstico**.
 
-## 4.7.2 (31/12/2026)
-
-**Corregido**
-
-- En el carrito, si llegaba un cambio de otro dispositivo mientras escribías una
-  cantidad, se perdía lo escrito.
-
-## 4.7.1 (31/12/2026)
+## 4.7.3 (31/12/2026)
 
 **Corregido**
 
 - En el celular, al agregar un producto o al tocar uno de los que no se pudieron
-  actualizar, la lista se deslizaba a otro lugar y el producto no se veía. Y si quedaba
-  abajo de todo, lo tapaban el aviso y el botón «Agregar producto».
+  actualizar, la lista se deslizaba a otro lugar y el producto no se veía. La causa era
+  un atajo para dibujar solo lo que está en pantalla, que cada navegador resuelve
+  distinto: se quitó. En un celular lento, abrir la lista tarda una décima más.
+- El producto agregado ya no queda tapado por el aviso ni por el botón «Agregar
+  producto».
+- En el carrito, si llegaba un cambio de otro dispositivo mientras escribías una
+  cantidad, se perdía lo escrito.
+
+(Las versiones 4.7.1 y 4.7.2 fueron pasos intermedios de estos mismos arreglos.)
 
 ## 4.7.0 (31/12/2026)
 

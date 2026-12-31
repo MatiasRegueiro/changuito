@@ -168,7 +168,7 @@ def test_con_el_dedo_en_el_borde_la_lista_se_desliza_sola(cel: Page) -> None:
 
 
 def test_lo_que_se_senala_queda_a_la_vista(cel: Page) -> None:
-    """Aunque esté lejos: las categorías que no se ven todavía no están dibujadas."""
+    """Aunque esté lejos, y sin que lo tapen el encabezado ni el aviso."""
     for nombre, lugar in (("Vinagre de prueba", -1), ("Aceite de prueba", 0)):
         cel.click("#agregar-producto")
         cel.fill("#producto-nombre", nombre)
@@ -179,10 +179,9 @@ def test_lo_que_se_senala_queda_a_la_vista(cel: Page) -> None:
         expect(nuevo).to_have_class(re.compile("recien-movido"))
         quieta(cel)
         captura(cel, f"celular-senalado{lugar}")
-        donde = cel.evaluate("[scrollY, document.documentElement.scrollHeight, innerHeight]")
         fila, encabezado = caja_de(nuevo), caja_de(cel.locator(".encabezado-lista"))
         assert encabezado["y"] + encabezado["height"] < fila["y"]
-        assert fila["y"] + fila["height"] < caja_de(aviso(cel))["y"], donde
+        assert fila["y"] + fila["height"] < caja_de(aviso(cel))["y"]
 
 
 def test_modo_oscuro(cel: Page) -> None:

@@ -22,7 +22,6 @@ import { prepararMenu } from "./menu.js";
 import { conectarDetalles, pintarPrecio } from "./precio.js";
 
 const FILTROS = ["todo", "faltan", "urgentes"];
-const LO_QUE_TARDA_EN_DESLIZARSE = 1000; // ms
 
 export class VistaLista {
   #al;
@@ -44,7 +43,6 @@ export class VistaLista {
   #parecidos = 0;
   #arrastre;
   #buscando = false;
-  #entera = 0; // Temporizador mientras están dibujadas todas las categorías.
 
   /**
    * `al` tiene las acciones: cambiarEstado(id, estado), editar(id),
@@ -181,19 +179,7 @@ export class VistaLista {
       this.#buscador.value = "";
       this.#elegirFiltro("todo");
     }
-    this.#dibujarEntera();
     senalar(fila);
-  }
-
-  /**
-   * En el celular, las categorías lejanas no se dibujan y el navegador supone cuánto
-   * miden (ver lista.css): para deslizarse justo hasta un producto hay que dibujar
-   * todas hasta que llegue. Después lo recuerda.
-   */
-  #dibujarEntera() {
-    clearTimeout(this.#entera);
-    this.#hoja.classList.add("entera");
-    this.#entera = setTimeout(() => this.#hoja.classList.remove("entera"), LO_QUE_TARDA_EN_DESLIZARSE);
   }
 
   enfocarBuscador() {

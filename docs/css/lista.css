@@ -501,24 +501,12 @@ details[open] .resumen-total {
 }
 
 @media (max-width: 40rem) {
-  /* Una sola columna. (Con «columns», Firefox no se entera de que .entera cambió el alto.) */
+  /* Una sola columna, sin el trabajo de repartir en varias. */
   .hoja,
   .hoja[data-comparar] {
     columns: auto;
     /* Que lo último de la lista no quede tapado por el botón flotante. */
     padding-bottom: 5rem;
-  }
-
-  /* Lo que no está en pantalla no se dibuja hasta que hace falta. Entera, para
-     saber cuánto mide todo, la lista ocupa exactamente lo mismo («contain»). */
-  .categoria {
-    contain: layout style paint;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 24rem;
-  }
-
-  .hoja.entera .categoria {
-    content-visibility: visible;
   }
 
   .categoria.destino {
