@@ -117,12 +117,16 @@ def menu(page: Page, opcion: str | None = None) -> Locator:
 def quieta(page: Page) -> None:
     """Espera a que la página termine de deslizarse y las animaciones, de verse."""
     page.evaluate("""async () => {
-      const cuadro = () => new Promise((listo) => requestAnimationFrame(listo));
+      const limite = performance.now() + 5000;
       for (let iguales = 0, antes = NaN; iguales < 10; antes = scrollY) {
-        await cuadro();
-        iguales = scrollY === antes ? iguales + 1 : 0;
+        await new Promise((listo) => requestAnimationFrame(listo));
+        const enMarcha = document.getAnimations().filter((a) => a.playState === "running");
+        iguales = scrollY === antes && !enMarcha.length ? iguales + 1 : 0;
+        if (performance.now() < limite) continue;
+        const cuales = enMarcha.map(({ animationName, transitionProperty, effect }) =>
+          `${animationName ?? transitionProperty} en ${effect.target.className}`);
+        throw new Error(`La página no se queda quieta (en ${scrollY}): ${cuales.join("; ")}`);
       }
-      await Promise.all(document.getAnimations().map(({ finished }) => finished));
     }""")
 
 

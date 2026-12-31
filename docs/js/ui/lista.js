@@ -76,7 +76,8 @@ export class VistaLista {
       raiz.setProperty("--alto-encabezado", `${fijo ? encabezado.offsetHeight : 0}px`);
       raiz.setProperty("--alto-fijo", `${(fijo ? encabezado.offsetHeight : 0) + barra.offsetHeight}px`);
     };
-    const observador = new ResizeObserver(medir);
+    // En el cuadro siguiente: al medir puede cambiar otra vez el tamaño de algo.
+    const observador = new ResizeObserver(() => requestAnimationFrame(medir));
     observador.observe(encabezado);
     observador.observe(barra);
     // Al pasar a pantalla chica, el encabezado deja de estar fijo (igual que en estilos.css).
