@@ -501,8 +501,11 @@ details[open] .resumen-total {
 }
 
 @media (max-width: 40rem) {
-  /* Que lo último de la lista no quede tapado por el botón flotante. */
-  .hoja {
+  /* Una sola columna. (Con «columns», Firefox no se entera de que .entera cambió el alto.) */
+  .hoja,
+  .hoja[data-comparar] {
+    columns: auto;
+    /* Que lo último de la lista no quede tapado por el botón flotante. */
     padding-bottom: 5rem;
   }
 
