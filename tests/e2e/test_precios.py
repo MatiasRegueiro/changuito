@@ -60,7 +60,7 @@ def test_si_la_actualizacion_del_dia_falla_se_avisa_y_se_reintenta(
     github.lector_caido = True
     page = abrir()
     expect(aviso(page)).to_contain_text("No se pudieron actualizar los precios", timeout=10000)
-    expect(page.locator("#estado-precios")).to_contain_text("Precios del 1/12")
+    expect(page.locator("#estado-precios")).to_contain_text("Precios del 1/12/2026")
     github.lector_caido = False
     page.evaluate("""() => {
       const antes = Date.now() - 11 * 60000;
@@ -140,10 +140,10 @@ def test_detalle_de_un_precio(abrir: Abrir) -> None:
     expect(detalle).to_be_hidden()
     arroz = producto(page, "Arroz parboil en bolsa")
     expect(arroz.locator(".precio-viejo")).to_have_count(1)
-    expect(arroz.locator(".nota-precio")).to_have_text("del 28/11")
+    expect(arroz.locator(".nota-precio")).to_have_text("del 28/11/2026")
     arroz.locator(".ver-precio").click()
     expect(detalle).to_have_text(
-        re.compile(r"antes \$\s2\.100No se pudo actualizar: es el precio del 28/11$")
+        re.compile(r"antes \$\s2\.100No se pudo actualizar: es el precio del 28/11/2026$")
     )
     page.keyboard.press("Escape")
     expect(detalle).to_be_hidden()

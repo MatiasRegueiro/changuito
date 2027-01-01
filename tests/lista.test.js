@@ -40,6 +40,6 @@ test("detalle de un precio: la rebaja y la mejor promo, en una línea cada una",
 });
 
 test("detalle de un precio que no se pudo actualizar", () => {
-  assert.deepEqual(lineas({ error: "La tienda no respondió." }), ["No se pudo actualizar: es el precio del 28/11"]);
+  assert.deepEqual(lineas({ error: "La tienda no respondió." }), ["No se pudo actualizar: es el precio del 28/11/2026"]);
   assert.deepEqual(lineas({ error: "No existe.", precio: 0, ultimo_ok: null }), ["No se pudo actualizar"]);
 });
